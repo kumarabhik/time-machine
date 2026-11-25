@@ -30,6 +30,10 @@ To list them: `git ls-files "*.md"`, or a file glob for `**/*.md` if the repo is
 
 ---
 
+**Two agents work in parallel (DEC-024).** Kiro and Claude Code each own separate paths; see [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md). Never edit a path you don't own.
+
+---
+
 ## Rule 1 — Source of truth and anti-hallucination
 
 1. **Order of authority:** user instruction > design doc v3.0 > `contracts/` > ROADMAP/PLAN > code comments. Inside the design doc, **v3.0 rules (§33) replace v2.1 rules marked "superseded"**.

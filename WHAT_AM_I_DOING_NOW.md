@@ -4,7 +4,7 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-26 ~00:45 IST (session 3) · calendar Day 2 of 10, work at plan Day 4 · Phase: v1 · Design **v3.1** (§34)
+**Last updated:** 2026-11-26 (session 5) · calendar Day 2 of 10, work at plan Day 4 · Phase: v1 · Design **v3.1** (§34)
 **Updated by:** Claude Code
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
@@ -12,27 +12,33 @@
 
 ## Now
 
-**Task:** **J04 fail-closed Judge**, test-first from golden G1–G10 and the J-tests (session 4; Claude Code work, OD-06 still open). G2 (RES-022) and M01 (RES-023) are done.
-- **PAUSED for OD-06.** Design §34.3 assigns J01–J09 and A01–A07 to the Kiro spec `patch-court-trial`, and its spec files must be committed **before** the code. Building J04 in Claude Code now would remove the main Kiro story for good. Waiting for the user: (a) run `/spec new patch-court-trial` in kiro-cli first, or (b) Claude Code builds it, labelled as such.
-- Found: `tests/golden/` is empty. The G1–G10 expected verdicts are defined in design §32.10 and can be transcribed (not invented).
-- Note: S01–S03, R01 and the M01 collector were in the planned Kiro specs `sandbox-and-warden` and `replay-manifest`. They are now built by Claude Code (labelled in RES-022/023). Any later Kiro spec for them must be marked `post-hoc`.
+**Work split (DEC-024):** Kiro builds the Judge, trial, agents and courtroom from [docs/KIRO_TASKS.md](docs/KIRO_TASKS.md) in `../time-machine-kiro`. Claude Code builds everything else ([docs/WORK_SPLIT.md](docs/WORK_SPLIT.md)). Kiro's progress is in [docs/KIRO_STATUS.md](docs/KIRO_STATUS.md).
+
+**Claude Code: next 10 steps (session 5)**
+1. R02 DB row inspector (`backend/internal/inspector/`), row diff by PK and column
+2. S04 strict mock container + recorder (`backend/internal/mockrec/`)
+3. R03 host monitor (`sandbox.HostReport` from `docker inspect`)
+4. S07 admission control: max 2 sandboxes per investigation
+5. S08 pre-warmed clone pool + timing (p50/p95 cold and warm)
+6. M04 sequential scenario (duplicate refund)
+7. M05 pinned occurrence + evidence snapshot
+8. T04 one active investigation per incident (409 + existing ID)
+9. M06 `POST /investigations/{id}/context` + WaitingForContext
+10. Q03 cancel vs complete race
+
+- Current step: 1 (R02)
 
 ## Next up (design §34.10 order)
 
-1. **Then:**
-   - J04 fail-closed Judge (test-first from golden G1–G10), J01 patch applier
-   - A01–A03, A05, A08 agents in replay mode; R07 fixed seed IDs + content-keyed cache
-   - J05 + M04 + R02: the refund GUILTY → PROVEN aha moment; D09 real recorded bad patch
-   - U04/U06/U10 courtroom + verdict screens
-   - S08 clone pool + timing; J07; J08
-   - L08 + L02 hosting; fresh-install test; G3; video
+1. **Kiro:** K1–K10 (J04, J01, J02, J03, J09, A01/A02/A08, U04).
+2. **Claude Code, after the 10 above:** R07 fixed seed IDs + content-keyed cache key, J05 integration with M04 + R02 (with Kiro), D09, J07, J08, L08 + L02, fresh-install test, G3, video.
 
 ## Blockers / waiting on the user
 
-- **OD-06:** Kiro specs vs Claude Code for the remaining modules (affects the "Implementation" criterion).
 - **F03:** run the 4 `/spec new` commands in kiro-cli; `/hooks` to confirm the hooks.
-- **Commit permission:** the repo has **no commits**. Say "commit".
-- **OD-01** license · **OD-05** GitHub repo · **OD-02** LLM provider (Day 5).
+- **kiro-cli:** installed and working (3.5.0); `kiro-cli whoami` says **Not logged in**. The user must run `kiro-cli login` (opens a browser).
+- **GitHub:** pushed to **github.com/kumarabhik/time-machine** (PRIVATE, `main`, first commit `a82dc49`, 2026-11-26). Make it public before submission.
+- **OD-01** license · **OD-02** LLM provider (Day 5).
 
 ## How to run things (handoff)
 

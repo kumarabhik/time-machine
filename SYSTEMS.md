@@ -939,11 +939,29 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Alternatives:** Docker Go SDK (rejected: a large dependency, and the CLI is already proven by the chaos suite); host-side runner with published ports (rejected: breaks `--internal`).
 - **Affects:** S01–S04, S06, S08, R01–R03, J01
 
+### DEC-024 — Work split: Kiro builds the trial and courtroom, Claude Code builds the platform
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Process
+- **Decided by:** user ("give 10 steps to Kiro too, work together, divide work so you don't raise a conflict")
+- **Status:** ACCEPTED
+- **Context:** OD-06 asked where the remaining v1 work happens. Design §34.3 assigns J01–J09 and A01–A07 to the Kiro spec `patch-court-trial`, and U04–U09 to `courtroom-ui`.
+- **Decision:**
+  1. **Kiro** builds the `patch-court-trial` and `courtroom-ui` specs and their code: Judge, patch applier, trial, agent service, courtroom and verdict screens.
+  2. **Claude Code** builds the rest: sandbox, observers, manifest, jobs, API, infrastructure.
+  3. Every path has one owner ([docs/WORK_SPLIT.md](docs/WORK_SPLIT.md)). Kiro works in its own git worktree (`../time-machine-kiro`, branch `feat/kiro-patch-court-trial`). Claude Code merges it into `main` when the user asks.
+  4. Kiro's 10 prompts are in [docs/KIRO_TASKS.md](docs/KIRO_TASKS.md).
+  5. Deviation from AGENTS.md Rule 2: Kiro tracks its work in `docs/KIRO_STATUS.md` (with `K-` IDs) instead of ROADMAP, SYSTEMS and WHAT_AM_I_DOING_NOW, to avoid merge conflicts. Claude Code copies those entries into SYSTEMS on merge.
+  6. Golden G1–G10 expectations are transcribed by Kiro into `backend/internal/judge/` test tables. `tests/golden/` stays human-owned, and the `protected-guard` hook blocks it.
+- **Consequence:**
+  - S04, R02, R03, S07, S08, M04, M05, M06, T04 and Q03 go to Claude Code. Those modules were already Claude-built, so any Kiro spec for them is marked `post-hoc` (§34.3).
+  - The README must say which agent built which part.
+- **Affects:** OD-06, F03, F09, J01–J09, A01–A08, U04–U10, X01
+
 ## Open decisions added in v3.1
 
 | ID | Question | Options | Needed by | Status |
 |---|---|---|---|---|
-| OD-06 | Where does remaining v1 development happen? | Kiro specs (recommended, design §34.3) · Claude Code · mixed with honest labelling | Before the next roadmap item (F09) | Pending |
+| OD-06 | Where does remaining v1 development happen? | Kiro specs (recommended, design §34.3) · Claude Code · mixed with honest labelling | Before the next roadmap item (F09) | Decided → DEC-024 |
 
 ## Known risks (watch list)
 
