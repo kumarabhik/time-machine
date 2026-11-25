@@ -1,0 +1,53 @@
+{
+  "suite": "payments-create-protected",
+  "route": "POST /api/payments",
+  "visibility": "protected",
+  "contract_version": 1,
+  "cases": [
+    {
+      "case_id": "PT1",
+      "intent": "A valid 3-installment payment is captured and charged once",
+      "contract_rule": "valid_payment",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 3 } } }],
+      "expect": { "allowed_status": [201], "no_panic": true, "row_effects": { "accounts": "per_contract", "payments": "insert_one", "ledger_entries": "per_contract" }, "outbound_calls": 1, "required_fields": ["payment_id", "installment_amount", "first_installment_amount"] }
+    },
+    {
+      "case_id": "PT2",
+      "intent": "Insufficient funds never debits the account",
+      "contract_rule": "insufficient_funds",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p2", "amount": 201, "currency": "USD", "installments": 1 } } }],
+      "expect": { "allowed_status": [402, 422], "error_code": "INSUFFICIENT_FUNDS", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "PT3",
+      "intent": "Unsupported currency is rejected",
+      "contract_rule": "invalid_currency",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 100, "currency": "GBP", "installments": 1 } } }],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_CURRENCY", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "PT4",
+      "intent": "Malformed JSON is a 400",
+      "contract_rule": "malformed_json",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "headers": { "Content-Type": "application/json" }, "raw_body": "{\"amount\":" } }],
+      "expect": { "allowed_status": [400], "error_code": "MALFORMED_JSON", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "PT5",
+      "intent": "Zero amount is rejected",
+      "contract_rule": "invalid_amount",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 0, "currency": "USD", "installments": 1 } } }],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_AMOUNT", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "PT6",
+      "intent": "Repeating a request with the same idempotency key does not charge twice",
+      "contract_rule": "idempotency_replay",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 300, "currency": "USD", "installments": 1, "idempotency_key": "pt6-key" } } },
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 300, "currency": "USD", "installments": 1, "idempotency_key": "pt6-key" } } }
+      ],
+      "expect": { "allowed_status": [200], "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0, "required_fields": ["payment_id"] }
+    }
+  ]
+}

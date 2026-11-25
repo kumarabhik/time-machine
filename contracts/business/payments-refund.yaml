@@ -1,0 +1,102 @@
+# Business contract: refund a payment (design doc §33.3, §33.11 duplicate-refund scenario)
+# Human-written. Read-only for Defense and Prosecutor. Changes need user approval + DEC entry.
+route: POST /api/payments/{id}/refund
+contract_version: 1
+description: >
+  Refund all or part of a captured payment. Total refunds can never exceed the payment amount,
+  and a second refund of a fully refunded payment never credits the customer again.
+
+input_schema:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required: [amount]
+  properties:
+    amount: { type: integer, minimum: 1, maximum: 100000000 }
+
+field_order: [amount]
+
+inspected_tables: [customers, accounts, payments, refunds, ledger_entries]
+
+rules:
+  - id: malformed_json
+    description: Body is not valid JSON.
+    when: { malformed_json: true }
+    expect:
+      allowed_status: [400]
+      error_code: MALFORMED_JSON
+      row_effects: &nothing_changes
+        customers: { unchanged: true }
+        accounts: { unchanged: true }
+        payments: { unchanged: true }
+        refunds: { unchanged: true }
+        ledger_entries: { unchanged: true }
+      outbound_calls: &no_calls
+        payment_gateway.charge: 0
+        payment_gateway.refund: 0
+
+  - id: payment_not_found
+    description: No payment with this id.
+    when: { entity_missing: payment }
+    expect:
+      allowed_status: [404]
+      error_code: PAYMENT_NOT_FOUND
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: invalid_amount
+    description: amount missing, not an integer, below 1 or above the maximum.
+    when: { field_invalid: amount }
+    expect:
+      allowed_status: [400, 422]
+      error_code: INVALID_AMOUNT
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: already_fully_refunded
+    description: The payment is already fully refunded. No second credit (duplicate refund).
+    when: { already_fully_refunded: true }
+    expect:
+      allowed_status: [409]
+      error_code: ALREADY_REFUNDED
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: refund_exceeds_remaining
+    description: amount is larger than what is left to refund.
+    when: { refund_exceeds_remaining: true }
+    expect:
+      allowed_status: [409, 422]
+      error_code: REFUND_EXCEEDS_PAYMENT
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: valid_refund
+    description: >
+      Credit exactly amount back to the payer's account only, insert exactly one refund row,
+      write a balanced pair of ledger entries, refund through the gateway once.
+    when: { otherwise: true }
+    expect:
+      allowed_status: [201]
+      row_effects:
+        customers: { unchanged: true }
+        accounts:
+          updated: 1
+          where: { customer_id: $payment.customer_id }
+          delta: { balance: +$request.amount }
+        payments: { unchanged: true }
+        refunds:
+          inserted: 1
+          values:
+            payment_id: $path.id
+            amount: $request.amount
+        ledger_entries: { inserted: 2 }
+      outbound_calls:
+        payment_gateway.charge: 0
+        payment_gateway.refund: 1
+      response_fields: [refund_id, payment_id, amount, refunded_total]
+
+invariants:
+  - ledger_balanced
+  - no_foreign_rows_changed
+  - no_negative_balance
+  - refunds_not_exceeding_payment

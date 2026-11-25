@@ -1,0 +1,70 @@
+{
+  "suite": "payments-refund-holdouts",
+  "route": "POST /api/payments/{id}/refund",
+  "visibility": "holdout",
+  "contract_version": 1,
+  "cases": [
+    {
+      "case_id": "HR1",
+      "intent": "After two partial refunds cover the payment, a third refund is rejected with no credit",
+      "contract_rule": "already_fully_refunded",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 900, "currency": "USD", "installments": 3 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 300 } } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 600 } } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 1 } } }
+      ],
+      "expect": { "allowed_status": [409], "error_code": "ALREADY_REFUNDED", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "HR2",
+      "intent": "Duplicate full refund on a small payment never credits twice",
+      "contract_rule": "already_fully_refunded",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p2", "amount": 150, "currency": "USD", "installments": 1 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 150 } } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 150 } } }
+      ],
+      "expect": { "allowed_status": [409], "error_code": "ALREADY_REFUNDED", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "HR3",
+      "intent": "A partial refund that would exceed what remains is rejected",
+      "contract_rule": "refund_exceeds_remaining",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 1 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 400 } } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 700 } } }
+      ],
+      "expect": { "allowed_status": [409, 422], "error_code": "REFUND_EXCEEDS_PAYMENT", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "HR4",
+      "intent": "The last partial refund that exactly completes the payment is accepted",
+      "contract_rule": "valid_refund",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 800, "currency": "USD", "installments": 2 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 250 } } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 550 } } }
+      ],
+      "expect": { "allowed_status": [201], "no_panic": true, "row_effects": { "accounts": "per_contract", "refunds": "insert_one", "payments": "unchanged" }, "outbound_calls": 1, "required_fields": ["refund_id", "refunded_total"] }
+    },
+    {
+      "case_id": "HR5",
+      "intent": "A refund amount given as a string is rejected",
+      "contract_rule": "invalid_amount",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 600, "currency": "USD", "installments": 1 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": "50" } } }
+      ],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_AMOUNT", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "HR6",
+      "intent": "Refunding a payment id that never existed is a 404",
+      "contract_rule": "payment_not_found",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments/pay_000000000000/refund", "body": { "amount": 10 } } }],
+      "expect": { "allowed_status": [404], "error_code": "PAYMENT_NOT_FOUND", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    }
+  ]
+}

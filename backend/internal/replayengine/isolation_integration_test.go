@@ -1,0 +1,191 @@
+package replayengine
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"timemachine/backend/internal/sandbox"
+)
+
+// S02/S03: a run's database role reaches only its own clone, and the run network has no route out.
+func TestIsolationRoleOnlyReachesOwnClone(t *testing.T) {
+	e, _, _, pool := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := e.Cloner.Harden(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := e.Cloner.New(ctx, newRunID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Cloner.Drop(context.Background(), a)
+	b, err := e.Cloner.New(ctx, newRunID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Cloner.Drop(context.Background(), b)
+
+	host := pool.Config().ConnConfig.Host
+	port := pool.Config().ConnConfig.Port
+	connect := func(cl sandbox.Clone, db string) error {
+		c, err := pgx.Connect(ctx, fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable", cl.Role, cl.Password, host, port, db))
+		if err == nil {
+			c.Close(ctx)
+		}
+		return err
+	}
+	if err := connect(a, a.Database); err != nil {
+		t.Fatalf("own clone must be reachable: %v", err)
+	}
+	rows, err := pool.Query(ctx, "SELECT datname FROM pg_database WHERE datname <> $1 AND datname <> 'template0'", a.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	others, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, db := range others {
+		if err := connect(a, db); err == nil {
+			t.Errorf("run role %s connected to %s", a.Role, db)
+		} else if !strings.Contains(err.Error(), "permission denied") && !strings.Contains(err.Error(), "not currently accepting connections") {
+			// Denied either by privilege or by datallowconn=false (fixture templates); anything
+			// else (e.g. a network error) would not prove isolation.
+			t.Errorf("%s: unexpected error %v", db, err)
+		}
+	}
+}
+
+func TestIsolationNetworkHasNoEgress(t *testing.T) {
+	e, _, _, _ := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	runID := newRunID(t)
+	netName := "tm-net-" + runID
+	if _, err := e.Docker.Run(ctx, nil, "network", "create", "--internal", "--label", sandbox.LabelRun+"="+runID, "--label", sandbox.LabelGeneration+"=1", netName); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Docker.CleanupRun(context.Background(), runID, 1, "")
+	out, err := e.Docker.Run(ctx, nil, "run", "--rm", "--network", netName, "--label", sandbox.LabelRun+"="+runID, "--label", sandbox.LabelGeneration+"=1",
+		"--entrypoint", "wget", "tm-runner", "-T", "3", "-q", "-O-", "http://1.1.1.1/")
+	if err == nil {
+		t.Fatalf("egress from an --internal network succeeded: %s", out)
+	}
+}
+
+// S06: cleanup targets an exact run ID + generation. A stale worker cleaning generation 1 must
+// not remove generation 2 of the same run, nor another run.
+func TestCleanupTargetsExactGeneration(t *testing.T) {
+	e, _, _, _ := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	runID, otherRun := newRunID(t), newRunID(t)
+	mk := func(run string, gen int) string {
+		name := fmt.Sprintf("tm-net-%s-g%d", run, gen)
+		if _, err := e.Docker.Run(ctx, nil, "network", "create", "--internal",
+			"--label", sandbox.LabelRun+"="+run, "--label", fmt.Sprintf("%s=%d", sandbox.LabelGeneration, gen), name); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	g1, g2, other := mk(runID, 1), mk(runID, 2), mk(otherRun, 1)
+	defer e.Docker.CleanupRun(context.Background(), runID, 2, "")
+	defer e.Docker.CleanupRun(context.Background(), otherRun, 1, "")
+
+	if err := e.Docker.CleanupRun(ctx, runID, 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	if e.Docker.Exists(ctx, "network", g1) {
+		t.Error("generation 1 survived its own cleanup")
+	}
+	if !e.Docker.Exists(ctx, "network", g2) {
+		t.Error("cleanup of generation 1 removed generation 2")
+	}
+	if !e.Docker.Exists(ctx, "network", other) {
+		t.Error("cleanup removed another run's network")
+	}
+}
+
+// S02: the running app container carries every hardening flag (read back from the host).
+func TestAppContainerIsHardened(t *testing.T) {
+	e, reg, shas, _ := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	img, err := e.Docker.EnsureImage(ctx, sandbox.BuildSpec{
+		RepoDir: e.RepoRoot + "/" + reg.Repository.LocalPath, CommitSHA: shas["c1"],
+		Recipe: sandbox.Recipe{BuilderImage: reg.Build.BuilderImage, RuntimeImage: e.RuntimeImg, Flags: reg.Build.Flags, MainPackage: reg.Build.MainPackage, Env: reg.Build.Env},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := newRunID(t)
+	clone, err := e.Cloner.New(ctx, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Cloner.Drop(context.Background(), clone)
+	sb, err := e.Docker.Start(ctx, sandbox.RunSpec{
+		RunID: runID, Generation: 1, AppImage: img.Tag, RunnerImage: e.RunnerImage, DBContainer: e.DBContainer,
+		Clone: clone, DBEnvVar: reg.Database.AppEnvVar, AppPort: reg.Runtime.Port, ReadinessPath: reg.Runtime.ReadinessPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sb.Cleanup(context.Background())
+
+	out, err := e.Docker.Run(ctx, nil, "inspect", "--format",
+		"{{.HostConfig.LogConfig.Config}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.PidsLimit}}|{{.HostConfig.CapDrop}}|{{.HostConfig.SecurityOpt}}|{{.Config.User}}|{{.HostConfig.Privileged}}", sb.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "map[max-file:1 max-size:1m]|true|536870912|536870912|128|[ALL]|[no-new-privileges]|65534:65534|false"
+	if got := strings.TrimSpace(string(out)); got != want {
+		t.Fatalf("app container flags\n got  %s\n want %s", got, want)
+	}
+	internal, err := e.Docker.Run(ctx, nil, "network", "inspect", "--format", "{{.Internal}}", sb.Network)
+	if err != nil || strings.TrimSpace(string(internal)) != "true" {
+		t.Fatalf("run network must be --internal: %q %v", internal, err)
+	}
+}
+
+// S06 reaper: orphans of inactive generations are removed; active ones are left alone.
+func TestReaperRemovesOnlyInactive(t *testing.T) {
+	e, _, _, pool := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	dead, live := newRunID(t), newRunID(t)
+	for _, run := range []string{dead, live} {
+		if _, err := e.Docker.Run(ctx, nil, "network", "create", "--internal",
+			"--label", sandbox.LabelRun+"="+run, "--label", sandbox.LabelGeneration+"=1", "tm-net-"+run+"-g1"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.Cloner.New(ctx, run+"_g1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer e.Docker.CleanupRun(context.Background(), live, 1, "")
+	defer e.Cloner.Drop(context.Background(), sandbox.Clone{Database: "run_" + live + "_g1", Role: "run_" + live + "_g1"})
+
+	// Only our two runs are judged; anything else on this host is treated as active.
+	rep, err := e.Docker.Reap(ctx, e.Cloner, e.DBContainer, func(r sandbox.RunRef) bool { return r.RunID != dead })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Runs) != 1 || rep.Runs[0].RunID != dead || len(rep.Databases) != 1 || rep.Databases[0] != "run_"+dead+"_g1" {
+		t.Fatalf("report %+v", rep)
+	}
+	if e.Docker.Exists(ctx, "network", "tm-net-"+dead+"-g1") || !e.Docker.Exists(ctx, "network", "tm-net-"+live+"-g1") {
+		t.Fatal("reaper touched the wrong network")
+	}
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_database WHERE datname = $1", "run_"+live+"_g1").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("live clone must survive: n=%d err=%v", n, err)
+	}
+}

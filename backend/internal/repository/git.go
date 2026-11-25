@@ -1,0 +1,150 @@
+// Package repository reads allowlisted Git repositories with the git CLI (design doc §3.1 FR02,
+// roadmap I07). Repositories are local and allowlisted in v1; arbitrary URLs are never fetched.
+package repository
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"timemachine/backend/internal/storage"
+)
+
+// Commit is one commit. Message is untrusted text (may contain prompt injection, §33.14).
+type Commit struct {
+	SHA         string
+	ParentSHA   string // first parent; empty for the root commit
+	Author      string
+	CommittedAt time.Time
+	Message     string
+}
+
+var shaRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// ErrBadRevision means a SHA was not a full 40-character hex commit id.
+var ErrBadRevision = errors.New("repository: revision must be a full 40-character SHA")
+
+const (
+	fieldSep  = "\x1f"
+	recordSep = "\x1e"
+)
+
+func git(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "core.quotepath=off"}, args...)...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
+}
+
+// Log returns all commits reachable from HEAD, oldest first.
+func Log(ctx context.Context, dir string) ([]Commit, error) {
+	out, err := git(ctx, dir, "log", "--reverse", "--format=%H"+fieldSep+"%P"+fieldSep+"%an"+fieldSep+"%cI"+fieldSep+"%B"+recordSep)
+	if err != nil {
+		return nil, err
+	}
+	var commits []Commit
+	for _, rec := range strings.Split(string(out), recordSep) {
+		rec = strings.TrimLeft(rec, "\n")
+		if rec == "" {
+			continue
+		}
+		f := strings.SplitN(rec, fieldSep, 5)
+		if len(f) != 5 {
+			return nil, fmt.Errorf("git log: malformed record %q", rec)
+		}
+		t, err := time.Parse(time.RFC3339, f[3])
+		if err != nil {
+			return nil, fmt.Errorf("git log: commit time %q: %w", f[3], err)
+		}
+		parent := ""
+		if ps := strings.Fields(f[1]); len(ps) > 0 {
+			parent = ps[0]
+		}
+		commits = append(commits, Commit{SHA: f[0], ParentSHA: parent, Author: f[2], CommittedAt: t.UTC(),
+			Message: strings.TrimRight(f[4], "\n")})
+	}
+	return commits, nil
+}
+
+// Diff returns the unified diff a commit introduced (against its first parent).
+func Diff(ctx context.Context, dir, sha string) (string, error) {
+	if !shaRe.MatchString(sha) {
+		return "", ErrBadRevision
+	}
+	out, err := git(ctx, dir, "show", "--format=", "--no-color", "--unified=3", sha)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+// ReadFile returns a file's content at a commit. path must be repo-relative and must not escape.
+func ReadFile(ctx context.Context, dir, sha, path string) ([]byte, error) {
+	if !shaRe.MatchString(sha) {
+		return nil, ErrBadRevision
+	}
+	if path == "" || strings.HasPrefix(path, "/") || strings.Contains(path, "..") || strings.ContainsAny(path, "\\:") {
+		return nil, fmt.Errorf("repository: unsafe path %q", path)
+	}
+	return git(ctx, dir, "show", sha+":"+path)
+}
+
+// TreeDigest hashes every file under dir (repo-relative, e.g. "migrations") at a commit: one
+// line "<blob sha> <path>" per file, sorted by git. Two commits with identical files under dir
+// give the same digest; an absent dir gives the digest of the empty listing.
+func TreeDigest(ctx context.Context, repoDir, sha, dir string) (string, error) {
+	if !shaRe.MatchString(sha) {
+		return "", ErrBadRevision
+	}
+	if dir == "" || strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || strings.ContainsAny(dir, "\\:") {
+		return "", fmt.Errorf("repository: unsafe path %q", dir)
+	}
+	out, err := git(ctx, repoDir, "ls-tree", "-r", "--format=%(objectname) %(path)", sha, "--", strings.TrimSuffix(dir, "/")+"/")
+	if err != nil {
+		return "", err
+	}
+	return storage.Digest(out), nil
+}
+
+// Import upserts every commit of the repository and links deployments that were registered
+// before their commit was known. Returns the number of newly inserted commits.
+func Import(ctx context.Context, pool *pgxpool.Pool, repositoryID, dir string) (int, error) {
+	commits, err := Log(ctx, dir)
+	if err != nil {
+		return 0, err
+	}
+	inserted := 0
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		for _, c := range commits {
+			var parent any
+			if c.ParentSHA != "" {
+				parent = c.ParentSHA
+			}
+			tag, err := tx.Exec(ctx, `INSERT INTO commits (id, repository_id, sha, parent_sha, author, message, committed_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (repository_id, sha) DO NOTHING`,
+				storage.NewID("cmt"), repositoryID, c.SHA, parent, c.Author, c.Message, c.CommittedAt)
+			if err != nil {
+				return fmt.Errorf("insert commit %s: %w", c.SHA, err)
+			}
+			inserted += int(tag.RowsAffected())
+		}
+		_, err := tx.Exec(ctx, `UPDATE deployments d SET commit_id = c.id
+			FROM commits c JOIN services s ON s.repository_id = c.repository_id
+			WHERE d.commit_id IS NULL AND d.service_id = s.id AND c.sha = d.commit_sha AND c.repository_id = $1`,
+			repositoryID)
+		return err
+	})
+	return inserted, err
+}

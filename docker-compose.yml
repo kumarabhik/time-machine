@@ -1,0 +1,51 @@
+# Time Machine — every component with one command (roadmap F08, design doc §30.3).
+#   docker compose up -d
+# Ports avoid common defaults (5432/8080/5173) so Time Machine can run next to other projects.
+# Services are added as they are built; anything commented out is not implemented yet.
+name: time-machine
+
+services:
+  # Control-plane database: projects, incidents, investigations, jobs, verdicts, ledger.
+  tm-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tm
+      POSTGRES_PASSWORD: tm
+      POSTGRES_DB: timemachine
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [tm-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tm -d timemachine"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Sandbox database server: fixture TEMPLATE databases and one clone per case and repeat (§33.6).
+  # Separate from tm-db so an application under test can never reach Time Machine's own data.
+  sandbox-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sandbox
+      POSTGRES_PASSWORD: sandbox
+      POSTGRES_DB: sandbox
+    command: ["postgres", "-c", "max_connections=300"]
+    ports: ["127.0.0.1:55433:5432"]
+    volumes:
+      - sandbox-db-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/sandbox-db/init-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sandbox -d sandbox"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # api:        Go control plane (Day 2–7)      -> 127.0.0.1:18080
+  # worker:     Go worker + Docker control       (Day 4+)
+  # agents:     Python agent service             (Day 5) -> 127.0.0.1:18090
+  # frontend:   React courtroom UI               (Day 2+) -> 127.0.0.1:15173
+
+volumes:
+  tm-db-data:
+  sandbox-db-data:

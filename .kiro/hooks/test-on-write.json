@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "test-changed-component",
+      "description": "After an agent writes a file, run the fast checks for that component: Go vet/test, frontend tsc/eslint/vitest, contract validation + regeneration, demo history verification (design doc §30.2).",
+      "trigger": "PostToolUse",
+      "matcher": "write",
+      "action": { "type": "command", "command": "bash scripts/kiro-hooks/test-changed.sh" },
+      "timeout": 300
+    }
+  ]
+}

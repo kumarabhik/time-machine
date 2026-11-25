@@ -1,0 +1,257 @@
+"""Validate every contract in contracts/.
+
+Run from the repo root:
+    uv run --no-project --with jsonschema --with pyyaml --with openapi-spec-validator python contracts/validate.py
+
+Checks:
+  1. Each JSON schema is itself a valid draft 2020-12 schema.
+  2. openapi.yaml is a valid OpenAPI 3.0 document.
+  3. Every business contract validates against contract.schema.json, plus semantic rules
+     (unique rule ids, last rule is `otherwise`, referenced fields exist, input_schema is valid).
+  4. Every example validates against its schema.
+  5. Known-bad documents are rejected (negative tests).
+Exit code 0 only if everything passes.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+import yaml
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from openapi_spec_validator import validate as validate_openapi
+
+ROOT = Path(__file__).resolve().parent
+failures: list[str] = []
+passes = 0
+
+
+def check(name: str, fn: Callable[[], None]) -> None:
+    global passes
+    try:
+        fn()
+    except Exception as exc:  # noqa: BLE001 — report every failure, keep going
+        failures.append(f"FAIL {name}: {exc}")
+        print(f"FAIL {name}: {exc}")
+    else:
+        passes += 1
+        print(f"ok   {name}")
+
+
+def load_json(rel: str) -> Any:
+    return json.loads((ROOT / rel).read_text(encoding="utf-8"))
+
+
+def load_yaml(rel: str) -> Any:
+    return yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
+
+
+def validator(schema: dict[str, Any]) -> Draft202012Validator:
+    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+
+
+def assert_valid(schema: dict[str, Any], doc: Any) -> None:
+    errors = sorted(validator(schema).iter_errors(doc), key=lambda e: list(e.path))
+    if errors:
+        e = errors[0]
+        raise AssertionError(f"{len(errors)} error(s); first at /{'/'.join(map(str, e.path))}: {e.message}")
+
+
+def assert_invalid(schema: dict[str, Any], doc: Any) -> None:
+    if validator(schema).is_valid(doc):
+        raise AssertionError("document was accepted but must be rejected")
+
+
+# ---------- 1. JSON schemas are valid ----------
+SCHEMAS = {
+    "manifest": "manifest.schema.json",
+    "agent_io": "agent-io.schema.json",
+    "verdict": "verdict.schema.json",
+    "contract": "business/contract.schema.json",
+    "service": "service.schema.json",
+    "case_suite": "case-suite.schema.json",
+}
+REPO = ROOT.parent
+loaded: dict[str, dict[str, Any]] = {}
+for key, rel in SCHEMAS.items():
+    def _check_schema(rel: str = rel, key: str = key) -> None:
+        schema = load_json(rel)
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as exc:
+            raise AssertionError(exc.message) from exc
+        loaded[key] = schema
+    check(f"schema is valid: {rel}", _check_schema)
+
+# ---------- 2. OpenAPI ----------
+check("openapi.yaml is valid OpenAPI 3.0", lambda: validate_openapi(load_yaml("openapi.yaml")))
+
+# ---------- 3. Business contracts ----------
+PREDICATES_NEEDING_SCHEMA_FIELD = {"field_invalid"}
+
+
+def check_contract(rel: str) -> None:
+    doc = load_yaml(rel)
+    assert_valid(loaded["contract"], doc)
+    Draft202012Validator.check_schema(doc["input_schema"])
+    ids = [r["id"] for r in doc["rules"]]
+    if len(ids) != len(set(ids)):
+        raise AssertionError(f"duplicate rule ids: {ids}")
+    if list(doc["rules"][-1]["when"]) != ["otherwise"]:
+        raise AssertionError("last rule must be `otherwise`")
+    if sum(1 for r in doc["rules"] if "otherwise" in r["when"]) != 1:
+        raise AssertionError("exactly one `otherwise` rule is allowed")
+    props = set(doc["input_schema"].get("properties", {}))
+    for rule in doc["rules"]:
+        for pred, value in rule["when"].items():
+            if pred in PREDICATES_NEEDING_SCHEMA_FIELD and value not in props:
+                raise AssertionError(f"rule {rule['id']}: field {value!r} not in input_schema")
+        for table in rule["expect"]["row_effects"]:
+            if table not in doc["inspected_tables"]:
+                raise AssertionError(f"rule {rule['id']}: table {table!r} not in inspected_tables")
+        if rule["expect"]["allowed_status"][0] >= 400 and "error_code" not in rule["expect"]:
+            raise AssertionError(f"rule {rule['id']}: error responses must declare error_code")
+    if set(doc.get("field_order", [])) != props:
+        raise AssertionError(f"field_order {doc.get('field_order')} must list exactly the input fields {sorted(props)}")
+
+
+for path in sorted((ROOT / "business").glob("*.yaml")):
+    rel = path.relative_to(ROOT).as_posix()
+    check(f"business contract: {rel}", lambda rel=rel: check_contract(rel))
+
+# ---------- 3b. Service registrations and their case suites ----------
+MIN_HOLDOUTS_PER_ROUTE = 5  # design doc §33.5
+
+
+def check_suite_against_contract(suite_rel: str, contract_rel: str, route: str, visibility: str) -> int:
+    suite = json.loads((REPO / suite_rel).read_text(encoding="utf-8"))
+    assert_valid(loaded["case_suite"], suite)
+    contract = yaml.safe_load((REPO / contract_rel).read_text(encoding="utf-8"))
+    if suite["route"] != route or contract["route"] != route:
+        raise AssertionError(f"route mismatch: suite {suite['route']!r}, contract {contract['route']!r}, service {route!r}")
+    if suite["visibility"] != visibility:
+        raise AssertionError(f"visibility is {suite['visibility']!r}, expected {visibility!r}")
+    if suite["contract_version"] != contract["contract_version"]:
+        raise AssertionError("suite written for a different contract_version")
+    rules = {r["id"]: r for r in contract["rules"]}
+    ids = [c["case_id"] for c in suite["cases"]]
+    if len(ids) != len(set(ids)):
+        raise AssertionError(f"duplicate case ids: {ids}")
+    for case in suite["cases"]:
+        rule = rules.get(case["contract_rule"])
+        if rule is None:
+            raise AssertionError(f"{case['case_id']}: unknown contract rule {case['contract_rule']!r}")
+        exp, rexp = case["expect"], rule["expect"]
+        if not set(exp["allowed_status"]) <= set(rexp["allowed_status"]):
+            raise AssertionError(f"{case['case_id']}: allowed_status {exp['allowed_status']} not within rule {rexp['allowed_status']}")
+        if exp.get("error_code") != rexp.get("error_code"):
+            raise AssertionError(f"{case['case_id']}: error_code {exp.get('error_code')!r} != rule {rexp.get('error_code')!r}")
+        if "outbound_calls" in exp and exp["outbound_calls"] != sum(rexp["outbound_calls"].values()):
+            raise AssertionError(f"{case['case_id']}: outbound_calls {exp['outbound_calls']} != rule total {sum(rexp['outbound_calls'].values())}")
+        for table, effect in exp.get("row_effects", {}).items():
+            rule_effect = rexp["row_effects"].get(table, {})
+            if effect in ("unchanged", "no_insert") and rule_effect.get("inserted", 0) > 0:
+                raise AssertionError(f"{case['case_id']}: {table} {effect!r} contradicts rule inserting rows")
+            if effect == "insert_one" and rule_effect.get("inserted") != 1:
+                raise AssertionError(f"{case['case_id']}: {table} insert_one contradicts rule {rule_effect}")
+    return len(suite["cases"])
+
+
+def check_service(rel: str) -> None:
+    svc = yaml.safe_load((REPO / rel).read_text(encoding="utf-8"))
+    assert_valid(loaded["service"], svc)
+    for path in [svc["database"]["fixture"]] + [p for r in svc["routes"] for p in (r["contract"], r["protected_suite"], r["holdouts"])]:
+        if not (REPO / path).is_file():
+            raise AssertionError(f"referenced file missing: {path}")
+    for r in svc["routes"]:
+        check_suite_against_contract(r["protected_suite"], r["contract"], r["route"], "protected")
+        holdouts = check_suite_against_contract(r["holdouts"], r["contract"], r["route"], "holdout")
+        if holdouts < MIN_HOLDOUTS_PER_ROUTE:
+            raise AssertionError(f"{r['route']}: {holdouts} holdouts, need at least {MIN_HOLDOUTS_PER_ROUTE}")
+        contract = yaml.safe_load((REPO / r["contract"]).read_text(encoding="utf-8"))
+        if set(contract["inspected_tables"]) - set(svc["database"]["inspected_tables"]):
+            raise AssertionError(f"{r['route']}: contract inspects tables the service does not declare")
+
+
+if {"service", "case_suite"} <= loaded.keys():
+    for path in sorted((REPO / "demo" / "services").glob("*.yaml")):
+        rel = path.relative_to(REPO).as_posix()
+        check(f"service + suites: {rel}", lambda rel=rel: check_service(rel))
+
+# ---------- 4. Examples ----------
+if {"manifest", "agent_io", "verdict"} <= loaded.keys():
+    manifest_example = load_json("examples/manifest.zero-installments.json")
+    verdict_example = load_json("examples/verdict.proven.json")
+    agent_examples = load_json("examples/agent-io.examples.json")
+
+    detective_request = {
+        "role": "detective",
+        "meta": {
+            "investigation_id": "inv_001", "prompt_version": "detective-v1", "policy_version": "v1",
+            "llm_mode": "replay", "replay_key": "sha256:" + "a" * 64,
+            "idempotency_key": "inv_001:detective:1", "deadline_ms": 20000,
+        },
+        "incident_summary": "HTTP 500 on POST /api/payments after deploy_102",
+        "evidence": [{"id": "E001", "kind": "error", "content": "runtime.Error: integer divide by zero"}],
+    }
+    check("example detective request validates", lambda: assert_valid(loaded["agent_io"], detective_request))
+    check("example manifest validates", lambda: assert_valid(loaded["manifest"], manifest_example))
+    check("example verdict validates", lambda: assert_valid(loaded["verdict"], verdict_example))
+    for ex in agent_examples:
+        check(f"example {ex['role']} response validates",
+              lambda ex=ex: assert_valid(loaded["agent_io"], ex))
+
+    # ---------- 5. Negative tests ----------
+    def mutated(doc: Any, fn: Callable[[Any], None]) -> Any:
+        out = copy.deepcopy(doc)
+        fn(out)
+        return out
+
+    negatives: list[tuple[str, dict[str, Any], Any]] = [
+        ("manifest without input_status is rejected", loaded["manifest"],
+         mutated(manifest_example, lambda d: d.pop("input_status"))),
+        ("manifest with a short commit sha is rejected", loaded["manifest"],
+         mutated(manifest_example, lambda d: d["source"].__setitem__("commit_sha", "b7f293c"))),
+        ("manifest with live secrets profile is rejected", loaded["manifest"],
+         mutated(manifest_example, lambda d: d["configuration"].__setitem__("secrets_profile", "production"))),
+        ("manifest with network enabled is rejected", loaded["manifest"],
+         mutated(manifest_example, lambda d: d["execution_policy"].__setitem__("network", "bridge"))),
+        ("manifest with 2 repeats per case is rejected", loaded["manifest"],
+         mutated(manifest_example, lambda d: d["execution_policy"].__setitem__("repeats_per_case", 2))),
+        ("verdict with unknown check state is rejected", loaded["verdict"],
+         mutated(verdict_example, lambda d: d["checks"]["baseline_matched"].__setitem__("state", "SKIPPED"))),
+        ("verdict with unknown check name is rejected", loaded["verdict"],
+         mutated(verdict_example, lambda d: d["checks"].__setitem__("vibes_ok", {"state": "PASS"}))),
+        ("agent cannot claim EXPERIMENTALLY_SUPPORTED", loaded["agent_io"],
+         mutated(agent_examples[0], lambda d: d["hypotheses"][0].__setitem__("status", "EXPERIMENTALLY_SUPPORTED"))),
+        ("hypothesis without evidence is rejected", loaded["agent_io"],
+         mutated(agent_examples[0], lambda d: d["hypotheses"][0].__setitem__("evidence", []))),
+        ("defense with no edits is rejected", loaded["agent_io"],
+         mutated(agent_examples[1], lambda d: d.__setitem__("edits", []))),
+        ("prosecutor case without no_panic is rejected", loaded["agent_io"],
+         mutated(agent_examples[2], lambda d: d["cases"][0]["expect"].pop("no_panic"))),
+        ("prosecutor with fewer than 3 cases is rejected", loaded["agent_io"],
+         mutated(agent_examples[2], lambda d: d.__setitem__("cases", d["cases"][:2]))),
+        # F-9: replayed output must say where it came from.
+        ("REPLAY response without recording is rejected", loaded["agent_io"],
+         mutated(agent_examples[0], lambda d: d["meta"].pop("recording"))),
+        ("recording with unknown origin is rejected", loaded["agent_io"],
+         mutated(agent_examples[0], lambda d: d["meta"]["recording"].__setitem__("origin", "probably-real"))),
+        # F-14: every agent call carries an idempotency key and a deadline.
+        ("request without idempotency_key is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].pop("idempotency_key"))),
+        ("request without deadline_ms is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].pop("deadline_ms"))),
+        ("request with zero deadline is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].__setitem__("deadline_ms", 0))),
+    ]
+    for name, schema, doc in negatives:
+        check(name, lambda schema=schema, doc=doc: assert_invalid(schema, doc))
+
+print(f"\n{passes} passed, {len(failures)} failed")
+sys.exit(1 if failures else 0)

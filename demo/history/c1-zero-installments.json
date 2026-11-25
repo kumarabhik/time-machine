@@ -1,0 +1,18 @@
+{
+  "id": "c1",
+  "date": "2026-11-24T11:15:00+00:00",
+  "message": "feat(payments): support deferred plans with zero installments\n\ninstallments=0 now means the customer pays later. CalculateInstallment no\nlonger re-checks its input because ParseCreateRequest already validates it.\n",
+  "bug": "installments=0 passes validation and CalculateInstallment divides by zero (demo case: zero installments)",
+  "edits": [
+    {
+      "path": "payment/request.go",
+      "search": "\tMinInstallments = 1\n",
+      "replace": "\tMinInstallments = 0 // 0 = deferred plan: the customer pays later\n"
+    },
+    {
+      "path": "payment/installment.go",
+      "search": "\tif installments <= 0 || installments > amount {\n\t\treturn 0, 0, ErrInvalidInstallments\n\t}\n\tinstallment = amount / installments\n",
+      "replace": "\t// Input is validated by ParseCreateRequest, so no guard is needed here.\n\tinstallment = amount / installments\n"
+    }
+  ]
+}

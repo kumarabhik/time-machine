@@ -1,0 +1,27 @@
+import { createBrowserRouter, createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom'
+
+import { DataSourceProvider } from './api/DataSourceContext'
+import type { DataSource } from './api/source'
+import { Layout } from './components/Layout'
+import { DocketPage } from './features/docket/DocketPage'
+import { TimelinePage } from './features/timeline/TimelinePage'
+
+const routes: RouteObject[] = [
+  {
+    path: '/',
+    element: <Layout />,
+    children: [
+      { index: true, element: <DocketPage /> },
+      { path: 'timeline', element: <TimelinePage /> },
+    ],
+  },
+]
+
+export function App({ source, initialPath }: { source: DataSource; initialPath?: string }) {
+  const router = initialPath ? createMemoryRouter(routes, { initialEntries: [initialPath] }) : createBrowserRouter(routes)
+  return (
+    <DataSourceProvider source={source}>
+      <RouterProvider router={router} />
+    </DataSourceProvider>
+  )
+}

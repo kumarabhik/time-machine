@@ -1,0 +1,203 @@
+// Package replayengine replays a recorded request against a historical commit in an isolated
+// sandbox and derives the strict replay signature (design doc §32.2, §33.4, roadmap R06, G2).
+package replayengine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	tmsdk "timemachine/sdk"
+
+	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/replay"
+	"timemachine/backend/internal/runnerapi"
+	"timemachine/backend/internal/sandbox"
+)
+
+// Engine wires the sandbox pieces together.
+type Engine struct {
+	Docker      sandbox.Docker
+	Cloner      *sandbox.Cloner
+	DBContainer string // sandbox database server container
+	RunnerImage string // tm-runner
+	RuntimeImg  string // tm-runtime
+	RepoRoot    string // Time Machine repo root (registration paths are relative to it)
+}
+
+// Prepare must run once before the first replay: it revokes default database access so each
+// run role reaches only its own clone (S03).
+func (e *Engine) Prepare(ctx context.Context) error {
+	return e.Cloner.Harden(ctx)
+}
+
+// Case is one replay request.
+type Case struct {
+	Operation string // e.g. "POST /api/payments"
+	Request   runnerapi.RequestSpec
+	// ReplayEnv carries the determinism inputs from the manifest (FROZEN_TIME, RNG_SEED).
+	ReplayEnv map[string]string
+}
+
+// Outcome is the result of one replay.
+type Outcome struct {
+	Image       sandbox.Image
+	Observation runnerapi.Observation
+	AppState    sandbox.ContainerState
+	Signature   replay.Signature
+	Duration    time.Duration
+}
+
+// UnreachableHost is what every declared dependency resolves to in a sandbox: the run network
+// is --internal and has no such host, so outbound calls fail closed (§10.3). A mock recorder
+// replaces this when the case has recorded mocks (M02).
+const UnreachableHost = "http://dependency.invalid:9"
+
+// Replay builds commit (cached), starts a fresh sandbox with a fresh database clone, sends the
+// request through the trusted runner, derives the signature and always cleans up.
+func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA string, overlay map[string][]byte, runID string, generation int, c Case) (out Outcome, err error) {
+	start := time.Now()
+	img, err := e.Docker.EnsureImage(ctx, sandbox.BuildSpec{
+		RepoDir:   filepath.Join(e.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath)),
+		CommitSHA: commitSHA,
+		Overlay:   overlay,
+		Recipe: sandbox.Recipe{
+			BuilderImage: reg.Build.BuilderImage,
+			RuntimeImage: e.RuntimeImg,
+			Flags:        reg.Build.Flags,
+			MainPackage:  reg.Build.MainPackage,
+			Env:          reg.Build.Env,
+		},
+	})
+	if err != nil {
+		return out, err
+	}
+	out.Image = img
+
+	runKey := runID + "_g" + strconv.Itoa(generation)
+	clone, err := e.Cloner.New(ctx, runKey)
+	if err != nil {
+		return out, err
+	}
+	defer func() {
+		if derr := e.Cloner.Drop(context.WithoutCancel(ctx), clone); derr != nil {
+			err = errors.Join(err, fmt.Errorf("drop clone: %w", derr))
+		}
+	}()
+
+	env := maps.Clone(reg.Env)
+	if env == nil {
+		env = map[string]string{}
+	}
+	for _, dep := range reg.Dependencies {
+		env[dep.EnvVar] = UnreachableHost
+	}
+	maps.Copy(env, c.ReplayEnv)
+	sb, err := e.Docker.Start(ctx, sandbox.RunSpec{
+		RunID:         runID,
+		Generation:    generation,
+		AppImage:      img.Tag,
+		RunnerImage:   e.RunnerImage,
+		DBContainer:   e.DBContainer,
+		Clone:         clone,
+		DBEnvVar:      reg.Database.AppEnvVar,
+		AppPort:       reg.Runtime.Port,
+		ReadinessPath: reg.Runtime.ReadinessPath,
+		Env:           env,
+	})
+	if err != nil {
+		return out, err
+	}
+	defer func() {
+		if cerr := sb.Cleanup(context.WithoutCancel(ctx)); cerr != nil {
+			err = errors.Join(err, cerr)
+		}
+	}()
+
+	obs, err := sb.Request(ctx, c.Request)
+	if err != nil {
+		return out, err
+	}
+	state, err := sb.AppState(ctx)
+	if err != nil {
+		return out, err
+	}
+	out.Observation, out.AppState = obs, state
+	out.Signature = ObservedSignature(commitSHA, c.Operation, obs, state)
+	out.Duration = time.Since(start)
+	return out, nil
+}
+
+// ObservedSignature derives the strict signature. The outcome class is measured by the runner
+// and the host (container state); error type, frames and location come from the replayed
+// historical app's own failure event, which is acceptable for the baseline only (DEC-018).
+func ObservedSignature(commitSHA, operation string, obs runnerapi.Observation, state sandbox.ContainerState) replay.Signature {
+	sig := replay.Signature{CommitSHA: commitSHA, Operation: operation, AppFrames: []string{}}
+	ev, hasEvent := failureEvent(obs)
+
+	switch obs.Transport {
+	case "timeout":
+		sig.OutcomeClass = replay.OutcomeTimeout
+		if state.OOMKilled {
+			sig.OutcomeClass = replay.OutcomeResourceKilled
+		}
+	case "transport_failure":
+		switch {
+		case state.OOMKilled:
+			sig.OutcomeClass = replay.OutcomeResourceKilled
+		case !state.Running:
+			sig.OutcomeClass = replay.OutcomeProcessCrash
+		default:
+			sig.OutcomeClass = replay.OutcomeTransportFailure
+		}
+	default:
+		sig.OutcomeClass = fmt.Sprintf("HTTP_%d", obs.Status)
+		// The app may only refine the class of a status the runner itself measured.
+		if hasEvent && ev.Response != nil && ev.Response.Status == obs.Status {
+			switch ev.Response.OutcomeClass {
+			case tmsdk.OutcomeHTTP500Recovered:
+				if obs.Status == 500 {
+					sig.OutcomeClass = replay.OutcomeHTTP500Recovered
+				}
+			case tmsdk.OutcomePartialResponse:
+				sig.OutcomeClass = replay.OutcomePartialResponse
+			}
+		}
+	}
+
+	if hasEvent && ev.Error != nil {
+		sig.ErrorType = ev.Error.Type
+		for _, f := range ev.Error.Frames {
+			if !f.InApp {
+				continue
+			}
+			if len(sig.AppFrames) == 0 {
+				sig.Location = replay.Location{File: f.File, Line: f.Line}
+			}
+			sig.AppFrames = append(sig.AppFrames, f.Function)
+		}
+	}
+	return sig
+}
+
+// failureEvent returns the first app event for this request that carries an error.
+func failureEvent(obs runnerapi.Observation) (tmsdk.Event, bool) {
+	for _, raw := range obs.AppEvents {
+		var ev tmsdk.Event
+		if err := json.Unmarshal(raw, &ev); err != nil {
+			continue // malformed app output is ignored, never trusted
+		}
+		if ev.TraceID != "" && ev.TraceID != obs.RequestID {
+			continue
+		}
+		if ev.Error != nil {
+			return ev, true
+		}
+	}
+	return tmsdk.Event{}, false
+}

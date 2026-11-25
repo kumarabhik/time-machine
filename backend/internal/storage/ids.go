@@ -1,0 +1,43 @@
+package storage
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+)
+
+// NewID returns prefix + "_" + 16 random hex characters, e.g. "evt_1a2b3c4d5e6f7a8b".
+func NewID(prefix string) string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(fmt.Sprintf("crypto/rand failed: %v", err)) // unrecoverable platform failure
+	}
+	return prefix + "_" + hex.EncodeToString(b[:])
+}
+
+// Digest returns "sha256:<hex>" of b.
+func Digest(b []byte) string {
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// CanonicalDigest hashes the canonical JSON encoding of v. encoding/json sorts map keys and
+// struct fields have a fixed order, so equal values always give equal digests.
+func CanonicalDigest(v any) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", fmt.Errorf("canonical json: %w", err)
+	}
+	// Re-decode into a generic value so struct and map encodings of the same data agree.
+	var generic any
+	if err := json.Unmarshal(b, &generic); err != nil {
+		return "", fmt.Errorf("canonical json: %w", err)
+	}
+	b, err = json.Marshal(generic)
+	if err != nil {
+		return "", fmt.Errorf("canonical json: %w", err)
+	}
+	return Digest(b), nil
+}

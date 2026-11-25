@@ -1,0 +1,191 @@
+# Business contract: create a payment (design doc §33.3)
+# Human-written. Read-only for Defense and Prosecutor. Changes need user approval + DEC entry.
+route: POST /api/payments
+contract_version: 1
+description: >
+  Charge a customer and split the amount into an installment plan.
+  Invalid input never moves money and never calls the gateway.
+
+input_schema:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required: [customer_id, amount, currency, installments]
+  properties:
+    customer_id: { type: string, pattern: "^cus_[a-z0-9]{1,32}$" }
+    amount: { type: integer, minimum: 1, maximum: 100000000 }        # minor units; max 1,000,000.00
+    currency: { type: string, enum: [USD, EUR, INR] }
+    installments: { type: integer, minimum: 1, maximum: 24 }          # rejects 0, negatives, "0", 1.5, null
+    idempotency_key: { type: string, minLength: 1, maxLength: 64 }
+
+# The first invalid field in this order decides the error code.
+field_order: [customer_id, amount, currency, installments, idempotency_key]
+
+inspected_tables: [customers, accounts, payments, refunds, ledger_entries]
+
+rules:
+  - id: malformed_json
+    description: Body is not valid JSON.
+    when: { malformed_json: true }
+    expect:
+      allowed_status: [400]
+      error_code: MALFORMED_JSON
+      row_effects: &nothing_changes
+        customers: { unchanged: true }
+        accounts: { unchanged: true }
+        payments: { unchanged: true }
+        refunds: { unchanged: true }
+        ledger_entries: { unchanged: true }
+      outbound_calls: &no_calls
+        payment_gateway.charge: 0
+        payment_gateway.refund: 0
+
+  - id: invalid_customer_id
+    description: customer_id missing or not in the cus_ format.
+    when: { field_invalid: customer_id }
+    expect:
+      allowed_status: [400, 422]
+      error_code: INVALID_CUSTOMER_ID
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: invalid_amount
+    description: amount missing, not an integer, below 1 or above the maximum.
+    when: { field_invalid: amount }
+    expect:
+      allowed_status: [400, 422]
+      error_code: INVALID_AMOUNT
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: invalid_currency
+    description: currency missing or not supported.
+    when: { field_invalid: currency }
+    expect:
+      allowed_status: [400, 422]
+      error_code: INVALID_CURRENCY
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: invalid_installments
+    description: installments missing, null, a string, a fraction, <= 0 or > 24. No implicit default.
+    when: { field_invalid: installments }
+    expect:
+      allowed_status: [400, 422]
+      error_code: INVALID_INSTALLMENTS
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: invalid_idempotency_key
+    description: idempotency_key present but empty or too long.
+    when: { field_invalid: idempotency_key }
+    expect:
+      allowed_status: [400, 422]
+      error_code: INVALID_IDEMPOTENCY_KEY
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: installments_exceed_amount
+    description: More installments than minor units, so an installment would be zero.
+    when: { installments_exceed_amount: true }
+    expect:
+      allowed_status: [400, 422]
+      error_code: INVALID_INSTALLMENTS
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: customer_not_found
+    description: No customer with this id.
+    when: { entity_missing: customer }
+    expect:
+      allowed_status: [404]
+      error_code: CUSTOMER_NOT_FOUND
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: account_not_found
+    description: Customer exists but has no account.
+    when: { entity_missing: account }
+    expect:
+      allowed_status: [404, 422]
+      error_code: ACCOUNT_NOT_FOUND
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: customer_closed
+    description: Customer is closed and cannot be charged.
+    when: { customer_closed: true }
+    expect:
+      allowed_status: [403, 422]
+      error_code: CUSTOMER_CLOSED
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: idempotency_conflict
+    description: Same idempotency_key reused with a different request body.
+    when: { idempotency_conflict: true }
+    expect:
+      allowed_status: [409]
+      error_code: IDEMPOTENCY_CONFLICT
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: idempotency_replay
+    description: Same idempotency_key and same body; return the original payment, charge at most once.
+    when: { idempotency_replay: true }
+    expect:
+      allowed_status: [200]
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+      response_fields: [payment_id, amount, installments, installment_amount, first_installment_amount, status]
+
+  - id: currency_mismatch
+    description: Request currency differs from the account currency.
+    when: { currency_mismatch: true }
+    expect:
+      allowed_status: [422]
+      error_code: CURRENCY_MISMATCH
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: insufficient_funds
+    description: Account balance is lower than amount. No unauthorized debit.
+    when: { insufficient_funds: true }
+    expect:
+      allowed_status: [402, 422]
+      error_code: INSUFFICIENT_FUNDS
+      row_effects: *nothing_changes
+      outbound_calls: *no_calls
+
+  - id: valid_payment
+    description: >
+      Debit exactly amount from the payer's account only, insert exactly one payment owned by the payer
+      in the request currency, write a balanced pair of ledger entries, charge the gateway once.
+    when: { otherwise: true }
+    expect:
+      allowed_status: [201]
+      row_effects:
+        customers: { unchanged: true }
+        accounts:
+          updated: 1
+          where: { customer_id: $request.customer_id }
+          delta: { balance: -$request.amount }
+        payments:
+          inserted: 1
+          values:
+            customer_id: $request.customer_id
+            amount: $request.amount
+            currency: $request.currency
+            installments: $request.installments
+            status: CAPTURED
+        refunds: { unchanged: true }
+        ledger_entries: { inserted: 2 }
+      outbound_calls:
+        payment_gateway.charge: 1
+        payment_gateway.refund: 0
+      response_fields: [payment_id, amount, currency, installments, installment_amount, first_installment_amount, status]
+
+invariants:
+  - ledger_balanced
+  - no_foreign_rows_changed
+  - no_negative_balance
+  - installment_plan_sums_to_amount

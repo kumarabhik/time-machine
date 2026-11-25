@@ -1,0 +1,112 @@
+// Package auth resolves bearer tokens to principals. Tokens are stored only as SHA-256 hashes.
+package auth
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Token kinds.
+const (
+	KindIngest = "ingest"
+	KindAdmin  = "admin"
+	KindGuest  = "guest"
+)
+
+// Principal is the authenticated caller.
+type Principal struct {
+	TokenID   string
+	ProjectID string
+	UserID    string // empty for ingest tokens
+	Kind      string
+}
+
+type ctxKey struct{}
+
+// WithPrincipal stores p in ctx.
+func WithPrincipal(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, ctxKey{}, p)
+}
+
+// FromContext returns the principal, if any.
+func FromContext(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(ctxKey{}).(Principal)
+	return p, ok
+}
+
+// HashToken returns the stored form of a token.
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// ErrUnknownToken means the token is missing, unknown or revoked.
+var ErrUnknownToken = errors.New("auth: unknown or revoked token")
+
+// Resolver looks tokens up in api_tokens.
+type Resolver struct{ Pool *pgxpool.Pool }
+
+// Resolve returns the principal for a raw token.
+func (r *Resolver) Resolve(ctx context.Context, token string) (Principal, error) {
+	if token == "" {
+		return Principal{}, ErrUnknownToken
+	}
+	var p Principal
+	var user *string
+	err := r.Pool.QueryRow(ctx, `SELECT id, project_id, user_id, kind FROM api_tokens
+		WHERE token_hash = $1 AND revoked_at IS NULL`, HashToken(token)).Scan(&p.TokenID, &p.ProjectID, &user, &p.Kind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Principal{}, ErrUnknownToken
+	}
+	if err != nil {
+		return Principal{}, fmt.Errorf("resolve token: %w", err)
+	}
+	if user != nil {
+		p.UserID = *user
+	}
+	return p, nil
+}
+
+// BearerToken extracts the token from "Authorization: Bearer <token>".
+func BearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+// Middleware attaches the principal for a valid bearer token. It never rejects: whether a route
+// needs a principal, and of which kind, is decided by the OpenAPI security requirements.
+func Middleware(res *Resolver) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tok := BearerToken(r); tok != "" {
+				if p, err := res.Resolve(r.Context(), tok); err == nil {
+					r = r.WithContext(WithPrincipal(r.Context(), p))
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// SchemeAllows maps OpenAPI security scheme names to the token kinds they accept.
+func SchemeAllows(scheme string, kind string) bool {
+	switch scheme {
+	case "ingestToken":
+		return kind == KindIngest
+	case "bearerAuth":
+		return kind == KindAdmin || kind == KindGuest
+	default:
+		return false
+	}
+}

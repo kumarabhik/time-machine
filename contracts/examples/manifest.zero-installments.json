@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "manifest_version": 1,
+  "investigation_id": "inv_001",
+  "incident_id": "inc_001",
+  "pinned_occurrence_id": "evt_failure_001",
+  "target_timestamp": "2026-11-24T11:32:04Z",
+  "source": {
+    "repository": "payment-service",
+    "commit_sha": "b7f293c0a1d2e3f405162738495a6b7c8d9e0f1a",
+    "previous_commit_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "deployment_id": "deploy_102",
+    "editable_paths": ["payment/*.go", "refund/*.go"]
+  },
+  "runtime": {
+    "language": "go",
+    "build_profile": "go-service-v1",
+    "build_flags": ["-mod=vendor", "-trimpath"],
+    "compiler_version": "go1.26.3",
+    "os": "linux",
+    "arch": "amd64",
+    "port": 8080,
+    "readiness_path": "/healthz"
+  },
+  "configuration": {
+    "version": "config_v3",
+    "env": { "APP_ENV": "sandbox" },
+    "feature_flags": {},
+    "secrets_profile": "sandbox-only"
+  },
+  "database": {
+    "engine": "postgresql",
+    "engine_version": "16",
+    "migration_checksum": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "restore_mode": "template_clone",
+    "fixture_ref": "demo/fixtures/payment-pre-state-v1.sql",
+    "fixture_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "inspected_tables": ["customers", "accounts", "payments", "refunds", "ledger_entries"]
+  },
+  "scenario": {
+    "scenario_id": "zero-installments",
+    "failing_step": "s1",
+    "steps": [
+      {
+        "step_id": "s1",
+        "request": {
+          "method": "POST",
+          "path": "/api/payments",
+          "headers": { "Content-Type": "application/json" },
+          "body": { "customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 0 }
+        }
+      }
+    ]
+  },
+  "expected_failure": {
+    "strict_signature": {
+      "commit_sha": "b7f293c0a1d2e3f405162738495a6b7c8d9e0f1a",
+      "outcome_class": "HTTP_500_RECOVERED",
+      "error_type": "runtime.Error: integer divide by zero",
+      "app_frames": ["payment.CalculateInstallment", "payment.(*Service).Create", "api.(*Handler).CreatePayment"],
+      "location": { "file": "payment/installment.go", "line": 14 },
+      "operation": "POST /api/payments",
+      "observable_effects": { "accounts": "unchanged", "payments": "unchanged" }
+    }
+  },
+  "dependencies": [
+    {
+      "name": "payment_gateway",
+      "mode": "strict-mock",
+      "fixture_ref": "demo/fixtures/gateway-recording-v1.json",
+      "fixture_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "mock_version": "1"
+    }
+  ],
+  "determinism": {
+    "frozen_time": "2026-11-24T11:32:04Z",
+    "rng_seed": 42,
+    "locale": "en_US",
+    "timezone": "UTC"
+  },
+  "redacted_fields": [
+    { "path": "/scenario/steps/0/request/body/customer_id", "method": "scoped_pseudonym", "behavior_preserved": true }
+  ],
+  "input_status": {
+    "commit": { "status": "CAPTURED", "required": true },
+    "request_body": { "status": "REDACTED", "required": true, "on_code_path": true, "source": "evt_failure_001" },
+    "db_pre_state": { "status": "SYNTHETIC", "required": true, "on_code_path": true },
+    "gateway_responses": { "status": "CAPTURED", "required": true },
+    "auth_context": { "status": "CAPTURED", "required": false },
+    "clock": { "status": "CAPTURED", "required": true },
+    "rng_seed": { "status": "CAPTURED", "required": true }
+  },
+  "contract": {
+    "route": "POST /api/payments",
+    "contract_version": 1,
+    "contract_hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "test_sets": {
+    "protected_suite_hash": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+    "holdout_hash": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "execution_policy": {
+    "network": "isolated",
+    "timeout_seconds": 300,
+    "memory_limit_mb": 512,
+    "cpus": 1,
+    "pids_limit": 128,
+    "repeats_per_case": 3,
+    "log_limit_bytes": 1048576
+  },
+  "fidelity": "APPROXIMATE",
+  "assumptions": ["Synthetic fixture used for historical DB state"]
+}

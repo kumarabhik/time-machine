@@ -1,0 +1,61 @@
+{
+  "verdict_id": "vrd_001",
+  "investigation_id": "inv_001",
+  "patch_id": "pat_002",
+  "attempt_number": 2,
+  "verdict": "PROVEN",
+  "policy": {
+    "policy_id": "pol_full_v1",
+    "version": "1",
+    "name": "full",
+    "required_checks": [
+      "baseline_matched", "context_sufficient", "patch_policy", "business_contract", "protected_suite",
+      "adversarial_sufficient", "adversarial_suite", "holdout_suite", "observations_trusted",
+      "infrastructure_healthy", "deterministic_repeats"
+    ]
+  },
+  "checks": {
+    "baseline_matched": { "state": "PASS", "evidence_ids": ["E004"] },
+    "context_sufficient": { "state": "PASS" },
+    "patch_policy": { "state": "PASS", "evidence_ids": ["E007"] },
+    "business_contract": { "state": "PASS" },
+    "protected_suite": { "state": "PASS" },
+    "adversarial_sufficient": { "state": "PASS", "detail": "7 accepted: 4 invalid_input branch, 3 valid branch" },
+    "adversarial_suite": { "state": "PASS" },
+    "holdout_suite": { "state": "PASS", "detail": "5/5 holdouts passed" },
+    "observations_trusted": { "state": "PASS" },
+    "infrastructure_healthy": { "state": "PASS" },
+    "deterministic_repeats": { "state": "PASS" },
+    "cause_experimentally_supported": { "state": "PASS", "evidence_ids": ["E006"] }
+  },
+  "dimensions": {
+    "investigation_status": "COMPLETED",
+    "reproduction_status": "MATCHED",
+    "replay_fidelity": "APPROXIMATE",
+    "candidate_verdict": "PROVEN",
+    "causal_confidence": "EXPERIMENTALLY_SUPPORTED",
+    "infrastructure_status": "HEALTHY",
+    "human_decision": "PENDING"
+  },
+  "hashes": {
+    "manifest_hash": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    "patch_hash": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+    "tree_hash": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "contract_hash": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "test_set_hash": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "observation_hashes": ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]
+  },
+  "counts": {
+    "protected": { "total": 6, "passed": 6, "failed": 0 },
+    "adversarial_accepted": { "total": 7, "passed": 7, "failed": 0 },
+    "adversarial_rejected": 1,
+    "holdouts": { "total": 5, "passed": 5, "failed": 0 },
+    "nondeterministic_cases": []
+  },
+  "forbidden_edits": [],
+  "literal_warnings": ["Added line compares installments with 0, a value from the captured request (warning only)"],
+  "feedback_for_defense": [],
+  "ledger_entry_ids": ["E001", "E002", "E003", "E004", "E006", "E007", "E009"],
+  "issued_at": "2026-11-25T10:00:00Z"
+}

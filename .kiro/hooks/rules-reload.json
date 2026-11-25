@@ -1,0 +1,23 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "read-project-docs-on-start",
+      "description": "AGENTS.md Rule 0: never work from memory. Re-read every project markdown file at session start.",
+      "trigger": "SessionStart",
+      "action": {
+        "type": "agent",
+        "prompt": "Before doing anything else, follow AGENTS.md Rule 0: read every .md file in this project in full (AGENTS.md, WHAT_AM_I_DOING_NOW.md, ROADMAP.md, PLAN_10_DAYS.md, SYSTEMS.md, the design doc Time_Machine_Patch_Court_Design_v3.0.md, README.md, docs/**/*.md, .kiro/steering/*.md, .kiro/specs/**/*.md). Then state which files you read, the current day and phase, and the active roadmap item you are resuming."
+      }
+    },
+    {
+      "name": "read-project-docs-after-compaction",
+      "description": "AGENTS.md Rule 0 / Rule 12: a compaction summary is a hint, not a source. Re-read the docs.",
+      "trigger": "PostCompact",
+      "action": {
+        "type": "agent",
+        "prompt": "The conversation was just compacted. A summary is not a source of truth. Follow AGENTS.md Rule 0 again: re-read every project .md file in full (especially WHAT_AM_I_DOING_NOW.md, ROADMAP.md, SYSTEMS.md and AGENTS.md) before writing any code, then confirm the step you are resuming."
+      }
+    }
+  ]
+}

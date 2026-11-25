@@ -1,0 +1,78 @@
+# Service registration for the demo payment-service (roadmap D07, design doc §33.8).
+# Read-only for agents. Lives here, not in the service repo, so a patch can't edit its own allowlist.
+service: payment-service
+
+repository:
+  name: payment-service
+  local_path: var/repos/payment-service          # built by scripts/build_demo_history.py
+  commits_file: var/repos/payment-service.commits.json
+
+runtime:
+  language: go
+  build_profile: go-service-v1
+  port: 8080
+  readiness_path: /healthz
+
+build:
+  builder_image: golang:1.26-bookworm
+  # -trimpath: stable paths; -gcflags=all=-l: no inlining, so production and sandbox builds of the
+  # same commit produce the same stack frames for the strict signature (review F-2, DEC-019).
+  flags: ["-mod=vendor", "-trimpath", "-gcflags=all=-l"]
+  main_package: .
+  binary: payment-service
+  env:
+    CGO_ENABLED: "0"
+    GOFLAGS: "-mod=vendor"
+    GOPROXY: "off"
+
+# The Defense may edit only these files.
+editable_paths:
+  - "payment/*.go"
+  - "refund/*.go"
+
+# Denied even if a future glob above would match.
+always_blocked:
+  - "**/*_test.go"
+  - "go.mod"
+  - "go.sum"
+  - "vendor/**"
+  - "migrations/**"
+  - "main.go"
+  - "api/**"
+  - "store/**"
+  - "jsonin/**"
+  - "gateway/**"
+  - "apperr/**"
+  - "ids/**"
+  - "Dockerfile"
+  - ".gitattributes"
+
+database:
+  engine: postgresql
+  engine_version: "16"
+  migrations_dir: migrations
+  fixture: demo/fixtures/payment-pre-state-v1.sql
+  inspected_tables: [customers, accounts, payments, refunds, ledger_entries]
+  app_env_var: DATABASE_URL
+
+routes:
+  - route: POST /api/payments
+    contract: contracts/business/payments-create.yaml
+    protected_suite: demo/protected-tests/payments-create.json
+    holdouts: demo/holdouts/payments-create.json
+  - route: POST /api/payments/{id}/refund
+    contract: contracts/business/payments-refund.yaml
+    protected_suite: demo/protected-tests/payments-refund.json
+    holdouts: demo/holdouts/payments-refund.json
+
+dependencies:
+  - name: payment_gateway
+    env_var: GATEWAY_URL
+    operations:
+      charge: POST /v1/charges
+      refund: POST /v1/refunds
+
+env:
+  APP_ENV: sandbox
+  SERVICE_NAME: payment-service
+  ENVIRONMENT: production

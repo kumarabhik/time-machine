@@ -1,0 +1,1064 @@
+openapi: 3.0.3
+info:
+  title: Time Machine Control Plane API
+  version: 0.1.0
+  description: |
+    Control plane API for Time Machine — Patch Court (design doc §15, §28.7, §33).
+    All routes are prefixed with /api/v1. Errors use the Error schema with a stable code.
+    This file is the single source of truth: Go, Python and TypeScript clients are generated from it.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8080/api/v1
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: health
+  - name: ingest
+  - name: timeline
+  - name: incidents
+  - name: investigations
+  - name: trial
+
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /ingest/events:
+    post:
+      tags: [ingest]
+      operationId: ingestEvents
+      summary: Receive a telemetry batch (validated, redacted, deduplicated)
+      security:
+        - ingestToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestEventBatch"
+      responses:
+        "202":
+          description: Batch processed; per-event results returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResult"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /ingest/deployments:
+    post:
+      tags: [ingest]
+      operationId: registerDeployment
+      summary: Register a deployment-to-commit and image digest mapping
+      security:
+        - ingestToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeploymentRegistration"
+      responses:
+        "201":
+          description: Deployment registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deployment"
+        "200":
+          description: Same deployment already registered (idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deployment"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /projects/{projectId}/timeline:
+    get:
+      tags: [timeline]
+      operationId: getTimeline
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Unified timeline of commits, deployments and failures
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimelinePage"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{projectId}/incidents:
+    get:
+      tags: [incidents]
+      operationId: listIncidents
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/IncidentStatus" }
+      responses:
+        "200":
+          description: Incidents (the docket)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Incident" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /incidents/{incidentId}:
+    get:
+      tags: [incidents]
+      operationId: getIncident
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      responses:
+        "200":
+          description: Incident details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Incident" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /incidents/{incidentId}/events:
+    get:
+      tags: [incidents]
+      operationId: getIncidentEvents
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      responses:
+        "200":
+          description: Evidence events attached to the incident
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/EvidenceEvent" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /incidents/{incidentId}/investigations:
+    post:
+      tags: [investigations]
+      operationId: startInvestigation
+      summary: Start an investigation (one active per incident)
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartInvestigationRequest" }
+      responses:
+        "202":
+          description: Investigation queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StartInvestigationResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: An investigation is already active for this incident, or the idempotency key was reused with a different body
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActiveInvestigationConflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /investigations/{investigationId}:
+    get:
+      tags: [investigations]
+      operationId: getInvestigation
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Current investigation state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Investigation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/manifest:
+    get:
+      tags: [investigations]
+      operationId: getManifest
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Latest Replay Manifest version (content validates against manifest.schema.json)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManifestEnvelope" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/feasibility:
+    get:
+      tags: [investigations]
+      operationId: getFeasibility
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Per-input status and resulting fidelity, computed before any sandbox starts (§33.11)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeasibilityReport" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/context:
+    post:
+      tags: [investigations]
+      operationId: submitContext
+      summary: Supply approved missing context, or explicitly proceed with approximate replay
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContextSubmission" }
+      responses:
+        "202":
+          description: Context accepted; a new manifest version will be built
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Investigation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /investigations/{investigationId}/events:
+    get:
+      tags: [investigations]
+      operationId: streamInvestigationEvents
+      summary: Server-Sent Events progress stream (resumable with Last-Event-ID)
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+        - name: Last-Event-ID
+          in: header
+          schema: { type: string }
+        - name: after
+          in: query
+          description: Polling fallback — return persisted events with sequence greater than this value as JSON
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: text/event-stream of InvestigationEvent, or JSON list when polled with ?after=
+          content:
+            text/event-stream:
+              schema: { type: string }
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/InvestigationEvent" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/patches:
+    get:
+      tags: [investigations]
+      operationId: listPatches
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Candidate patches, one per Defense attempt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Patch" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/results:
+    get:
+      tags: [investigations]
+      operationId: getResults
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Replay runs and case executions (trusted observations only)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResultsBundle" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/trial:
+    get:
+      tags: [trial]
+      operationId: getTrial
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Roles, attempts, Prosecutor cases (accepted and rejected) and verdicts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trial" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/report:
+    get:
+      tags: [trial]
+      operationId: getReport
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Case report with certificate and evidence ledger
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/certificate.pdf:
+    get:
+      tags: [trial]
+      operationId: getCertificatePdf
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Patch certificate as PDF (§33.17)
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/export:
+    get:
+      tags: [trial]
+      operationId: exportRegressionTest
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [go]
+      responses:
+        "200":
+          description: Regression test bundle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExportBundle" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: No reproduced baseline, so there is nothing valid to export
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /investigations/{investigationId}/cancel:
+    post:
+      tags: [investigations]
+      operationId: cancelInvestigation
+      summary: Request cancellation (idempotent; races completion via versioned update)
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "202":
+          description: Cancellation accepted, or already terminal (state shows which)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Investigation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /demo/session/reset:
+    post:
+      tags: [investigations]
+      operationId: resetDemoSession
+      summary: Reset this guest session's data only (§32.13). Refused while the session has a running job.
+      responses:
+        "204":
+          description: Session data reset
+        "409": { $ref: "#/components/responses/Conflict" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    ingestToken:
+      type: http
+      scheme: bearer
+      description: Scoped ingest token (one per project in v1)
+
+  parameters:
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+    IncidentId:
+      name: incidentId
+      in: path
+      required: true
+      schema: { type: string }
+    InvestigationId:
+      name: investigationId
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Conflicting state
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PayloadTooLarge:
+      description: Payload larger than 256 KB
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unprocessable:
+      description: Valid JSON but unsupported schema_version or failed validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Rate limit or spend cap reached
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: { type: string, enum: [ok] }
+        version: { type: string }
+        llm_mode: { type: string, enum: [live, replay] }
+
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable code, e.g. PAYLOAD_TOO_LARGE, UNSUPPORTED_SCHEMA_VERSION, ACTIVE_INVESTIGATION_EXISTS
+        message: { type: string }
+        request_id: { type: string }
+
+    # ---------- Ingestion ----------
+    IngestEventBatch:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { $ref: "#/components/schemas/IngestEvent" }
+
+    IngestEvent:
+      type: object
+      required: [event_id, event_type, schema_version, producer_id, service, environment, occurred_at]
+      properties:
+        event_id: { type: string, maxLength: 128, description: Producer-scoped stable ID }
+        producer_id: { type: string, maxLength: 128 }
+        event_type:
+          type: string
+          enum: [http_request_failed, http_request_completed, business_assertion_failed]
+        schema_version: { type: integer, enum: [1] }
+        service: { type: string }
+        environment: { type: string, enum: [production, staging, development] }
+        deployment_id: { type: string }
+        trace_id: { type: string }
+        occurred_at: { type: string, format: date-time }
+        request: { $ref: "#/components/schemas/CapturedRequest" }
+        response:
+          type: object
+          properties:
+            status: { type: integer }
+            outcome_class: { $ref: "#/components/schemas/OutcomeClass" }
+        error: { $ref: "#/components/schemas/CapturedError" }
+        pre_state_ref: { type: string, description: Artifact reference to approved pre-request state }
+        capture_completeness:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/InputStatus"
+
+    CapturedRequest:
+      type: object
+      required: [method, path]
+      properties:
+        method: { type: string, enum: [GET, POST, PUT, PATCH, DELETE] }
+        path: { type: string }
+        route_template: { type: string, example: "/api/payments/{id}/refund" }
+        query:
+          type: object
+          additionalProperties: { type: string }
+        headers:
+          type: object
+          description: Allowlisted, redacted headers only
+          additionalProperties: { type: string }
+        auth_role: { type: string }
+        body:
+          description: Redacted body, or absent if not captured
+          nullable: true
+
+    CapturedError:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, example: "runtime.Error: integer divide by zero" }
+        message: { type: string }
+        frames:
+          type: array
+          items: { $ref: "#/components/schemas/StackFrame" }
+
+    StackFrame:
+      type: object
+      required: [function]
+      properties:
+        function: { type: string, example: payment.CalculateInstallment }
+        file: { type: string }
+        line: { type: integer }
+        in_app: { type: boolean }
+
+    IngestResult:
+      type: object
+      required: [accepted, duplicates, rejected]
+      properties:
+        accepted: { type: integer }
+        duplicates: { type: integer }
+        rejected:
+          type: array
+          items:
+            type: object
+            required: [event_id, code]
+            properties:
+              event_id: { type: string }
+              code: { type: string, example: EVENT_ID_PAYLOAD_CONFLICT }
+              message: { type: string }
+        clock_skew_flagged:
+          type: array
+          items: { type: string }
+
+    DeploymentRegistration:
+      type: object
+      required: [deployment_id, service, environment, commit_sha, deployed_at]
+      properties:
+        deployment_id: { type: string }
+        service: { type: string }
+        environment: { type: string, enum: [production, staging, development] }
+        commit_sha: { type: string, pattern: "^[0-9a-f]{40}$" }
+        image_digest: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        config_version: { type: string }
+        deployed_at: { type: string, format: date-time }
+
+    Deployment:
+      allOf:
+        - $ref: "#/components/schemas/DeploymentRegistration"
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+
+    # ---------- Timeline & incidents ----------
+    TimelinePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/TimelineItem" }
+        next_cursor: { type: string, nullable: true }
+
+    TimelineItem:
+      type: object
+      required: [id, kind, occurred_at, title]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [commit, deployment, failure, incident_opened, incident_reopened, investigation] }
+        occurred_at: { type: string, format: date-time }
+        title: { type: string }
+        commit_sha: { type: string }
+        deployment_id: { type: string }
+        incident_id: { type: string }
+        investigation_id: { type: string }
+
+    IncidentStatus:
+      type: string
+      enum: [OPEN, ACKNOWLEDGED, INVESTIGATING, MITIGATED, RESOLVED, REOPENED]
+
+    Incident:
+      type: object
+      required: [id, service, environment, fingerprint, error_type, status, severity, first_seen, last_seen, occurrence_count]
+      properties:
+        id: { type: string }
+        service: { type: string }
+        environment: { type: string }
+        fingerprint: { type: string }
+        fingerprint_version: { type: integer }
+        error_type: { type: string }
+        route_template: { type: string }
+        status: { $ref: "#/components/schemas/IncidentStatus" }
+        severity: { type: string, enum: [low, medium, high, critical] }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        occurrence_count: { type: integer, minimum: 1 }
+        reopen_count: { type: integer, minimum: 0 }
+        first_seen_deployment_id: { type: string }
+        last_seen_deployment_id: { type: string }
+        commit_sha: { type: string }
+        fidelity_hint: { $ref: "#/components/schemas/Fidelity" }
+        active_investigation_id: { type: string, nullable: true }
+
+    EvidenceEvent:
+      type: object
+      required: [evidence_id, event_type, occurred_at]
+      properties:
+        evidence_id: { type: string }
+        event_type: { type: string }
+        occurred_at: { type: string, format: date-time }
+        ingested_at: { type: string, format: date-time }
+        deployment_id: { type: string }
+        trace_id: { type: string }
+        request: { $ref: "#/components/schemas/CapturedRequest" }
+        error: { $ref: "#/components/schemas/CapturedError" }
+        payload_digest: { type: string }
+
+    # ---------- Investigations ----------
+    StartInvestigationRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [reproduce_and_repair, reproduce_only] }
+        max_patch_attempts: { type: integer, minimum: 1, maximum: 3, default: 3 }
+        allow_approximate_replay: { type: boolean, default: false }
+        occurrence_id:
+          type: string
+          description: Evidence event to pin; defaults to the most recent occurrence
+
+    StartInvestigationResponse:
+      type: object
+      required: [investigation_id, incident_id, status, status_url, events_url]
+      properties:
+        investigation_id: { type: string }
+        incident_id: { type: string }
+        status: { $ref: "#/components/schemas/InvestigationState" }
+        status_url: { type: string }
+        events_url: { type: string }
+
+    ActiveInvestigationConflict:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          properties:
+            existing_investigation_id: { type: string }
+
+    InvestigationState:
+      type: string
+      description: Lifecycle state machine (§14.2)
+      enum:
+        - QUEUED
+        - COLLECTING_EVIDENCE
+        - BUILDING_MANIFEST
+        - WAITING_FOR_CONTEXT
+        - REPRODUCING
+        - ANALYZING
+        - GENERATING_PATCH
+        - VALIDATING
+        - CANCELLING
+        - COMPLETED
+        - INCONCLUSIVE
+        - UNRESOLVED
+        - FAILED
+        - CANCELLED
+
+    StatusDimensions:
+      type: object
+      description: Independent status dimensions (§33.2)
+      required: [investigation_status, reproduction_status, replay_fidelity, candidate_verdict, causal_confidence, infrastructure_status, human_decision]
+      properties:
+        investigation_status: { type: string, enum: [RUNNING, COMPLETED, FAILED, CANCELLED, UNRESOLVED] }
+        reproduction_status: { type: string, enum: [MATCHED, MISMATCHED, AMBIGUOUS, NOT_ATTEMPTED] }
+        replay_fidelity: { $ref: "#/components/schemas/Fidelity" }
+        candidate_verdict: { $ref: "#/components/schemas/Verdict" }
+        causal_confidence: { type: string, enum: [NONE, SUSPECTED, SUPPORTED, EXPERIMENTALLY_SUPPORTED] }
+        infrastructure_status: { type: string, enum: [HEALTHY, DEGRADED, FAILED] }
+        human_decision: { type: string, enum: [PENDING, ACCEPTED, REJECTED] }
+
+    Investigation:
+      type: object
+      required: [id, incident_id, state, dimensions, version, created_at]
+      properties:
+        id: { type: string }
+        incident_id: { type: string }
+        state: { $ref: "#/components/schemas/InvestigationState" }
+        dimensions: { $ref: "#/components/schemas/StatusDimensions" }
+        version: { type: integer, description: Optimistic concurrency version }
+        pinned_occurrence_id: { type: string }
+        policy_version: { type: string }
+        mode: { type: string, enum: [reproduce_and_repair, reproduce_only] }
+        llm_mode: { type: string, enum: [live, replay] }
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        failure_reason: { type: string, nullable: true }
+        budget: { $ref: "#/components/schemas/BudgetUsage" }
+
+    BudgetUsage:
+      type: object
+      properties:
+        patch_attempts: { $ref: "#/components/schemas/BudgetLine" }
+        causal_experiments: { $ref: "#/components/schemas/BudgetLine" }
+        accepted_adversarial_cases: { $ref: "#/components/schemas/BudgetLine" }
+        agent_calls: { $ref: "#/components/schemas/BudgetLine" }
+        wall_clock_seconds: { $ref: "#/components/schemas/BudgetLine" }
+
+    BudgetLine:
+      type: object
+      required: [used, reserved, cap]
+      properties:
+        used: { type: number }
+        reserved: { type: number }
+        uncertain: { type: number }
+        cap: { type: number }
+
+    Fidelity:
+      type: string
+      enum: [HIGH, APPROXIMATE, FORENSIC]
+
+    InputStatus:
+      type: string
+      enum: [CAPTURED, INFERRED, SYNTHETIC, REDACTED, MISSING]
+
+    ManifestEnvelope:
+      type: object
+      required: [manifest_id, investigation_id, manifest_version, content_hash, fidelity, content, created_at]
+      properties:
+        manifest_id: { type: string }
+        investigation_id: { type: string }
+        manifest_version: { type: integer, minimum: 1 }
+        content_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        fidelity: { $ref: "#/components/schemas/Fidelity" }
+        content:
+          type: object
+          description: Validates against contracts/manifest.schema.json
+          additionalProperties: true
+        created_at: { type: string, format: date-time }
+
+    FeasibilityReport:
+      type: object
+      required: [fidelity, inputs, can_replay, message]
+      properties:
+        fidelity: { $ref: "#/components/schemas/Fidelity" }
+        can_replay: { type: boolean }
+        requires_confirmation: { type: boolean, description: True when replay is APPROXIMATE and needs explicit approval }
+        message: { type: string, example: "APPROXIMATE: auth context missing; provide it or proceed explicitly" }
+        inputs:
+          type: array
+          items:
+            type: object
+            required: [name, status, required]
+            properties:
+              name: { type: string }
+              status: { $ref: "#/components/schemas/InputStatus" }
+              required: { type: boolean }
+              on_code_path: { type: boolean }
+              note: { type: string }
+
+    ContextSubmission:
+      type: object
+      properties:
+        inputs:
+          type: array
+          items:
+            type: object
+            required: [name, value]
+            properties:
+              name: { type: string }
+              value: {}
+        proceed_approximate: { type: boolean, default: false }
+
+    InvestigationEvent:
+      type: object
+      required: [sequence, event_type, payload, created_at]
+      properties:
+        sequence: { type: integer, minimum: 1 }
+        event_type:
+          type: string
+          enum: [status, feasibility, replay_result, agent_message, patch, case_result, verdict, ledger, budget, heartbeat, error]
+        payload:
+          type: object
+          additionalProperties: true
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        created_at: { type: string, format: date-time }
+
+    Provenance:
+      type: string
+      description: How an agent output or execution was produced (§33.14)
+      enum: [LIVE, REPLAY, RECORDED, FRESH]
+
+    # ---------- Patches, results, trial ----------
+    Patch:
+      type: object
+      required: [id, attempt_number, status, edits]
+      properties:
+        id: { type: string }
+        attempt_number: { type: integer, minimum: 1, maximum: 3 }
+        status: { type: string, enum: [PROPOSED, REJECTED_POLICY, APPLIED, VERIFIED] }
+        base_commit: { type: string }
+        tree_hash: { type: string }
+        edits:
+          type: array
+          items: { $ref: "#/components/schemas/Edit" }
+        rationale_evidence:
+          type: array
+          items: { type: string }
+        policy_violations:
+          type: array
+          items: { type: string }
+        literal_warnings:
+          type: array
+          items: { type: string }
+        provenance: { $ref: "#/components/schemas/Provenance" }
+
+    Edit:
+      type: object
+      required: [path, search, replace]
+      properties:
+        path: { type: string }
+        search: { type: string }
+        replace: { type: string }
+
+    OutcomeClass:
+      type: string
+      description: Recorded by the trusted HTTP runner, never by the app (§33.4). HTTP_<status> for normal responses.
+      pattern: "^(HTTP_500_RECOVERED|PARTIAL_RESPONSE|TRANSPORT_FAILURE|PROCESS_CRASH|TIMEOUT|RESOURCE_KILLED|HTTP_[1-5][0-9]{2})$"
+
+    ResultsBundle:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/SandboxRun" }
+
+    SandboxRun:
+      type: object
+      required: [id, run_type, status]
+      properties:
+        id: { type: string }
+        run_type: { type: string, enum: [BASELINE, CANDIDATE, PREVIOUS_COMMIT, CAUSAL_EXPERIMENT] }
+        patch_id: { type: string, nullable: true }
+        commit_sha: { type: string }
+        actual_image_digest: { type: string }
+        status: { type: string, enum: [QUEUED, PROVISIONING, RESTORING, STARTING, READY, REPLAYING, COLLECTING_RESULTS, CLEANING, CLEANUP_PENDING, COMPLETED, FAILED] }
+        outcome: { $ref: "#/components/schemas/ReplayOutcome" }
+        executions:
+          type: array
+          items: { $ref: "#/components/schemas/CaseExecution" }
+        resource_usage: { $ref: "#/components/schemas/ResourceUsage" }
+
+    ReplayOutcome:
+      type: object
+      properties:
+        outcome_class: { $ref: "#/components/schemas/OutcomeClass" }
+        http_status: { type: integer, nullable: true }
+        reproduction_status: { type: string, enum: [MATCHED, MISMATCHED, AMBIGUOUS, NOT_ATTEMPTED] }
+        signature_diff:
+          type: array
+          items: { type: string }
+
+    CaseExecution:
+      type: object
+      required: [case_id, repeat_no, outcome_class, state]
+      properties:
+        case_id: { type: string }
+        repeat_no: { type: integer, minimum: 1, maximum: 3 }
+        outcome_class: { $ref: "#/components/schemas/OutcomeClass" }
+        state: { $ref: "#/components/schemas/CheckState" }
+        failures:
+          type: array
+          items: { type: string }
+        observations_ref: { type: string }
+
+    ResourceUsage:
+      type: object
+      description: Host monitor values are trusted; warden values are display-only
+      properties:
+        host:
+          type: object
+          properties:
+            cpu_seconds: { type: number }
+            memory_peak_bytes: { type: integer }
+            pids_peak: { type: integer }
+            oom_killed: { type: boolean }
+            exit_code: { type: integer }
+            log_bytes: { type: integer }
+        warden_display_only:
+          type: object
+          additionalProperties: true
+
+    CheckState:
+      type: string
+      enum: [PASS, FAIL, MISSING, ERROR]
+
+    Verdict:
+      type: string
+      enum: [PROVEN, MITIGATED, GUILTY, UNPROVEN, NOT_EVALUATED]
+
+    Trial:
+      type: object
+      required: [investigation_id, attempts, prosecutor_cases]
+      properties:
+        investigation_id: { type: string }
+        hypotheses:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            description: Validates against agent-io.schema.json#/$defs/Hypothesis
+        attempts:
+          type: array
+          items:
+            type: object
+            required: [attempt_number, patch_id]
+            properties:
+              attempt_number: { type: integer }
+              patch_id: { type: string }
+              verdict:
+                type: object
+                additionalProperties: true
+                description: Validates against verdict.schema.json
+        prosecutor_cases:
+          type: array
+          description: Visible cases only. Holdouts are reported as counts, never inputs.
+          items:
+            type: object
+            required: [case_id, status]
+            properties:
+              case_id: { type: string }
+              intent: { type: string }
+              status: { type: string, enum: [accepted, rejected] }
+              reject_reason: { type: string }
+              contract_rule: { type: string }
+        holdouts:
+          type: object
+          properties:
+            total: { type: integer }
+            passed: { type: integer }
+            failed: { type: integer }
+        final_verdict: { $ref: "#/components/schemas/Verdict" }
+
+    Report:
+      type: object
+      required: [investigation_id, dimensions, ledger]
+      properties:
+        investigation_id: { type: string }
+        dimensions: { $ref: "#/components/schemas/StatusDimensions" }
+        root_cause: { type: string, nullable: true }
+        scope_statement: { type: string, example: "PROVEN within stated scope: payment-service, fixture payment-pre-state-v1, contract v1" }
+        production_deployment: { type: string, enum: ["not performed"] }
+        certificate:
+          type: object
+          additionalProperties: true
+          description: Validates against verdict.schema.json#/$defs/Certificate
+        ledger:
+          type: array
+          items: { $ref: "#/components/schemas/LedgerEntry" }
+        limitations:
+          type: array
+          items: { type: string }
+
+    LedgerEntry:
+      type: object
+      required: [id, source, result, created_at]
+      properties:
+        id: { type: string, example: E004 }
+        source: { type: string, example: baseline_observation }
+        expected: { type: string, nullable: true }
+        observed: { type: string, nullable: true }
+        run_id: { type: string, nullable: true }
+        digest: { type: string, nullable: true }
+        result: { type: string, enum: [PASS, FAIL, MISSING, ERROR, INFO] }
+        created_at: { type: string, format: date-time }
+
+    ExportBundle:
+      type: object
+      required: [format, files]
+      properties:
+        format: { type: string, enum: [go] }
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, content]
+            properties:
+              path: { type: string }
+              content: { type: string }
+        assumptions:
+          type: array
+          items: { type: string }

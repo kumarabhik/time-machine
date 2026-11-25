@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://time-machine.local/contracts/verdict.schema.json",
+  "title": "Verdict",
+  "description": "A verdict issued by the deterministic Go Judge (design doc §28.3, §33.2, §33.17). Only the Judge produces this document. A check that is absent or not PASS can never yield PROVEN.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict_id", "investigation_id", "attempt_number", "verdict", "policy", "checks", "dimensions", "hashes", "counts", "issued_at"],
+  "properties": {
+    "verdict_id": { "type": "string" },
+    "investigation_id": { "type": "string" },
+    "patch_id": { "type": ["string", "null"] },
+    "attempt_number": { "type": "integer", "minimum": 0, "maximum": 3, "description": "0 = no candidate (e.g. baseline not reproduced)" },
+    "verdict": { "$ref": "#/$defs/VerdictValue" },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy_id", "version", "name", "required_checks"],
+      "properties": {
+        "policy_id": { "type": "string" },
+        "version": { "type": "string" },
+        "name": {
+          "description": "visible-only is a disclosed weaker policy used when holdouts are unavailable (§33.2)",
+          "enum": ["full", "visible-only"]
+        },
+        "required_checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/CheckName" }
+        }
+      }
+    },
+    "checks": {
+      "description": "Every required check must appear. Missing keys are treated as MISSING by the Judge.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/CheckName" },
+      "additionalProperties": { "$ref": "#/$defs/CheckResult" }
+    },
+    "dimensions": { "$ref": "#/$defs/Dimensions" },
+    "hashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifest_hash", "contract_hash", "test_set_hash"],
+      "properties": {
+        "manifest_hash": { "$ref": "#/$defs/sha256" },
+        "patch_hash": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "tree_hash": { "type": ["string", "null"] },
+        "contract_hash": { "$ref": "#/$defs/sha256" },
+        "test_set_hash": { "$ref": "#/$defs/sha256" },
+        "image_digest": { "type": ["string", "null"] },
+        "observation_hashes": { "type": "array", "items": { "$ref": "#/$defs/sha256" } }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protected", "adversarial_accepted", "adversarial_rejected", "holdouts"],
+      "properties": {
+        "protected": { "$ref": "#/$defs/PassFail" },
+        "adversarial_accepted": { "$ref": "#/$defs/PassFail" },
+        "adversarial_rejected": { "type": "integer", "minimum": 0 },
+        "holdouts": { "$ref": "#/$defs/PassFail" },
+        "nondeterministic_cases": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "forbidden_edits": { "type": "array", "items": { "type": "string" } },
+    "literal_warnings": { "type": "array", "items": { "type": "string" } },
+    "feedback_for_defense": {
+      "description": "Sanitized failure reasons. Holdout failures say only 'holdout failed'.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "ledger_entry_ids": { "type": "array", "items": { "type": "string", "pattern": "^E[0-9]{3,}$" } },
+    "issued_at": { "type": "string", "format": "date-time" }
+  },
+
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+
+    "VerdictValue": { "enum": ["PROVEN", "MITIGATED", "GUILTY", "UNPROVEN", "NOT_EVALUATED"] },
+
+    "CheckState": { "enum": ["PASS", "FAIL", "MISSING", "ERROR"] },
+
+    "CheckName": {
+      "enum": [
+        "baseline_matched",
+        "context_sufficient",
+        "patch_policy",
+        "business_contract",
+        "protected_suite",
+        "adversarial_sufficient",
+        "adversarial_suite",
+        "holdout_suite",
+        "observations_trusted",
+        "infrastructure_healthy",
+        "deterministic_repeats",
+        "cause_experimentally_supported"
+      ]
+    },
+
+    "CheckResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": { "$ref": "#/$defs/CheckState" },
+        "detail": { "type": "string" },
+        "evidence_ids": { "type": "array", "items": { "type": "string", "pattern": "^E[0-9]{3,}$" } }
+      }
+    },
+
+    "PassFail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "passed", "failed"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 }
+      }
+    },
+
+    "Dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["investigation_status", "reproduction_status", "replay_fidelity", "candidate_verdict", "causal_confidence", "infrastructure_status", "human_decision"],
+      "properties": {
+        "investigation_status": { "enum": ["RUNNING", "COMPLETED", "FAILED", "CANCELLED", "UNRESOLVED"] },
+        "reproduction_status": { "enum": ["MATCHED", "MISMATCHED", "AMBIGUOUS", "NOT_ATTEMPTED"] },
+        "replay_fidelity": { "enum": ["HIGH", "APPROXIMATE", "FORENSIC"] },
+        "candidate_verdict": { "$ref": "#/$defs/VerdictValue" },
+        "causal_confidence": { "enum": ["NONE", "SUSPECTED", "SUPPORTED", "EXPERIMENTALLY_SUPPORTED"] },
+        "infrastructure_status": { "enum": ["HEALTHY", "DEGRADED", "FAILED"] },
+        "human_decision": { "enum": ["PENDING", "ACCEPTED", "REJECTED"] }
+      }
+    },
+
+    "Certificate": {
+      "description": "Patch certificate exported as JSON and PDF (§33.17)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["investigation_id", "verdict", "scope", "baseline_match", "fidelity", "contract_checks", "counts", "production_deployment", "hashes", "issued_at"],
+      "properties": {
+        "investigation_id": { "type": "string" },
+        "verdict": { "$ref": "#/$defs/VerdictValue" },
+        "policy_name": { "enum": ["full", "visible-only"] },
+        "scope": { "type": "string" },
+        "baseline_match": { "enum": ["MATCHED", "MISMATCHED", "AMBIGUOUS", "NOT_ATTEMPTED"] },
+        "fidelity": { "enum": ["HIGH", "APPROXIMATE", "FORENSIC"] },
+        "causal_confidence": { "enum": ["NONE", "SUSPECTED", "SUPPORTED", "EXPERIMENTALLY_SUPPORTED"] },
+        "contract_checks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/CheckState" } },
+        "counts": { "type": "object" },
+        "forbidden_edits": { "type": "array", "items": { "type": "string" } },
+        "infrastructure_errors": { "type": "array", "items": { "type": "string" } },
+        "production_deployment": { "const": "not performed" },
+        "hashes": { "type": "object", "additionalProperties": { "type": ["string", "null"] } },
+        "human_decision": { "enum": ["PENDING", "ACCEPTED", "REJECTED"] },
+        "evidence_no_longer_reproducible": { "type": "boolean" },
+        "issued_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

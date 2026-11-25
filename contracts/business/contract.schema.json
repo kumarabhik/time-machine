@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://time-machine.local/contracts/business/contract.schema.json",
+  "title": "BusinessContract",
+  "description": "Machine-checkable business contract for one route (design doc §33.3). Rules are evaluated in order; the first matching rule is the expected branch.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["route", "contract_version", "description", "input_schema", "inspected_tables", "rules", "invariants"],
+  "properties": {
+    "route": { "type": "string", "pattern": "^(GET|POST|PUT|PATCH|DELETE) /" },
+    "contract_version": { "type": "integer", "minimum": 1 },
+    "description": { "type": "string" },
+    "input_schema": {
+      "description": "JSON Schema (draft 2020-12) for a VALID request body. Field-level failures map to the field_invalid predicate.",
+      "type": "object"
+    },
+    "field_order": {
+      "description": "Order in which invalid fields are reported; the first invalid field decides the error code",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "inspected_tables": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "rules": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "invariants": {
+      "description": "Named invariants implemented in the Go Judge; must hold after every case",
+      "type": "array",
+      "items": { "enum": ["ledger_balanced", "no_foreign_rows_changed", "no_negative_balance", "installment_plan_sums_to_amount", "refunds_not_exceeding_payment"] }
+    }
+  },
+  "$defs": {
+    "predicate": {
+      "description": "Named predicates the Judge evaluates against the request and the fixture state",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "malformed_json": { "const": true },
+        "field_invalid": { "type": "string", "description": "Field name from input_schema" },
+        "installments_exceed_amount": { "const": true, "description": "installments > amount, so an installment would be 0 minor units" },
+        "entity_missing": { "enum": ["customer", "account", "payment"] },
+        "customer_closed": { "const": true },
+        "currency_mismatch": { "const": true },
+        "insufficient_funds": { "const": true },
+        "idempotency_replay": { "const": true },
+        "idempotency_conflict": { "const": true },
+        "already_fully_refunded": { "const": true },
+        "refund_exceeds_remaining": { "const": true },
+        "otherwise": { "const": true }
+      }
+    },
+    "rowEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unchanged": { "const": true, "description": "No row inserted, updated or deleted" },
+        "inserted": { "type": "integer", "minimum": 0, "description": "Exact number of inserted rows" },
+        "updated": { "type": "integer", "minimum": 0, "description": "Exact number of updated rows" },
+        "deleted": { "type": "integer", "minimum": 0 },
+        "where": {
+          "description": "Identifies the rows that may change; values may reference $request.<field> or $saved.<var>",
+          "type": "object",
+          "additionalProperties": { "type": ["string", "integer"] }
+        },
+        "delta": {
+          "description": "Exact column deltas for updated rows, e.g. balance: -$request.amount",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "values": {
+          "description": "Exact column values for inserted rows",
+          "type": "object",
+          "additionalProperties": { "type": ["string", "integer", "boolean"] }
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "description", "when", "expect"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+        "description": { "type": "string" },
+        "when": { "$ref": "#/$defs/predicate" },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["allowed_status", "row_effects", "outbound_calls"],
+          "properties": {
+            "allowed_status": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 100, "maximum": 599 } },
+            "error_code": { "type": "string" },
+            "row_effects": { "type": "object", "additionalProperties": { "$ref": "#/$defs/rowEffect" } },
+            "outbound_calls": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+            "response_fields": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

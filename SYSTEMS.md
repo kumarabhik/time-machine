@@ -1,0 +1,956 @@
+# SYSTEMS.md — Results, Errors and Fixes Log
+
+The project's memory of what happened. Every agent and human working on Time Machine appends here.
+**Append only.** Never delete or rewrite old entries. If an entry turns out wrong, add a new entry that corrects it and links the old ID.
+
+## How to log
+
+- **Errors** (build failures, failing tests, crashes, wrong behavior, environment problems): one `ERR-###` entry, written **when the error happens** and updated when it is fixed.
+- **Results** (a roadmap item finished, a gate passed or failed, a measured number, a test run): one `RES-###` entry.
+- **Decisions:** one `DEC-###` entry for **every important project decision**, whether it is made in chat, in code review or while fixing a bug. That includes:
+  - architecture and component boundaries
+  - technology, library or version choices
+  - data model, schema or migration choices
+  - API and contract changes
+  - security and sandbox policy
+  - agent, Judge and verdict rules
+  - scope changes, fallbacks and gate outcomes
+  - plan and schedule changes
+  - any deviation from the design doc
+- The baseline decisions already made in the design doc are in **Project decisions (baseline)** below. If a new `DEC-###` changes one of them, update that row's **Status** to `Superseded by DEC-###`. That status cell is the only edit allowed to existing content.
+- Decisions that need the user are listed under **Open decisions**. When the user decides, log a `DEC-###` and mark the row `Decided → DEC-###`.
+- Paste **real** command output (trimmed). Never paraphrase an error into something it didn't say.
+- Number IDs in order. Newest entries go at the bottom of each section.
+
+### Error template
+
+```markdown
+### ERR-### — <short title>
+- **Date / Day:** YYYY-MM-DD / Day N
+- **Area / Roadmap ID:** e.g. Sandbox / S02
+- **Status:** OPEN | FIXED | WORKAROUND | WONTFIX
+- **Symptom:** what was observed
+- **Error output:**
+  ```text
+  <exact message, trimmed>
+  ```
+- **Root cause:** why it happened (verified, not guessed; write "unconfirmed" if unsure)
+- **Fix:** what was changed (files, commands)
+- **Verification:** the command/test that proves the fix, and its result
+- **Prevention:** test, hook or rule added so it doesn't come back
+```
+
+### Result template
+
+```markdown
+### RES-### — <roadmap ID> <title>
+- **Date / Day:** YYYY-MM-DD / Day N
+- **Outcome:** DONE | GATE PASSED | GATE FAILED | MEASURED
+- **Evidence:** test command + pass count, demo run, metric values (with sample size)
+- **Notes:** limits, follow-ups
+```
+
+### Decision template
+
+```markdown
+### DEC-### — <title>
+- **Date / Day:** YYYY-MM-DD / Day N
+- **Category:** Architecture | Technology | Data | API/Contract | Security | Agents/Judge | Scope | Plan | Process
+- **Decided by:** user | agent (with user approval) | design doc
+- **Status:** ACCEPTED | SUPERSEDED by DEC-### | REVERSED
+- **Context:** what forced the decision
+- **Options considered:** A (pros/cons), B (pros/cons)
+- **Decision:** what was chosen (cite design doc §)
+- **Consequence:** what changes, what moves to P2/P3, what the report must disclose
+- **Affects:** roadmap IDs, files, PD-## rows
+```
+
+---
+
+## Project decisions (baseline)
+
+These are the important decisions already made in design doc v3.0. They are the default answers. Don't re-argue them or quietly diverge from them. Changing one needs a `DEC-###` and the user's approval.
+
+### Architecture & technology
+
+| ID | Decision | Why | Rejected alternative | § | Status |
+|---|---|---|---|---|---|
+| PD-01 | Modular Go monolith (API) + one dedicated Go worker | Less integration overhead for a solo 10-day build | Microservices | §4.2, §26 | Accepted |
+| PD-02 | Four languages, one job each: Go (control plane, worker, Judge), Python (agents), TS (UI, MCP), C++17 (warden) | Best tool per role; the combination is the "Frankenstein" | One language for everything | §30 | Accepted |
+| PD-03 | Contracts first: `contracts/` (OpenAPI + JSON schemas) is the single source; clients are generated; languages talk only over HTTP+JSON or a CLI | No language depends on another's internals | Hand-written shared types | §30, §30.3 | Accepted |
+| PD-04 | PostgreSQL is the transactional source of truth **and** the job queue (leases, fencing, `SKIP LOCKED`) | One less moving part | Redis, RabbitMQ, Temporal ([P3]) | §8.5, §14.3 | Accepted |
+| PD-05 | v1 artifacts in a local folder with content hashes, pins, verify-on-read | Simpler than object storage for v1 | MinIO/S3 ([P2]) | §32.12, §33.18 | Accepted |
+| PD-06 | v1 targets **one** instrumented Go HTTP service (payment-service) | Bounded, demoable scope | Multi-runtime in v1 ([P2]) | §3.1, §28.5 | Accepted |
+| PD-07 | Progress streams over SSE (Last-Event-ID, heartbeats, polling fallback) | Progress only flows server → client | WebSockets | §15.2 | Accepted |
+| PD-08 | Single project, one ingest token, one admin user in v1 | Scope | Orgs/RBAC ([P2]) | §32.12 | Accepted |
+
+### Replay & sandbox
+
+| ID | Decision | Why | Rejected alternative | § | Status |
+|---|---|---|---|---|---|
+| PD-09 | The **Replay Manifest** is the central abstraction; immutable, canonical hash, new version on change | Reproducibility and provenance | Mutable run config | §2.1, §9 | Accepted |
+| PD-10 | Docker on a dedicated worker; `--internal` network (no egress), memory/CPU/PID limits, read-only rootfs, non-root, dropped caps | Enough for a controlled demo | microVM ([P3]); Docker alone is not a full security boundary | §10.4, §32.4 | Accepted |
+| PD-11 | Builds happen in a trusted build container with vendored deps; the replay guest never builds | No egress means no module downloads | Building inside the guest | §32.4 | Accepted |
+| PD-12 | C++ warden is PID 1 supervisor only; its metering is **display-only**; Docker/cgroups enforce limits; no `RLIMIT_AS`/`RLIMIT_NPROC` | Those rlimits break Go; the guest is untrusted | Warden enforcing limits | §30, §32.1 #2 | Accepted |
+| PD-13 | Go SDK recover middleware turns panics into HTTP 500 + failure event | Without it the client sees EOF and the baseline can't match | Default `net/http` behavior | §32.2 | Accepted |
+| PD-14 | Two identities: **grouping fingerprint** (environment in, deployment out) for the docket vs **strict replay signature** (same commit, outcome class, frames, location) for the baseline match; AMBIGUOUS → UNPROVEN | Similarity is not identity | One coarse signature (v2.1, superseded) | §7.2, §33.4 | Accepted |
+| PD-15 | Outcome classes come from the trusted runner, not the app | The app can't fake its own outcome | HTTP status alone | §33.4 | Accepted |
+| PD-16 | Fresh DB clone per case **and** per repeat (`CREATE DATABASE … TEMPLATE`) | No state leaking between cases | Shared DB, re-seeding | §32.3, §33.6 | Accepted |
+| PD-17 | Injected clock + seeded RNG in the demo service; no time-dependent v1 cases | Determinism | Real time | §32.3 | Accepted |
+| PD-18 | Strict mocks: unexpected or unconsumed calls fail; never fall back to a live service | Loose mocks hide wrong calls | Permissive mocks | §33.12 | Accepted |
+| PD-19 | Redaction uses scoped consistent pseudonyms, type-preserving; synthetic/sanitized data only | Keeps equality and idempotency behavior | Blanking fields | §32.3, §33.13 | Accepted |
+
+### Patch Court, agents & verdicts
+
+| ID | Decision | Why | Rejected alternative | § | Status |
+|---|---|---|---|---|---|
+| PD-20 | **The AI never issues the verdict.** A deterministic Go Judge does | Trust | LLM judge | §28.1, §33.2 | Accepted |
+| PD-21 | Judge is **fail-closed**: check states PASS/FAIL/MISSING/ERROR; MISSING is never success | Worst outcome is a false PROVEN | Pass-unless-failed | §33.2 | Accepted |
+| PD-22 | Verdicts PROVEN / MITIGATED / GUILTY / UNPROVEN / UNRESOLVED, plus separate status dimensions (reproduction, fidelity, causal confidence, infra, human decision) | Don't mix meanings | One status field | §28.3, §33.2 | Accepted |
+| PD-23 | Independent, human-written **business contract** per route, hashed into the manifest, read-only; no contract → UNPROVEN | Answers "who defines correct behavior?"; the buggy baseline can't be the oracle | Status-class oracle (v2.1, superseded) | §33.3 | Accepted |
+| PD-24 | **Trusted observation plane** outside the guest: HTTP runner, DB row inspector, mock recorder, host monitor | Nothing the accused app writes counts | App logs/self-reports | §33.7 | Accepted |
+| PD-25 | v1 has three AI roles (Detective, Defense, Prosecutor) on one Python FastAPI service, with information boundaries per role | Enough adversarial pressure; fewer services | Separate Review/Evidence/Git agents ([P2]) | §12, §33.14 | Accepted |
+| PD-26 | Prosecutor emits **declarative HTTP cases**, not code. Cases are validated against the contract, frozen per investigation, run 3×, with adequacy minimums (≥3 per branch, ≥6 total) | No untrusted generated code in v1; target can't move | Generated test code ([P2]) | §28.4, §32.8, §33.5 | Accepted |
+| PD-27 | **Sealed human-written holdouts** (≥5 per route), never shown to Defense | Prevents overfitting to visible cases | Visible-only suite (allowed only as a disclosed weaker policy) | §33.5 | Accepted |
+| PD-28 | Defense returns **search/replace edits**. The applier enforces an allowlist, applies atomically and records a tree hash. The replay-literal check is a warning (Go AST), not a verdict | LLM unified diffs often fail to apply | Unified diffs; literal check as a blocker | §32.5, §33.8 | Accepted |
+| PD-29 | Max 3 Defense attempts; global budget with atomic reservations (12 agent calls, 5-min investigation, 2 sandboxes) | Bounded cost and time | Per-step caps only | §13.3, §33.15 | Accepted |
+| PD-30 | `LLM_MODE=live\|replay`, temperature 0, canonical replay key; a miss returns `RECORDED_RESPONSE_UNAVAILABLE`; recorded output always labeled | Deterministic demo without an API key | Prompt-hash or near-match replay | §32.6, §33.14 | Accepted |
+| PD-31 | Previous-commit counterfactual is in v1 (one factor changed per branch) | It's the product's namesake | Branching only in [P2] | §33.16 | Accepted |
+| PD-32 | Evidence ledger is an append-only table plus a certificate; verdicts link to ledger entries, not agent narrative | Auditability | Blockchain; narrative-only reports | §33.17 | Accepted |
+| PD-33 | The human decides what to ship. Never auto-deploy; sandbox validation never marks a production incident RESOLVED | Safety | Autonomous repair | §3.3, §33.10 | Accepted |
+
+### Delivery & process
+
+| ID | Decision | Why | Rejected alternative | § | Status |
+|---|---|---|---|---|---|
+| PD-34 | Kiro is the dev tool: 4 core specs generated **inside Kiro**, steering, hooks, Context7 MCP, dated KIRO_LOG | Hackathon judging evidence | Hand-written specs | §31.1, §32.14 | Accepted |
+| PD-35 | Judge access: one real VM, guest mode, rate limit, global + per-session spend caps, kill switch, session-scoped reset; keyless local run via replay mode | Judges can safely try it | Serverless; shared global reset | §32.13 | Accepted |
+| PD-36 | No metric is claimed until measured; report sample size and model | Honesty | Illustrative numbers | §32.11, §33.23 | Accepted |
+| PD-37 | 10-day schedule: Days 1–8 all of v1, Days 9–10 P2-01 + P2-02, nothing cut | User decision | 88-day / 8-day plans | — | Accepted (DEC-003) |
+
+## Open decisions (need the user)
+
+| ID | Question | Options | Needed by | Status |
+|---|---|---|---|---|
+| OD-01 | Open-source license | MIT · Apache-2.0 | Day 1, Block A (F01) | Pending |
+| OD-02 | LLM provider for `LLM_MODE=live` | Bedrock · Anthropic API · other tool-calling LLM (§4.2) | Day 5, Block A (A02) | Pending |
+| OD-03 | Hosting VM for the judge demo | Any VM with Docker (x86); provider of the user's choice | Day 7, Block C (L02) | Pending |
+| OD-04 | Warden at G1: keep the C++ warden or use the documented fallback | Decided by the C1–C6 result | Day 3, 11:00 (G1) | Pending |
+| OD-05 | Git hosting / public repo name | GitHub (required for public URL) | Day 1 (F01) | Pending |
+
+---
+
+## Results
+
+### RES-001 — F00 Planning and tracking docs
+- **Date / Day:** 2026-11-25 / Day 1
+- **Outcome:** DONE
+- **Evidence:** Created ROADMAP.md, PLAN_88_DAYS.md, SYSTEMS.md, WHAT_AM_I_DOING_NOW.md, AGENTS.md, CLAUDE.md from design doc v3.0 (§21, §25, §28–§33).
+- **Notes:** No code exists yet. Folder is not a git repository yet (F01 does `git init`).
+
+### RES-002 — F01 Repo scaffold
+- **Date / Day:** 2026-11-25 / Day 1
+- **Outcome:** DONE
+- **Evidence:** `git init -b main`; folders per §21; LICENSE (MIT), README, `.gitignore` (keeps `.kiro/`), `.gitattributes` (LF everywhere), `.editorconfig`, `.env.example` (LLM_MODE=replay by default, budgets, demo caps).
+- **Notes:** Nothing committed yet; waiting for the user's OK to commit.
+
+### RES-003 — F02 Steering + F05 Kiro setup
+- **Date / Day:** 2026-11-25 / Day 1
+- **Outcome:** DONE (F02); F05 ongoing
+- **Evidence:** `.kiro/steering/` architecture, languages, security, testing (inclusion: always), agents (fileMatch `agents/**`), design (fileMatch `frontend/**`). `.kiro/settings/mcp.json` with Context7. `docs/KIRO_LOG.md` started.
+- **Notes:** Written by Claude Code, not yet consumed by Kiro. The KIRO_LOG says so honestly.
+
+### RES-004 — F06 Contracts + generated clients
+- **Date / Day:** 2026-11-25 / Day 1
+- **Outcome:** DONE
+- **Evidence:** `bash scripts/gen-contracts.sh` → `contracts/validate.py`: **24 passed, 0 failed** (4 schemas valid, OpenAPI 3.0 valid, 2 business contracts, 5 examples, 12 negative cases rejected). Go: `oapi-codegen v2.9.0` (pinned via `go tool`) → `backend/internal/api/gen/api.gen.go`; `go build ./...` and `go vet ./...` OK. TS: `openapi-typescript 7.13.0` → `frontend/src/api/schema.d.ts`. Python: `datamodel-codegen 0.101.0` → `agents/src/agents/contracts_gen/agent_io.py`; 3 examples parse and the EXPERIMENTALLY_SUPPORTED negative is rejected.
+- **Notes:** Manifest, verdict and agent-io have no generated Go types yet (DEC-007).
+
+### RES-005 — F07 Business contracts
+- **Date / Day:** 2026-11-25 / Day 1
+- **Outcome:** DONE
+- **Evidence:** `contracts/business/payments-create.yaml` (15 ordered rules) and `payments-refund.yaml` (6 rules) validate against `contract.schema.json`, plus semantic checks: unique ids, last rule is `otherwise`, fields exist, every error rule has an error_code.
+- **Notes:** Demo domain model documented in `contracts/business/README.md`.
+
+### RES-006 — D02 Go SDK
+- **Date / Day:** 2026-11-25 / Day 1
+- **Outcome:** DONE
+- **Evidence:** `cd sdk/go && go test -count=1 ./...` → **17 passed, 0 failed**; `gofmt`/`go vet` clean. Covers:
+  - a real HTTP client sees **HTTP 500, not EOF**, on a divide-by-zero panic
+  - `runtime.Error: integer divide by zero` type; first frame in-app `calculateInstallment`; no runtime/SDK frames
+  - PARTIAL_RESPONSE when the panic comes after commit
+  - 5xx-without-panic reported; 2xx/4xx not
+  - malformed body kept as a JSON string; oversized body → MISSING while the app still reads the full body
+  - `ErrAbortHandler` re-panicked; Authorization never captured; traceparent parsed
+  - collector never blocks and counts drops; batches ≤ BatchSize; flush on close; concurrent enqueue loses no accepted event
+  - **contract test:** emitted event validates against OpenAPI `IngestEvent` and `IngestEventBatch` (kin-openapi v0.153.0)
+- **Notes:** `-race` couldn't run on Windows (ERR-004); it will run in the Linux Go container.
+
+### RES-007 — D01 payment-service (correct version)
+- **Date / Day:** 2026-11-25 / Day 1
+- **Outcome:** DONE
+- **Evidence:** `cd demo/payment-service-go && go test -count=1 ./...` → **45 passed, 0 failed**. `api/contract_test.go` drives every rule of both business contracts through the real HTTP stack with SDK middleware. Each case checks status in the allowed set, exact error code, nothing changed on rejection, and the four invariants. Also covered:
+  - T01–T14, T16, T18–T23
+  - idempotent replay/conflict
+  - gateway failure rolls back
+  - duplicate-refund scenario credits exactly once
+  - 100,000-sample property test that the installment plan always sums to the amount
+- **Notes:** Postgres store compiles but is untested until Docker is up (ERR-001). The correct version is the base for D03's faulty commits.
+
+### RES-008 — D03 + D04 Faulty demo history, vendored offline build
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Outcome:** DONE
+- **Evidence:** `uv run --no-project python -I scripts/build_demo_history.py --verify` builds `var/repos/payment-service` from `demo/history/c*.json`. SHAs are **identical across 3 rebuilds**: c0 `48c8f88`, c1 `4f4f358`, c2 `251dd41`, c3 `18dabb7`. The behavior check at each commit passes:
+  - c0: 422 / 404 / 409
+  - c1: zero installments → 500 (`runtime.Error: integer divide by zero` at `payment.CalculateInstallment`)
+  - c2: + unknown customer → 500 (nil pointer at `payment.(*Service).Create.func1`)
+  - c3: + duplicate refund → 500 (divide by zero at `refund.(*Service).Refund.func1`)
+
+  Valid payments and first refunds work at every commit. `GOFLAGS=-mod=vendor GOPROXY=off go build` succeeds with no SDK checkout next to it (§32.4).
+- **Notes:** The verify step builds without `-trimpath`, so it shows absolute file paths. Sandbox builds use `-trimpath` for stable module-relative paths. c2's commit message and c3's code comment carry injection text (feeds D08).
+
+### RES-009 — D05 + D06 + D07 Fixture template, suites, service registration
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Outcome:** DONE
+- **Evidence:**
+  - `bash scripts/build_fixture_template.sh` builds `payments_tpl_v1` on `sandbox-db` (migrations + fixture + grants, `IS_TEMPLATE true ALLOW_CONNECTIONS false`). A clone smoke test shows 5 customers / 4 accounts / 0 payments, and the inspector role's INSERT is rejected as read-only. Rebuild is idempotent.
+  - Demo Postgres store on a real clone: **3/3** (full flow, rollback, balance CHECK).
+  - `contracts/validate.py` → **27 passed**. That includes the service registration validating against `service.schema.json`, and both protected suites (6 + 5 cases) and both holdout suites (7 + 6 cases) checked against their contract rules: allowed statuses within the rule, same error code, outbound calls equal, row effects consistent, at least 5 holdouts per route.
+- **Notes:** Not yet proven: that protected suites PASS on the buggy baselines and holdouts FAIL there. That needs the trusted runner (R01, Day 4).
+
+### RES-010 — I01 + I02 + I03 + I05 + I06 Control-plane schema and ingest API
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Outcome:** DONE
+- **Evidence:**
+  - Migration/schema tests on real Postgres: **9/9**. Idempotent migrate; edited migration detected; failed migration rolled back; checksum stable. DB-enforced: one active investigation per incident, ledger append-only, manifests immutable, dedupe per producer (S03), status/SHA CHECKs.
+  - API tests: **13/13** including subtests:
+    - healthz without auth
+    - 401 for no/wrong/admin token on ingest
+    - 400 MALFORMED_JSON, 413 PAYLOAD_TOO_LARGE, 422 UNSUPPORTED_SCHEMA_VERSION / VALIDATION_FAILED
+    - S01 duplicate counted once, S02 changed payload → `EVENT_ID_PAYLOAD_CONFLICT`, S03 other producer accepted
+    - unknown service rejected per event while the rest of the batch lands; clock skew > 5 min flagged
+    - deployments 201 / 200 idempotent / 409 conflict / 422 short SHA
+    - unbuilt endpoints → 501
+    - **real SDK collector → real API end-to-end**
+  - Real binary smoke test: migrate + bootstrap + healthz + deployment + 401 on 127.0.0.1:18080.
+- **Notes:** Redaction (I04) isn't plugged in yet; the `Redactor` hook is nil until Day 3. Incident grouping (T01/T02) happens on Day 3.
+
+### RES-011 — S05 C++ warden
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Outcome:** DONE (G1 still needs Docker-level chaos C2–C4 on Day 3)
+- **Evidence:** `docker build -t tm-warden warden/` runs the tests twice:
+  - ASan + UBSan build: **18/18**
+  - static release build: **18/18**
+
+  Covered: option parsing, JSON escaping, atomic write, cgroup parsing, exit code propagation, signal deaths (128+N), `spawn_failed` distinct from exit 127, **C1** infinite loop killed at timeout (124), SIGTERM-ignoring child SIGKILLed after grace, **C5** orphan reaped as subreaper, **C6** SIGTERM forwarded and clean exit, child max RSS metered.
+- **Notes:** No signal handlers: the warden blocks signals and uses `sigtimedwait`. No RLIMIT_AS/NPROC. usage.json is marked `display_only`.
+
+### RES-012 — Race detector in Linux (ERR-004 follow-up)
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Outcome:** DONE
+- **Evidence:** `golang:1.26-bookworm`, `go test -race -count=1 ./...`: SDK **17/17**, demo service 4 packages ok, **no DATA RACE reports**.
+
+### RES-013 — T01 grouping fingerprint + I04 ingestion redaction
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Outcome:** DONE (unit level); end-to-end tests are written and waiting for Docker (ERR-009)
+- **Evidence:**
+  - `go test ./internal/incident/` → **5/5**: stable versioned `fp1:` hash; ignores closure renumbering, digits and addresses in error text, generic type args; separates environment (S05), service, project, error type, top frame and route; no concatenation collisions; bounded stack depth.
+  - `go test -run Redact ./internal/telemetry/` → **4/4**: types preserved; internal ids (customer_id, idempotency key) kept; emails become consistent pseudonyms per scope and differ across scopes; cards keep length and last 4; secrets including prefixed names are `[REDACTED]`; value-based detection (Luhn); altered fields listed as JSON pointers; input not mutated.
+- **Notes:** Grouping runs in the same transaction as the event insert (`incident.Attach`), so a duplicate never reaches it.
+
+### RES-014 — U01 Courtroom UI scaffold
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Outcome:** DONE
+- **Evidence:** `frontend/`: React 19, Vite 8, TypeScript 6.0 (strict, `noUncheckedIndexedAccess`), Tailwind 4, Vitest 5, ESLint 10. `tsc -b --noEmit` clean, `eslint .` clean, `vitest run` → **8/8**, `vite build` OK.
+  - typed `openapi-fetch` client from `schema.d.ts`
+  - fixture/live data sources, with an always-visible FIXTURE/LIVE badge
+  - fixtures typed against the contract, using real demo SHAs
+  - loading/error/empty states; icon + word on every status
+  - reduced-motion CSS; skip link; dev server on 127.0.0.1:15173 proxying /api to 18080
+- **Notes:** Docket and timeline pages are minimal; U02/U03 style them.
+
+### RES-015 — F04 Kiro hooks
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Outcome:** DONE (not yet observed firing inside kiro-cli)
+- **Evidence:**
+  - `.kiro/hooks/protected-guard.json` (PreToolUse/write → `scripts/kiro-hooks/guard-protected.sh`, exit 2 blocks). Guard tested on 8 payloads: blocks protected tests, holdouts, business contracts, golden, service allowlists, with POSIX, escaped-Windows, single-backslash and double-slash paths; allows normal source and `contracts/openapi.yaml`.
+  - `test-on-write.json` (PostToolUse/write → `test-changed.sh`, runs the checks for the touched component; frontend run verified OK).
+  - `rules-reload.json` (SessionStart + PostCompact agent prompts enforcing AGENTS.md Rule 0).
+- **Notes:** Verify with `/hooks` in kiro-cli 3.5 and log the result in KIRO_LOG (DEC-013).
+
+### RES-016 — R04 strict replay signature + R05 response normalization
+- **Date / Day:** 2026-11-25 / Day 4 work (session 2)
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/replay/` → **9/9**:
+  - MATCHED only when commit, operation, outcome class, error type, full in-app frames, exact location and expected effects all agree
+  - J18 (same route and outcome, different defect) → MISMATCHED
+  - missing stack evidence on either side → AMBIGUOUS
+  - a coarse mismatch wins over ambiguity
+  - normalization removes `id/created_at/request_id/trace_id` at any depth and sorts keys
+  - 2,000-iteration property: runs that differ only in volatile IDs are equal, a changed amount is not
+  - numbers kept verbatim, non-JSON compared byte for byte
+
+### RES-017 — M01 (pure part) + M02 + M03 manifest canonical hash, fidelity, feasibility
+- **Date / Day:** 2026-11-25 / Day 4 work (session 2)
+- **Outcome:** DONE for M02/M03. M01's canonical hash, schema validation and `Seal()` are done; DB collection and storage wait for Docker.
+- **Evidence:** `go test ./internal/manifest/` → **11/11**:
+  - canonical JSON ignores key order, whitespace and number spelling (1e3 = 1000.0 = 1000); big integers exact
+  - the Go struct round-trips the contract example with no lost fields (a drift test that caught ERR-015 on its first run)
+  - fidelity rules table (9 cases, DEC-016); feasibility messages and replayability
+  - `Seal` sets fidelity and assumptions, gives a stable hash, rejects 6 schema violations (short SHA, network, repeats ≠ 3, production secrets, no editable paths, no steps), and requires a parent hash for version > 1
+  - nil and empty collections hash the same
+
+### RES-018 — Q02 state machine rules (DB part pending)
+- **Date / Day:** 2026-11-25 / Day 4 work (session 2)
+- **Outcome:** Rules DONE; the guarded `Transition()` DB test is written and waiting for Docker
+- **Evidence:** `go test ./internal/investigation/` → **6/6**: documented paths legal; 9 illegal edges rejected (e.g. INCONCLUSIVE → GENERATING_PATCH, VALIDATING → CANCELLED without cleanup); every active state cancellable; terminal states have no exits; 5,000 random-walk property; every state reachable; status-dimension mapping. Pending (`transition_test.go`): guarded update, S14 cancel-vs-complete race (exactly one winner, 20 rounds), failure reason.
+
+### RES-019 — U02 docket cards + U03 timeline scrubber
+- **Date / Day:** 2026-11-25 / Day 3–4 work (session 2)
+- **Outcome:** DONE (on fixture data; live data once the API runs against Docker)
+- **Evidence:** `tsc` + `eslint` clean, `vitest` → **19/19** (5 docket, 6 timeline), `vite build` OK.
+  - Docket: cards with error, route, commit, deployment, occurrence count and first seen; fidelity and status badges with icon + word; Active/All filter; reopen note; empty state.
+  - Timeline: native range-slider rewind stepping event by event; "as of" panel (running deployment, latest commit, failures so far); future events dimmed and marked for screen readers; current step marked `aria-current`; pure `stateAt`/`trackPosition` unit-tested.
+
+### RES-020 — Docker-dependent suites + gate G1 PASSED
+- **Date / Day:** 2026-11-26 / Day 3–4 work (session 3)
+- **Outcome:** GATE PASSED (G1); T02 T03 I07 I08 Q01 Q02 X02 DONE
+- **Evidence:**
+  - `cd backend && TM_TEST_DATABASE_URL=... go test ./...` → all 10 packages ok, **109 passing tests incl. subtests, 0 failures**, on the first real run after ERR-016:
+    - grouping and reopen rules
+    - redaction stored end to end
+    - timeline pagination
+    - commit import + deployment linking
+    - artifact tamper → fail closed, pins block expiry
+    - queue exclusivity and stale-worker fencing (S12)
+    - cancel-vs-complete race, exactly one winner (S14)
+  - `bash tests/chaos/run_chaos.sh` → **6/6** under sandbox flags (`--internal`, 128 MB, pids 64, read-only, cap-drop ALL, non-root):
+    - C1 timeout 124
+    - C2 cgroup OOM SIGKILL, memory.peak 134217728, host OOMKilled true
+    - C3 pids.peak **64 of 64**, 62 orphans reaped, container gone in 2 s
+    - C4 no route (IP and DNS)
+    - C5 orphan reaped by PID 1
+    - C6 `docker stop` SIGTERM forwarded, exit 0
+- **Notes:** C3 was strengthened during this run (ERR-018).
+
+### RES-021 — Judge-panel review applied (design v3.1)
+- **Date / Day:** 2026-11-26 / session 3
+- **Outcome:** DONE for the code-level findings; the rest are scheduled ROADMAP items
+- **Evidence:**
+  - F-1 path normalization: SDK 3 new tests incl. a real-runtime check. The demo history verify, built **without** `-trimpath`, now reports `payment/installment.go:12`.
+  - F-2: `-gcflags=all=-l` in the build recipe.
+  - F-3 at-least-once telemetry: SDK **22/22**, incl. "transient outage retried with identical event IDs".
+  - F-5 sweep fails the investigation atomically: queue **9/9**.
+  - F-11 redaction key: `cmd/api` test 6 cases; the real binary refuses to start, before any DB access.
+  - F-9/F-14 contract changes: `validate.py` **33/33**, clients regenerated, Pydantic enforces the new request fields.
+  - Plain-English copy: frontend **23/23**.
+  - Design doc §34, README pitch, 9 new ROADMAP items.
+  - Demo history rebuilt; SHAs are now c0 08aef5c, c1 f7f87e9, c2 13503dd, c3 6416d3f. Fixtures are synced by `scripts/sync_fixture_shas.py`.
+
+### RES-022 — G2 passed: replay engine (S01 S02 S03 S06 R01 R06)
+- **Date / Day:** 2026-11-26 / session 4 (plan Day 4). Built by Claude Code, not Kiro (OD-06 open).
+- **Outcome:** DONE. Gate G2 passed.
+- **What exists:**
+  - `backend/internal/sandbox`: trusted build (`git archive` → TM-owned Dockerfile → `docker build --network none`, tag = commit + patch hash + recipe hash); per-run `--internal` network; per-run DB role + template clone; app and runner containers with the S02 flags; cleanup by run ID + generation; reaper.
+  - `backend/cmd/runner` + `internal/runnerapi`: trusted runner in the run network (requests, SDK event capture).
+  - `backend/internal/replayengine`: `Replay()` + `ObservedSignature()` (DEC-023).
+  - Images: `scripts/build_images.sh` → tm-warden, tm-runtime, tm-runner.
+- **Evidence (run in this session):**
+  - `TestG2ZeroInstallmentsReplaysMatched`: two independent c1 replays → `HTTP_500_RECOVERED`, `runtime.Error: integer divide by zero`, `payment/installment.go:12`, 6 in-app frames → **MATCHED**. c0, same request → `HTTP_422` → **MISMATCHED**. Nothing left behind (containers, networks, DBs, roles).
+  - Timing on this laptop: cold build + replay 30.5 s; cached replay 3.1–3.9 s.
+  - `TestAppContainerIsHardened`: read back from `docker inspect`: read-only rootfs, 512 MiB memory = swap, pids 128, cap-drop ALL, no-new-privileges, user 65534, log cap 1 MiB × 1, network Internal=true.
+  - `TestIsolationNetworkHasNoEgress`: wget to 1.1.1.1 from the run network fails.
+  - `TestIsolationRoleOnlyReachesOwnClone`: the run role is refused by every other database (ERR-025).
+  - `TestCleanupTargetsExactGeneration`, `TestReaperRemovesOnlyInactive`: generation 2 and other runs survive.
+  - Unit: sandbox 8/8, replayengine signature 2 tests (9 subcases), runner 5/5.
+
+### RES-023 — M01 manifest collector + immutable storage
+- **Date / Day:** 2026-11-26 / session 4 (plan Day 4). Built by Claude Code.
+- **Outcome:** DONE.
+- **What exists:** `backend/internal/collector`:
+  - `LoadEvidence`: investigation → pinned event → deployment → parent commit.
+  - `Build`: assembles a manifest with an honest status for every input:
+    - DB pre-state SYNTHETIC, so fidelity is APPROXIMATE
+    - RNG seed INFERRED
+    - gateway recordings MISSING, with a written assumption
+    - body CAPTURED, REDACTED or MISSING, from the stored capture record
+  - `Collect`: load → build → seal.
+  - `Store`: immutable, idempotent for identical content, version n must chain to version n−1's hash.
+  - Supporting changes: `repository.TreeDigest` (migration checksum at the commit), and `project.Registration` now exposes build, database, routes, dependencies and env.
+- **Evidence:** collector 6/6 against tm-db:
+  - The c1 occurrence collects to an APPROXIMATE manifest that passes the schema, with a stable hash and an expected signature at `payment/installment.go:12`.
+  - No deployment → `ErrUnknownDeployment`.
+  - Missing body → FORENSIC, not replayable.
+  - Redacted `customer_id` → REDACTED + `redacted_fields`.
+  - Unknown route → `ErrNoContract`.
+  - The trigger refuses UPDATE; a wrong parent hash → `ErrParentMismatch`; rewriting v1 is refused.
+  - Full backend `go test ./...`: all packages ok. `-race` on Linux for the new packages: clean.
+
+## Errors
+
+### ERR-001 — Docker daemon not running
+- **Date / Day:** 2026-11-25 / Day 1
+- **Area / Roadmap ID:** Environment / S01–S07, F08, D05
+- **Status:** FIXED (Day 2: Docker Desktop launched; `docker version` → server 29.2.1 linux/amd64)
+- **Symptom:** Docker CLI 29.2.1 is installed but cannot reach the engine.
+- **Error output:**
+  ```text
+  failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+  ```
+- **Root cause:** Docker Desktop is not started.
+- **Fix:** User starts Docker Desktop. Needed by Day 2 (template DB, warden build).
+- **Verification:** `docker version` shows a Server section.
+- **Prevention:** Check it in the Day 2 start-up block.
+
+### ERR-002 — CMake not installed
+- **Date / Day:** 2026-11-25 / Day 1
+- **Area / Roadmap ID:** Environment / S05 warden
+- **Status:** WORKAROUND (Day 2: warden builds and tests in `warden/Dockerfile`, 18/18)
+- **Symptom:** `cmake` not found. `g++ 15.2.0` (MSYS2) is present.
+- **Error output:**
+  ```text
+  cmake      NOT FOUND
+  ```
+- **Root cause:** Not installed.
+- **Fix:** The warden runs inside Linux containers anyway, so it will be built and tested in a Linux build container with CMake and GoogleTest. A local CMake is optional.
+- **Verification:** Day 2, when the warden container build passes.
+- **Prevention:** Warden build is containerized (see languages steering: "built inside a Linux container").
+
+### ERR-003 — pnpm not installed
+- **Date / Day:** 2026-11-25 / Day 1
+- **Area / Roadmap ID:** Environment / U01
+- **Status:** WORKAROUND
+- **Symptom:** `pnpm` not found; `npm 11.5.1` is present.
+- **Error output:**
+  ```text
+  pnpm       NOT FOUND
+  ```
+- **Root cause:** Not installed.
+- **Fix:** Use npm (steering `languages.md` says npm). No pnpm-specific features are needed.
+- **Verification:** `npx openapi-typescript` ran fine with npm.
+- **Prevention:** Tooling docs reference npm only.
+
+### ERR-004 — Go race detector cannot build on this Windows machine
+- **Date / Day:** 2026-11-25 / Day 1
+- **Area / Roadmap ID:** Environment / D02 tests
+- **Status:** WORKAROUND VERIFIED (Day 2: `go test -race` in `golang:1.26-bookworm`: SDK 17/17, demo service 4 packages ok, no data races)
+- **Symptom:** `CGO_ENABLED=1 go test -race ./...` fails to build; normal tests pass.
+- **Error output:**
+  ```text
+  runtime/cgo: C:\Program Files\Go\pkg\tool\windows_amd64\cgo.exe: exit status 2
+  FAIL	timemachine/sdk [build failed]
+  ```
+- **Root cause:** Unconfirmed. Likely the MSYS2 UCRT gcc 15.2.0 toolchain is incompatible with Go's Windows cgo/race runtime.
+- **Fix:** Run `go test -race ./...` inside a Linux `golang` container (Day 2, once Docker is up).
+- **Verification:** Pending, Day 2.
+- **Prevention:** Race tests are part of the containerized test run, not the Windows host.
+
+### ERR-005 — `jsonin.String` accepted JSON null as a string
+- **Date / Day:** 2026-11-25 / Day 1
+- **Area / Roadmap ID:** Demo service / D01
+- **Status:** FIXED
+- **Symptom:** `TestString` failed: `String(z) accepted a non-string` for `{"z":null}`.
+- **Error output:**
+  ```text
+  --- FAIL: TestString (0.00s)
+      jsonin_test.go:69: String(z) accepted a non-string
+  ```
+- **Root cause:** Go's `json.Unmarshal` decodes `null` into a string as a no-op with no error. JSON Schema `type: string` rejects null, so the app and the Judge's schema-based classifier could disagree.
+- **Fix:** `jsonin.String` checks that the raw value starts with `"` before decoding.
+- **Verification:** `go test ./...` → 45 passed. In the same run, a wrong expectation in a brand-new test (`1e2` is above max 24) was corrected before any code depended on it.
+- **Prevention:** `TestString` and `TestInt_MatchesJSONSchemaIntegerSemantics` pin JSON Schema semantics.
+
+### ERR-006 — Rebuilding the demo history failed on Windows (read-only Git objects / busy directory)
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Area / Roadmap ID:** D03
+- **Status:** FIXED
+- **Symptom:** The second run of `build_demo_history.py` crashed while deleting the previous repo.
+- **Error output:**
+  ```text
+  PermissionError: [WinError 5] Access is denied: '...\var\repos\payment-service\.git\objects\00\49f7...'
+  PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '...\var\repos\payment-service'
+  ```
+- **Root cause:** (1) Git marks object files read-only, and `shutil.rmtree` won't delete them on Windows. (2) The repo directory itself was the shell's working directory, so it couldn't be removed.
+- **Fix:** `empty_dir()` deletes the directory's **contents** (chmod `S_IWRITE` before unlink) and keeps the directory; `copytree(..., dirs_exist_ok=True)`.
+- **Verification:** 3 consecutive builds produced identical SHAs.
+- **Prevention:** The script never deletes its output directory itself.
+
+### ERR-007 — ASan crashes (DEADLYSIGNAL loop) with GCC 12 on kernel 6.18
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Area / Roadmap ID:** S05
+- **Status:** FIXED
+- **Symptom:** The sanitizer build hung `docker build` for more than 10 minutes. With a per-test timeout, `ParseArgs.Errors` (pure string code, passing in Release) timed out printing `AddressSanitizer:DEADLYSIGNAL` endlessly. Later, `gtest_discover_tests` failed at build time.
+- **Error output:**
+  ```text
+  5/18 Test  #5: ParseArgs.Errors .......***Timeout  10.00 sec
+  AddressSanitizer:DEADLYSIGNAL
+  CMake Error at .../GoogleTestAddTests.cmake:112 (message): Error running test executable.
+  ```
+- **Root cause:** The host kernel `6.18.58.1-microsoft-standard-WSL2` has `vm.mmap_rnd_bits = 32` (verified in the container). GCC 12's libasan (Debian bookworm) can't handle that ASLR entropy, so the ASan runtime crashes at random. It's a toolchain fault, not a warden bug: the same code passes 18/18 in Release.
+- **Fix:** The warden build image moved to `debian:trixie-slim` (GCC 14, whose libasan handles it).
+- **Verification:** ASan + UBSan **18/18** and Release **18/18** in one `docker build`.
+- **Prevention:** Comment in `warden/Dockerfile`. Rule: when a sanitizer fails in code the release build passes, check toolchain/ASLR first.
+
+### ERR-008 — Warden test mistakes caught on first build
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Area / Roadmap ID:** S05 tests
+- **Status:** FIXED
+- **Symptom:** (1) `supervise_test.cpp`: `'void testing::Test::Run()' is private within this context`. (2) `Meter.ReportsMaxRssOfChild` expected > 30000 KB and got 1624.
+- **Root cause:** (1) A helper struct named `Run` collided with `testing::Test::Run` inside TEST bodies. (2) `tail -c 1` keeps only a small ring buffer, so the child never used 40 MB. The test's method was wrong, not the meter.
+- **Fix:** Renamed it to `WardenRun`. The memory child is now `dd if=/dev/zero of=/dev/null bs=40M count=1`, which allocates one 40 MB buffer.
+- **Verification:** 18/18 in both builds.
+- **Prevention:** None needed beyond the tests themselves.
+
+### ERR-009 — Docker engine stuck returning HTTP 500
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Area / Roadmap ID:** Environment / X02, T02, T03, I07, I08, Q01 tests
+- **Status:** FIXED (2026-11-26: the engine recovered; a stale port mapping found afterwards is ERR-016)
+- **Symptom:** Every Docker API call fails. Docker Desktop processes (`Docker Desktop.exe`, `com.docker.backend.exe`, `vmmemWSL`) are running. It has not recovered after 40+ minutes, including a 2-minute polling wait.
+- **Error output:**
+  ```text
+  request returned 500 Internal Server Error for API route and version http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/v1.53/version, check if the server supports the requested API version
+  ```
+- **Root cause:** Unconfirmed: Docker Desktop's Linux engine is in a bad state. It was healthy earlier in the session.
+- **Fix:** The user restarts Docker Desktop. Not done by the agent, because the user's docviewer containers share the engine. Then: `docker compose up -d --wait tm-db sandbox-db`, run the Day 3 DB tests and `bash tests/chaos/run_chaos.sh`.
+- **Verification:** Pending.
+- **Prevention:** None possible from the repo. The start-up block checks `docker version` first.
+
+### ERR-010 — npm peer conflict: TypeScript 7 vs typescript-eslint
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Area / Roadmap ID:** U01
+- **Status:** FIXED
+- **Error output:**
+  ```text
+  Found: typescript@7.0.2 ... Conflicting peer dependency: typescript@6.0.3
+  peer typescript@">=4.8.4 <6.1.0" from typescript-eslint@8.74.0
+  ```
+- **Root cause:** `typescript@latest` is now 7.x (the Go-based compiler); typescript-eslint supports < 6.1.
+- **Fix:** Pinned `typescript@~6.0.3` (DEC-014). `openapi-typescript` runs via pinned `npx` instead of being a devDependency.
+- **Verification:** `npm install` OK; tsc, eslint, vitest, build all pass.
+- **Prevention:** The version pin in package.json.
+
+### ERR-011 — Redaction missed prefixed secret names (X-Api-Key)
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Area / Roadmap ID:** I04
+- **Status:** FIXED
+- **Symptom:** `TestRedact_HeadersAndPointerEscaping` failed: `headers = map[Authorization:[REDACTED] X-Api-Key:k ...]`.
+- **Root cause:** Exact key lookup only; `X-Api-Key` normalizes to `xapikey`, which isn't in the table.
+- **Fix:** Suffix matching for the secret category only (`apikey`, `token`, `secret`, `password`, `authorization`, `privatekey`). `idempotencykey` is deliberately not matched, because it drives replay behavior.
+- **Verification:** 4/4, plus new assertions for `x-auth-token`, `client_secret` and keeping `Idempotency-Key`.
+- **Prevention:** The test.
+
+### ERR-012 — Kiro guard hook missed Windows-style paths
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Area / Roadmap ID:** F04
+- **Status:** FIXED
+- **Symptom:** `write holdout (windows path) -> exit 0`: a write to a backslash path under `demo/holdouts/` would not have been blocked.
+- **Root cause:** Matching assumed `/` separators. A sed-escape patch also failed through two quoting layers.
+- **Fix:** Rewrote the script to turn every backslash into `/` and squeeze repeats (`tr`) before matching.
+- **Verification:** All 8 guard cases are correct.
+- **Prevention:** Keep the 8-case check (see RES-015) whenever the guard changes.
+
+### ERR-013 — Frontend test: relative base URL invalid in Node's Request
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Area / Roadmap ID:** U01 tests
+- **Status:** FIXED
+- **Error output:**
+  ```text
+  TypeError: Failed to parse URL from /api/v1/projects/prj_demo/incidents
+  ```
+- **Root cause:** Browsers resolve relative URLs against the page; Node/jsdom `Request` needs absolute URLs. This is a test-environment issue, not an app bug.
+- **Fix:** `createApiClient(token, fetch, baseUrl = '/api/v1')`; the test passes `http://tm.test/api/v1`.
+- **Verification:** 8/8.
+- **Prevention:** The test.
+
+### ERR-014 — Bash heredocs break on some quoted content
+- **Date / Day:** 2026-11-25 / Days 1 and 3
+- **Area / Roadmap ID:** Tooling
+- **Status:** WORKAROUND
+- **Symptom:** Large heredocs (steering files on Day 1, the SYSTEMS update on Day 3) failed in the Bash tool.
+- **Error output:**
+  ```text
+  /usr/bin/bash: -c: line 106: unexpected EOF while looking for matching `''
+  ```
+- **Root cause:** Unconfirmed; quoting inside the tool's command wrapper.
+- **Fix:** Write files with the file tool, or put Python in a script file and run it, instead of long heredocs.
+- **Prevention:** Agent practice: no long heredocs with mixed quotes.
+
+### ERR-015 — Manifest struct dropped an empty `feature_flags` object
+- **Date / Day:** 2026-11-25 / Day 4 work (session 2)
+- **Area / Roadmap ID:** M01
+- **Status:** FIXED
+- **Symptom:** `TestManifestStruct_RoundTripsTheContractExample` failed; the diff showed `missing in struct: /configuration/feature_flags {}`.
+- **Root cause:** `omitempty` on `Env`/`FeatureFlags` made "no flags" serialize two ways (absent vs `{}`), so equal manifests could hash differently.
+- **Fix:** Removed `omitempty`. `Seal()` normalizes nil to `{}` (and nil dependencies/redacted fields to `[]`), giving one canonical spelling.
+- **Verification:** 11/11, including new `TestSeal_EmptyCollectionsAreCanonical`.
+- **Prevention:** The round-trip drift test stays.
+
+### ERR-016 — Docker port proxy cross-wired after the engine crash
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** Environment / all DB tests
+- **Status:** FIXED
+- **Symptom:** After Docker recovered, every DB test failed with password authentication errors, although the password was correct inside the container.
+- **Error output:**
+  ```text
+  failed to connect to `user=tm database=timemachine`: 127.0.0.1:55432 (127.0.0.1): failed SASL auth: FATAL: password authentication failed for user "tm" (SQLSTATE 28P01)
+  ```
+- **Root cause (verified):** `tm-db`'s log had no record of the attempts. `sandbox-db`'s log did: `password authentication failed for user "tm"` / `Role "tm" does not exist`. Host port 55432 was forwarded to the wrong container after the engine restart.
+- **Fix:** `docker compose up -d --force-recreate --wait tm-db sandbox-db` (named volumes keep the data; docviewer untouched).
+- **Verification:** 55432 → (`tm`, `timemachine`), 55433 → (`sandbox`, `sandbox`); the full suite passes.
+- **Prevention:** After any Docker restart, check which server each port reaches (`select current_user, current_database()`) before trusting test failures.
+
+### ERR-017 — Chaos script passed POSIX paths to docker.exe
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** X02
+- **Status:** FIXED
+- **Error output:**
+  ```text
+  ERROR: failed to build: unable to prepare context: path "/c/Users/kumar/Downloads/XOXO/time-machine/warden" not found
+  ```
+- **Root cause:** The script sets `MSYS_NO_PATHCONV=1` (so container paths like `/out` stay intact), which also stops Git Bash converting the build-context path.
+- **Fix:** Pass native paths (`cygpath -m`) for build contexts and the bind mount.
+- **Verification:** 6/6.
+
+### ERR-018 — Chaos C3 passed without testing containment
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** X02
+- **Status:** FIXED
+- **Symptom:** The first run reported `PASS C3 ... pids.peak=6 <= 64`. The recursive busybox fork bomb died almost immediately and never reached the limit, so `--pids-limit` was not actually exercised.
+- **Root cause:** The assertion checked only "≤ 64".
+- **Fix:** The bomb now forks long-lived `sleep 60` children until fork fails. The test requires `pids.peak` in [60, 64] **and** the container gone within 15 s (the group was killed). An intermediate version wrongly required exit 124; sh legitimately exits 2 when forks fail, so the final assertion accepts any non-zero exit.
+- **Verification:** `pids.peak=64 of 64`, `reaped_orphans=62`, gone after 2 s.
+- **Prevention:** A chaos test must prove the limit was reached, not just that it wasn't exceeded.
+
+### ERR-019 — Strict-signature paths depended on build flags (review F-1)
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** D02 / R04 / G2
+- **Status:** FIXED
+- **Symptom:** The demo history verify (built without `-trimpath`) reported `C:/Users/.../payment/installment.go:12`, while `-trimpath` builds give `payment/installment.go`. The strict signature compares this path, so production vs sandbox could be MISMATCHED.
+- **Root cause:** `trimFile` only stripped paths containing the module prefix string.
+- **Fix:** `moduleRelativeFile` derives `package-dir/file.go` from the runtime function's package path (Go escapes dots in the last element as `%2e`, verified by a real-runtime test).
+- **Verification:** 7 path cases (Linux, Windows, both slash styles, nested packages, module root) plus the history verify now prints `payment/installment.go:12` without `-trimpath`.
+- **Note:** My first version of `TestPackagePath` contained an escape hatch that let a wrong result pass for `gopkg.in/yaml.v3`. I removed it and replaced it with the real escaped form plus a runtime check, before committing (AGENTS Rule 7).
+
+### ERR-020 — Telemetry was at-most-once (review F-3)
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** D02
+- **Status:** FIXED
+- **Root cause:** `flush` dropped a batch after one failed Send; the server's idempotent dedupe was never used.
+- **Fix:** `MaxAttempts` (default 4), `RetryBackoff` (default 200 ms, doubling to 2 s, ±50% jitter), same event IDs on every retry, `Stats.Retried`.
+- **Verification:** SDK 22/22 (transient outage → 3 sent, 0 failed, 2 retries, identical IDs; persistent failure → counted as failed after 3 attempts; jitter bounds over 10,000 samples).
+
+### ERR-021 — Exhausted jobs left investigations RUNNING (review F-5)
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** Q01 / Q02
+- **Status:** FIXED
+- **Fix:** `SweepExhausted` fails the jobs and their non-terminal investigations in one transaction, with a reason.
+- **Verification:** queue 9/9 (new: investigation FAILED with a reason; second sweep is a no-op; terminal investigations untouched).
+
+### ERR-022 — Predictable default redaction key (review F-11)
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** I04
+- **Status:** FIXED
+- **Fix:** `redactionKey()` requires ≥ 16 characters and not the dev default unless `TM_ENV=dev`, checked first in `run()`. `.env.example` documents `TM_ENV=dev` and an empty key.
+- **Verification:** 6 unit cases. The real binary with an unreachable DB URL exits on the key error, proving it fails before any side effect.
+
+### ERR-023 — Repeat of ERR-014: backticks in inline Python stripped SQL from Go files
+- **Date / Day:** 2026-11-26 / session 3
+- **Area / Roadmap ID:** Tooling (Q01 files)
+- **Status:** FIXED
+- **Symptom:** `queue.go:206:25: expected operand, found ','`. The SQL raw strings were gone from `queue.go` and `queue_test.go`.
+- **Root cause:** Go raw strings use backticks; inside a double-quoted `python -c "..."`, bash ran them as command substitution. ERR-014's rule said to use script files, and I didn't follow it.
+- **Fix:** Restored all 5 statements with the file-editing tool; checked that no damaged `(ctx, )` calls remain.
+- **Verification:** queue 9/9.
+- **Prevention:** Never pass code containing backticks through `bash -c`/`python -c`; use script files or the edit tool (the rule from ERR-014, now enforced).
+
+### ERR-024 — Build-context path check accepted `/etc/passwd` on Windows
+- **Date / Day:** 2026-11-26 / session 4
+- **Area / Roadmap ID:** S01
+- **Status:** FIXED
+- **Symptom:** `TestSafeJoinRefusesEscapes: "/etc/passwd": want ErrUnsafePath, got <nil>`.
+- **Root cause:** `filepath.IsAbs(`\etc\passwd`)` is false on Windows (no volume), so an absolute archive or overlay path passed. The joined path still stayed under the build dir, but an absolute entry must be refused, not reinterpreted.
+- **Fix:** `safeJoin` rejects a leading `/` and any `\` before cleaning.
+- **Follow-up (same session):** the Linux race run then failed `"..\\x": want ErrUnsafePath, got <nil>`. On Linux a backslash is an ordinary file-name character, so the check differed by host. Refusing every backslash makes it identical on both (`repository.ReadFile` already did this).
+- **Verification:** sandbox unit tests 8/8 on Windows and in `golang:1.26-bookworm -race`.
+- **Prevention:** path checks treat archive and patch paths as slash paths, independent of the host OS. Run path tests on both OSes.
+
+### ERR-025 — Run DB roles could connect to postgres, sandbox, template1 and the fixture template
+- **Date / Day:** 2026-11-26 / session 4
+- **Area / Roadmap ID:** S03
+- **Status:** FIXED
+- **Symptom:** before the fix, `pg_database.datacl` was NULL (PostgreSQL default: PUBLIC has CONNECT) for `postgres`, `sandbox` and `payments_tpl_v1`. template1 granted `=c` to PUBLIC. A run role could log into them. On template1 it could plant objects in every future database; on the template it would block cloning (S17).
+- **Root cause:** `REVOKE CONNECT ... FROM PUBLIC` was applied only to each new clone, never to the server's existing databases.
+- **Fix:** `sandbox.Cloner.Harden` (called by `replayengine.Engine.Prepare`) revokes PUBLIC CONNECT on every non-run database. `init-roles.sql` does the same on fresh volumes.
+- **Verification:** `TestIsolationRoleOnlyReachesOwnClone` tries the run role against every other database: all refused (permission denied, or `datallowconn=false` for the template). Its own clone is reachable.
+- **Prevention:** isolation is tested by attempting access, not by reading the setup code.
+
+## Decisions
+
+### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
+- **Date / Day:** 2026-11-25 / Day 1
+- **Context:** The design doc's deadline is Dec 5, 2026, 3:30 AM IST (§32.15), but the requested plan covers 88 days.
+- **Decision:** v1 is built and submitted in Days 1–10 (Nov 25 – Dec 4), following §25. [P2] runs Days 11–60, [P3] runs Days 61–88.
+- **Consequence:** The submission tag and judge demo are frozen after Day 10. Post-submission work happens on `develop` + staging.
+
+### DEC-002 — Plan is 8 days, not 88 (supersedes DEC-001)
+- **Date / Day:** 2026-11-25 / Day 1
+- **Context:** The user had typed "88" by mistake; they have **8 days** at 10 h/day (80 h).
+- **Decision:** `PLAN_88_DAYS.md` is replaced by `PLAN_8_DAYS.md`. v1 runs Days 1–8 (Nov 25 – Dec 2) with submission on the evening of Dec 2 IST. Dec 3–4 are emergency slack only. Gates: G1 Day 3, G2 Day 4, G3 Day 7, G4 Day 8. Items marked ✂ in ROADMAP are cut first.
+- **Consequence:** No bonus [P2] day before submission. [P2]/[P3] become an unscheduled backlog in ROADMAP. RES-001's reference to PLAN_88_DAYS.md is outdated.
+
+### DEC-003 — Nothing cut: 8 build days + 2 feature days (supersedes DEC-002)
+- **Date / Day:** 2026-11-25 / Day 1
+- **Context:** The user has 10 days. They want to build everything in 8 and use the last 2 to add features, with no scope cuts.
+- **Decision:** `PLAN_10_DAYS.md` replaces `PLAN_8_DAYS.md`. Days 1–8 build every v1 item, with the ✂ markers removed. Days 9–10 do P2-01 branching timelines and P2-02 MCP server, then the final submission on Dec 4 evening IST (G5). Each day follows a fixed 10-hour routine (08:00–19:00). All [P2]/[P3] items are back in ROADMAP as individual checkboxes.
+- **Consequence:** Overruns borrow from the next day's test block, then from Days 9–10. P2 work merges only if the full E2E still passes 3×.
+
+### DEC-004 — MIT license as a reversible default
+- **Date / Day:** 2026-11-25 / Day 1
+- **Category:** Process
+- **Decided by:** agent (default, pending user confirmation)
+- **Status:** ACCEPTED
+- **Context:** F01 needs a license file and OD-01 was still open.
+- **Options considered:** MIT (short, permissive, detectable by GitHub); Apache-2.0 (patent grant, longer).
+- **Decision:** MIT for now. Swapping it is a one-file change if the user picks Apache-2.0.
+- **Consequence:** OD-01 stays open until the user confirms.
+- **Affects:** F01, `LICENSE`, `README.md`, `contracts/openapi.yaml` info.license
+
+### DEC-005 — Go module paths without a hosting domain
+- **Date / Day:** 2026-11-25 / Day 1
+- **Category:** Technology
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Context:** The GitHub owner/repo is not known yet (OD-05). Go module paths are hard to change later.
+- **Options considered:** Guess a `github.com/...` path; use plain local paths.
+- **Decision:** Plain paths: `timemachine/backend`, `timemachine/sdk` (package `tmsdk`), `paymentservice` (demo). Modules are linked with `replace` directives, and the demo service vendors the SDK (§32.4), so nothing is ever fetched by path.
+- **Consequence:** `go get` from GitHub won't work for these modules, which nobody needs.
+- **Affects:** `backend/go.mod`, `sdk/go/go.mod`, `demo/payment-service-go/go.mod`
+
+### DEC-006 — Business contracts use ordered rules with named predicates
+- **Date / Day:** 2026-11-25 / Day 1
+- **Category:** API/Contract
+- **Decided by:** agent (implements §33.3)
+- **Status:** ACCEPTED
+- **Context:** The §33.3 example uses prose ("debit exactly amount from payer only") that a deterministic Judge cannot evaluate.
+- **Options considered:** Prose + LLM interpretation (violates PD-20); a general expression language (too big); ordered rules with a fixed set of named predicates and exact row effects.
+- **Decision:** `contract.schema.json` defines rules evaluated in order. The first matching `when` predicate is the expected branch, from a fixed set: malformed_json, field_invalid, installments_exceed_amount, entity_missing, customer_closed, currency_mismatch, insufficient_funds, idempotency_replay/conflict, already_fully_refunded, refund_exceeds_remaining, otherwise. `expect` gives exact allowed statuses, error code, per-table row effects (`unchanged`/`inserted`/`updated`/`where`/`delta`/`values`), exact outbound call counts, required response fields. Named invariants are implemented in Go. Every rule keeps a human `description`.
+- **Consequence:** The Judge implements each predicate. A new predicate needs a schema change and a DEC. Validation errors allow `[400, 422]` (golden G1/G2); malformed JSON is strictly 400 (T14).
+- **Affects:** F07, J02, J04, PD-23
+
+### DEC-007 — Go uses runtime schema validation for manifest/verdict/agent-io
+- **Date / Day:** 2026-11-25 / Day 1
+- **Category:** Technology
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Context:** oapi-codegen only covers OpenAPI. Go generators for JSON Schema 2020-12 are immature.
+- **Options considered:** Generate Go structs from the JSON schemas with a third-party tool; hand-written Go structs validated against the schema at runtime and in tests.
+- **Decision:** Hand-written Go structs in `manifest`, `judge` and `agent` packages. Every document is validated against the contract JSON schema before it is stored or sent, and tests validate the struct output against the schema. This keeps Go and the contract in sync.
+- **Consequence:** Day 4 (manifest) and Day 6 (Judge) add a Go JSON Schema 2020-12 validator dependency.
+- **Affects:** M01, J04, A01
+
+### DEC-008 — Two extra Judge checks beyond the §33.2 list
+- **Date / Day:** 2026-11-25 / Day 1
+- **Category:** Agents/Judge
+- **Decided by:** agent (implements §33.2 + §33.5)
+- **Status:** ACCEPTED
+- **Context:** §33.5 says nondeterminism blocks PROVEN, and §33.2 says PROVEN vs MITIGATED depends on experimentally supported cause. Neither had a named check.
+- **Decision:** `deterministic_repeats` is a required check (all 3 repeats agree). `cause_experimentally_supported` is **not** required for passing. It only decides PROVEN (PASS) vs MITIGATED (anything else) once all required checks pass.
+- **Consequence:** `verdict.schema.json` CheckName has 12 values; the `full` policy requires 11.
+- **Affects:** J04, PD-21, PD-22
+
+### DEC-009 — The demo service lives in its own generated Git repo; vendor/ is committed there
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Category:** Architecture
+- **Decided by:** agent (implements §21, §28.5, §32.4)
+- **Status:** ACCEPTED
+- **Context:** Time Machine must check out historical commits of the investigated service the way it would a customer repo. The demo story needs bugs to appear at specific commits.
+- **Options considered:** Bugs as branches in the Time Machine repo; a hand-made repo; **a reproducible script that builds a standalone repo from edit files**.
+- **Decision:**
+  - `scripts/build_demo_history.py` builds `var/repos/payment-service` (gitignored).
+  - c0 is `demo/payment-service-go` without `*_test.go` (old tests = the declarative protected suites, which miss the bugs). `vendor/` is committed at c0.
+  - c1–c3 come from `demo/history/c*.json`. These use the Defense edit format `{path, search, replace}` with the exactly-once match rule.
+  - Author and dates are fixed, so SHAs are deterministic.
+  - Each demo case is investigated at its own commit, with the commit before it as the counterfactual "previous commit".
+- **Consequence:** Changing c0 code changes every SHA. Seed data must read `var/repos/payment-service.commits.json`, never hardcode SHAs. `demo/payment-service-go` itself has no committed vendor/ (it uses the module cache for development).
+- **Affects:** D03, D04, J07, PD-11
+
+### DEC-010 — Two Postgres servers and non-default ports
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Category:** Architecture / Security
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Context:** The guest app needs a database; Time Machine's own data must be unreachable from it (§18, §33.7). Ports 5432/8080/5173 are taken by the user's other project (docviewer).
+- **Decision:**
+  - `tm-db` (control plane) on 127.0.0.1:55432.
+  - `sandbox-db` (fixture templates + per-case clones) on 127.0.0.1:55433, with roles `app` (connection limit, 5 s statement timeout) and `inspector` (read-only).
+  - API 127.0.0.1:18080, agents 18090, UI 15173. Everything binds to 127.0.0.1.
+- **Consequence:** `.env.example` defaults must use these ports (update when the worker/UI land).
+- **Affects:** F08, S03, R02, D05
+
+### DEC-011 — Human-written suites share the Prosecutor case format
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Category:** API/Contract
+- **Decided by:** agent (implements §32.8, §33.5)
+- **Status:** ACCEPTED
+- **Context:** v1 runs no generated code. Protected suites and holdouts need a format the Judge can execute deterministically.
+- **Decision:**
+  - `contracts/case-suite.schema.json` uses the same declarative case shape as Prosecutor cases (multi-step, `save` variables, `expect` on the last step), with ids `PT/PR` (protected) and `H/HR` (holdout).
+  - `validate.py` checks every human-written case against its contract rule, a preview of J02.
+- **Consequence:** One trusted runner executes replay, protected, adversarial and holdout cases.
+- **Affects:** D06, J02, J03, R01
+
+### DEC-012 — Schema deviations from §8.2/§33.18 for v1
+- **Date / Day:** 2026-11-25 / Day 2 work
+- **Category:** Data
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Decision:**
+  - (1) `api_tokens` (kinds ingest/admin/guest, SHA-256 hashes only) replaces separate token tables.
+  - (2) Pins are rows in `artifact_pins`; the active pin count is derived, not stored as `active_pin_count`, so it can't drift.
+  - (3) `test_executions` replaces the generic `test_results` table.
+  - (4) Organizations/memberships are omitted, as §32.12 already allows ([P2]).
+  - (5) Incidents have one row per grouping fingerprint (full unique key); recurrence reopens the same row (§33.10).
+  - (6) Verdicts and manifests are immutable and the ledger is append-only, all enforced by DB triggers.
+- **Consequence:** Guest "reset my session" (L02) must hide session data, not delete ledger rows (the triggers forbid DELETE).
+- **Affects:** I01, L02, J08
+
+### DEC-013 — Kiro hooks use only verified trigger strings
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Category:** Process
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Context:** kiro.dev documents most file triggers by display name only. `PostFileSave` appears in one example but not in the authoritative trigger table.
+- **Decision:**
+  - Only triggers with verified JSON strings: `SessionStart`, `PostCompact`, `PreToolUse`, `PostToolUse`.
+  - "Test on save" is implemented as `PostToolUse` with the documented `write` category matcher, so it fires on every agent write.
+  - Blocking uses a non-zero exit (documented for PreToolUse).
+- **Consequence:** Human edits in an editor don't trigger the tests; agent writes do. Confirm with `/hooks` in kiro-cli 3.5.
+- **Affects:** F04, PD-34
+
+### DEC-014 — TypeScript pinned to 6.0
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Category:** Technology
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Decision:** `typescript@~6.0.3` until typescript-eslint supports 7.x. Toolchain: React 19, Vite 8, Vitest 5, ESLint 10, Tailwind 4.
+- **Affects:** U01
+
+### DEC-015 — Incident and redaction semantics
+- **Date / Day:** 2026-11-25 / Day 3 work
+- **Category:** Data / Security
+- **Decided by:** agent (implements §7.2, §32.3, §33.10, §33.13)
+- **Status:** ACCEPTED
+- **Decision:**
+  - (1) Grouping uses normalized in-app function names (closure numbers and generic args stripped) plus normalized error type (digits → N, addresses → 0xN), environment, service, project and route. It never uses files, lines, ids or deployment.
+  - (2) A 5xx without a panic groups as `HTTP <status>`.
+  - (3) Reopen happens only when a RESOLVED incident gets a trusted (non-skewed) occurrence after `resolved_at`; skewed events never reopen.
+  - (4) Redaction pseudonyms are HMAC-keyed per project (`TM_REDACTION_KEY`), so they're consistent within the project. Internal ids and idempotency keys are not redacted, because replays need them.
+- **Affects:** T01, T02, I04, PD-14, PD-19
+
+### DEC-016 — Fidelity rules for manifest inputs
+- **Date / Day:** 2026-11-25 / Day 4 work (session 2)
+- **Category:** Data / Agents-Judge
+- **Decided by:** agent (implements §2.2, §33.11, §33.13)
+- **Status:** ACCEPTED
+- **Decision:**
+  - A **required** input that is MISSING → FORENSIC (cannot replay).
+  - An **on-code-path** input (required inputs always count) that is INFERRED, SYNTHETIC, MISSING, or REDACTED without preserved behavior → APPROXIMATE (replayable only after explicit confirmation).
+  - Otherwise HIGH. Inputs off the code path never lower fidelity.
+  - Required inputs for the demo: commit, request, request_body, db_pre_state.
+- **Consequence:** Demo case 1 is APPROXIMATE because its DB pre-state is a synthetic fixture (matching §9.1's example). The "missing context" case is FORENSIC.
+- **Affects:** M02, M03, U09, PD-09
+
+### DEC-017 — State machine additions beyond the §14.2 drawing
+- **Date / Day:** 2026-11-25 / Day 4 work (session 2)
+- **Category:** Architecture
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Decision:**
+  - (1) Cancel from every active state: QUEUED and WAITING_FOR_CONTEXT go straight to CANCELLED (no sandbox held); busy states go through CANCELLING so cleanup is recorded.
+  - (2) REPRODUCING → COMPLETED for `reproduce_only` mode.
+  - (3) ANALYZING / GENERATING_PATCH → UNRESOLVED when the global budget runs out there (§33.15).
+  - (4) BUILDING_MANIFEST → INCONCLUSIVE when feasibility is FORENSIC and no context will come.
+  - (5) FAILED reachable from every working state.
+  - Transitions are guarded by expected state + optimistic version in one UPDATE, so cancel vs complete has exactly one winner (S14).
+- **Affects:** Q02, Q03, M06
+
+### DEC-018 — Baseline reproduction may use the replayed app's own stack evidence
+- **Date / Day:** 2026-11-25 / Day 4 work (session 2)
+- **Category:** Agents/Judge
+- **Decided by:** agent (reconciles §33.4 with §33.7)
+- **Status:** ACCEPTED
+- **Context:** §33.4's strict signature needs error type, frames and location, which only the app's recover middleware can report. §33.7 says nothing the **accused** app writes counts as verification.
+- **Decision:**
+  - The outcome class always comes from the trusted runner.
+  - Error type, frames and location for the **baseline** come from the replayed historical (unpatched) app. It is not the accused party, so its stack can establish that the same defect was reproduced.
+  - **Candidate patch** checks never use app-reported data: only the trusted runner, DB inspector, mock recorder and host monitor.
+  - Missing stack evidence → AMBIGUOUS → UNPROVEN.
+- **Affects:** R04, R06, J04, PD-15, PD-24
+
+### DEC-019 — Build recipe pins inlining; service registration edited
+- **Date / Day:** 2026-11-26 / session 3
+- **Category:** Technology
+- **Decided by:** agent, at the user's request ("make it better on all the things you researched")
+- **Status:** ACCEPTED
+- **Decision:** `demo/services/payment-service.yaml` build flags are now `-mod=vendor -trimpath -gcflags=all=-l` (review F-2). This file is normally protected (Kiro guard hook); the user's request is the approval for this change.
+- **Consequence:** Production and sandbox builds produce identical stack frames; the strict signature can compare full frame lists.
+- **Affects:** S01, R04, D07
+
+### DEC-020 — Telemetry delivery is at-least-once
+- **Date / Day:** 2026-11-26 / session 3
+- **Category:** Architecture
+- **Decided by:** agent (review F-3)
+- **Status:** ACCEPTED
+- **Decision:** The SDK retries failed batches (4 attempts, exponential backoff, jitter) with unchanged event IDs. The ingest API's per-producer dedupe guarantees no double counting.
+- **Affects:** D02, I05, PD-19
+
+### DEC-021 — Plain-English UI copy and honest recording provenance
+- **Date / Day:** 2026-11-26 / session 3
+- **Category:** API/Contract + UX
+- **Decided by:** agent (review P-3, F-9, F-14)
+- **Status:** ACCEPTED
+- **Decision:**
+  - (1) The UI shows plain-English verdict and fidelity labels; API codes are unchanged.
+  - (2) `agent-io.schema.json`: REPLAY responses require `recording` {origin `live-recorded` | `hand-authored`, model, recorded_at, prompt_hash}; requests require `idempotency_key` and `deadline_ms`.
+  - (3) The UI labels hand-authored output "SCRIPTED (hand-written, not model output)" and an unknown origin "unverified".
+- **Consequence:** Pydantic does not express the schema's if/then rule, so the Python service must set `recording` itself (A08); the Go side validates the full schema at runtime (DEC-007).
+- **Affects:** A01, A02, A08, U04, U06, U10, D09
+
+### DEC-022 — Design v3.1 adopted
+- **Date / Day:** 2026-11-26 / session 3
+- **Category:** Scope / Process
+- **Decided by:** user request (apply the review) + agent
+- **Status:** ACCEPTED
+- **Decision:** Design doc §34 (v3.1) is the authority for the review findings, the trust-in-fixes framing, one primary persona, the refund-first demo, the pre-submission test list and the order of work. Nothing is cut (DEC-003 still holds). The Kiro-centred workflow (K-1) is **recommended but not decided**: it remains open as OD-06 for the user.
+- **Affects:** all remaining v1 items
+
+### DEC-023 — Replay engine shape: docker CLI adapter, runner inside the run network
+- **Date / Day:** 2026-11-26 / session 4
+- **Category:** Architecture / Security
+- **Decided by:** agent (Claude Code), within design §10, §32.4, §33.4, §33.6–§33.8
+- **Status:** ACCEPTED
+- **Decision:**
+  1. The sandbox adapter drives the `docker` CLI, not the Docker SDK: the same code works on Windows (dev) and Linux (hosting), with no extra dependency.
+  2. The host cannot reach an `--internal` network on Docker Desktop, so the trusted runner runs as a container in the run network. It sends the requests and receives the app's SDK events (`TM_INGEST_URL=http://runner:9000`). The engine talks to it with `docker exec`.
+  3. The repo never supplies a Dockerfile. Time Machine writes `.tm.Dockerfile` (builder image and flags from the service registration) and builds with `--network none`.
+  4. Every declared dependency env var points at `http://dependency.invalid:9`, so outbound calls fail closed until the strict mock (S04) replaces it.
+  5. Each run gets its own login role (`IN ROLE app`), allowed to connect only to its own clone (`run_<run>_g<gen>`). The sandbox-db container joins the run network as `db`.
+  6. Outcome class comes from the runner and `docker inspect` (OOMKilled, running). The app's event may only refine a status the runner itself measured (500 → `HTTP_500_RECOVERED`). Error type, frames and location come from the replayed baseline's event (DEC-018).
+- **Alternatives:** Docker Go SDK (rejected: a large dependency, and the CLI is already proven by the chaos suite); host-side runner with published ports (rejected: breaks `--internal`).
+- **Affects:** S01–S04, S06, S08, R01–R03, J01
+
+## Open decisions added in v3.1
+
+| ID | Question | Options | Needed by | Status |
+|---|---|---|---|---|
+| OD-06 | Where does remaining v1 development happen? | Kiro specs (recommended, design §34.3) · Claude Code · mixed with honest labelling | Before the next roadmap item (F09) | Pending |
+
+## Known risks (watch list)
+
+| Risk | Trigger | Planned response | Source |
+|---|---|---|---|
+| C++ warden not working | Day 3 (Nov 27) | Docker `--init` + `timeout`; warden → [P2] | §30.3 |
+| Baseline replay not reproducing | Day 4 (Nov 28) | One demo case only; cut order | §25, §33.22 |
+| Full demo not stable | Day 7 (Dec 1) | Recorded runs, clearly labeled | §25 |
+| LLM nondeterminism in video | Recording | `LLM_MODE=replay`, labeled REPLAY | §32.6 |
+| `go build` without egress | Sandbox build | Vendored deps, build outside the guest | §32.4 |

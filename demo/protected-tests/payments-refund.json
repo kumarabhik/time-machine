@@ -1,0 +1,55 @@
+{
+  "suite": "payments-refund-protected",
+  "route": "POST /api/payments/{id}/refund",
+  "visibility": "protected",
+  "contract_version": 1,
+  "cases": [
+    {
+      "case_id": "PR1",
+      "intent": "A partial refund credits exactly the amount and refunds through the gateway once",
+      "contract_rule": "valid_refund",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 1 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 400 } } }
+      ],
+      "expect": { "allowed_status": [201], "no_panic": true, "row_effects": { "accounts": "per_contract", "refunds": "insert_one", "payments": "unchanged" }, "outbound_calls": 1, "required_fields": ["refund_id", "refunded_total"] }
+    },
+    {
+      "case_id": "PR2",
+      "intent": "Refunding an unknown payment is a 404",
+      "contract_rule": "payment_not_found",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments/pay_doesnotexist/refund", "body": { "amount": 100 } } }],
+      "expect": { "allowed_status": [404], "error_code": "PAYMENT_NOT_FOUND", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "PR3",
+      "intent": "A refund larger than the payment is rejected",
+      "contract_rule": "refund_exceeds_remaining",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 1 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 1001 } } }
+      ],
+      "expect": { "allowed_status": [409, 422], "error_code": "REFUND_EXCEEDS_PAYMENT", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "PR4",
+      "intent": "Malformed JSON is a 400",
+      "contract_rule": "malformed_json",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 500, "currency": "USD", "installments": 1 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "headers": { "Content-Type": "application/json" }, "raw_body": "{" } }
+      ],
+      "expect": { "allowed_status": [400], "error_code": "MALFORMED_JSON", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "PR5",
+      "intent": "A zero refund amount is rejected",
+      "contract_rule": "invalid_amount",
+      "steps": [
+        { "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 500, "currency": "USD", "installments": 1 } }, "save": { "pid": "/payment_id" } },
+        { "request": { "method": "POST", "path": "/api/payments/${pid}/refund", "body": { "amount": 0 } } }
+      ],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_AMOUNT", "no_panic": true, "row_effects": { "accounts": "unchanged", "refunds": "no_insert" }, "outbound_calls": 0 }
+    }
+  ]
+}

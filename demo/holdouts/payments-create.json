@@ -1,0 +1,57 @@
+{
+  "suite": "payments-create-holdouts",
+  "route": "POST /api/payments",
+  "visibility": "holdout",
+  "contract_version": 1,
+  "cases": [
+    {
+      "case_id": "H1",
+      "intent": "Negative installments are rejected without moving money",
+      "contract_rule": "invalid_installments",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 640, "currency": "USD", "installments": -3 } } }],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "H2",
+      "intent": "Zero installments on a different amount and customer are rejected",
+      "contract_rule": "invalid_installments",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p2", "amount": 150, "currency": "USD", "installments": 0 } } }],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "H3",
+      "intent": "More than 24 installments is rejected",
+      "contract_rule": "invalid_installments",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 5000, "currency": "USD", "installments": 25 } } }],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "H4",
+      "intent": "More installments than minor units is rejected",
+      "contract_rule": "installments_exceed_amount",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 7, "currency": "USD", "installments": 9 } } }],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "H5",
+      "intent": "Installments as a string are rejected (no coercion)",
+      "contract_rule": "invalid_installments",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 800, "currency": "USD", "installments": "2" } } }],
+      "expect": { "allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    },
+    {
+      "case_id": "H6",
+      "intent": "A valid 4-installment payment with a remainder is captured correctly",
+      "contract_rule": "valid_payment",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_p1", "amount": 999, "currency": "USD", "installments": 4 } } }],
+      "expect": { "allowed_status": [201], "no_panic": true, "row_effects": { "accounts": "per_contract", "payments": "insert_one", "ledger_entries": "per_contract" }, "outbound_calls": 1, "required_fields": ["payment_id", "installment_amount", "first_installment_amount"] }
+    },
+    {
+      "case_id": "H7",
+      "intent": "An unknown customer is a 404, never a crash",
+      "contract_rule": "customer_not_found",
+      "steps": [{ "request": { "method": "POST", "path": "/api/payments", "body": { "customer_id": "cus_zz9", "amount": 120, "currency": "USD", "installments": 2 } } }],
+      "expect": { "allowed_status": [404], "error_code": "CUSTOMER_NOT_FOUND", "no_panic": true, "row_effects": { "accounts": "unchanged", "payments": "no_insert" }, "outbound_calls": 0 }
+    }
+  ]
+}

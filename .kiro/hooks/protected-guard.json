@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "block-protected-writes",
+      "description": "Blocks agent writes to protected tests, holdouts, business contracts, golden expectations and service allowlists (AGENTS.md rule 7, design doc §33.8). Non-zero exit blocks the tool call.",
+      "trigger": "PreToolUse",
+      "matcher": "write",
+      "action": { "type": "command", "command": "bash scripts/kiro-hooks/guard-protected.sh" },
+      "timeout": 10
+    }
+  ]
+}

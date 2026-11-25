@@ -1,0 +1,46 @@
+# Secrets — only .env.example is committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Go
+*.exe
+*.test
+*.out
+coverage.*
+/backend/bin/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# C++
+/warden/build/
+/warden/cmake-build-*/
+
+# Runtime data (artifacts, recorded runs, local DB volumes)
+/var/
+/data/
+*.log
+
+# NOTE: .kiro/ is intentionally committed (hackathon requirement).

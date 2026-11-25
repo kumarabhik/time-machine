@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+/* Gothic courtroom palette (design doc §28.6). Status is never conveyed by color alone:
+   every verdict/state also has an icon and a word. */
+@theme {
+  --color-night: #0f0d0b;
+  --color-ink: #1a1613;
+  --color-panel: #241e19;
+  --color-parchment: #efe3c8;
+  --color-parchment-dim: #c9b994;
+  --color-candle: #f2a93b;
+  --color-seal: #b3261e;
+  --color-proven: #4f9d69;
+  --color-ghost: #8fa3b8;
+
+  --font-display: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-night);
+  color: var(--color-parchment);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-candle);
+  outline-offset: 2px;
+}
+
+/* Reduced motion turns off flicker and the gavel animation (§28.6). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

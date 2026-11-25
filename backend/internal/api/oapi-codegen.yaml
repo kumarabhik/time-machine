@@ -1,0 +1,11 @@
+# Generates Go types + a net/http (Go 1.22+ ServeMux) strict server interface from contracts/openapi.yaml.
+# Regenerate with: bash scripts/gen-contracts.sh   (never hand-edit gen/)
+package: gen
+output: gen/api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
+output-options:
+  skip-prune: true

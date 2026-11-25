@@ -1,0 +1,197 @@
+[
+  {
+    "role": "detective",
+    "meta": {
+      "provenance": "REPLAY",
+      "replay_key": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "model": "recorded",
+      "recording": {
+        "origin": "hand-authored",
+        "model": "none (illustrative example)",
+        "recorded_at": "2026-11-25T00:00:00Z",
+        "prompt_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    "hypotheses": [
+      {
+        "id": "H1",
+        "hypothesis": "Missing installment validation",
+        "observation": "DivisionByZero at payment.CalculateInstallment",
+        "evidence": [
+          "E012",
+          "E018"
+        ],
+        "contradicting_evidence": [],
+        "experiment": {
+          "change": "installments: 0 -> 2",
+          "predicted_outcome": "No division-by-zero panic"
+        },
+        "status": "SUSPECTED",
+        "rank": 1
+      }
+    ]
+  },
+  {
+    "role": "defense",
+    "meta": {
+      "provenance": "REPLAY",
+      "replay_key": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "model": "recorded",
+      "recording": {
+        "origin": "hand-authored",
+        "model": "none (illustrative example)",
+        "recorded_at": "2026-11-25T00:00:00Z",
+        "prompt_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    "edits": [
+      {
+        "path": "payment/installment.go",
+        "search": "return amount / installments",
+        "replace": "if installments <= 0 {\n\treturn 0, ErrInvalidInstallments\n}\nreturn amount / installments, nil"
+      }
+    ],
+    "rationale_evidence": [
+      "E012",
+      "E018"
+    ]
+  },
+  {
+    "role": "prosecutor",
+    "meta": {
+      "provenance": "REPLAY",
+      "replay_key": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "model": "recorded",
+      "recording": {
+        "origin": "hand-authored",
+        "model": "none (illustrative example)",
+        "recorded_at": "2026-11-25T00:00:00Z",
+        "prompt_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    "cases": [
+      {
+        "case_id": "P1",
+        "intent": "Negative installments must be rejected without moving money",
+        "contract_rule": "invalid_installments",
+        "varies_from_capture": true,
+        "steps": [
+          {
+            "request": {
+              "method": "POST",
+              "path": "/api/payments",
+              "body": {
+                "customer_id": "cus_p2",
+                "amount": 250,
+                "currency": "USD",
+                "installments": -2
+              }
+            }
+          }
+        ],
+        "expect": {
+          "allowed_status": [
+            400,
+            422
+          ],
+          "error_code": "INVALID_INSTALLMENTS",
+          "no_panic": true,
+          "row_effects": {
+            "accounts": "unchanged",
+            "payments": "no_insert"
+          },
+          "outbound_calls": 0
+        }
+      },
+      {
+        "case_id": "P2",
+        "intent": "A valid 3-installment payment debits exactly the amount",
+        "contract_rule": "valid_payment",
+        "varies_from_capture": true,
+        "steps": [
+          {
+            "request": {
+              "method": "POST",
+              "path": "/api/payments",
+              "body": {
+                "customer_id": "cus_p1",
+                "amount": 1000,
+                "currency": "USD",
+                "installments": 3
+              }
+            }
+          }
+        ],
+        "expect": {
+          "allowed_status": [
+            201
+          ],
+          "no_panic": true,
+          "row_effects": {
+            "accounts": "per_contract",
+            "payments": "insert_one"
+          },
+          "outbound_calls": 1,
+          "required_fields": [
+            "payment_id",
+            "installment_amount",
+            "first_installment_amount"
+          ]
+        }
+      },
+      {
+        "case_id": "P3",
+        "intent": "Duplicate refund never credits twice",
+        "contract_rule": "already_fully_refunded",
+        "varies_from_capture": true,
+        "steps": [
+          {
+            "request": {
+              "method": "POST",
+              "path": "/api/payments",
+              "body": {
+                "customer_id": "cus_p1",
+                "amount": 500,
+                "currency": "USD",
+                "installments": 1
+              }
+            },
+            "save": {
+              "pid": "/payment_id"
+            }
+          },
+          {
+            "request": {
+              "method": "POST",
+              "path": "/api/payments/${pid}/refund",
+              "body": {
+                "amount": 500
+              }
+            }
+          },
+          {
+            "request": {
+              "method": "POST",
+              "path": "/api/payments/${pid}/refund",
+              "body": {
+                "amount": 500
+              }
+            }
+          }
+        ],
+        "expect": {
+          "allowed_status": [
+            409
+          ],
+          "error_code": "ALREADY_REFUNDED",
+          "no_panic": true,
+          "row_effects": {
+            "accounts": "unchanged",
+            "refunds": "no_insert"
+          },
+          "outbound_calls": 0
+        }
+      }
+    ]
+  }
+]
