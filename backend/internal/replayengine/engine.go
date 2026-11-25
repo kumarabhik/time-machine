@@ -14,6 +14,7 @@ import (
 
 	tmsdk "timemachine/sdk"
 
+	"timemachine/backend/internal/inspector"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/replay"
 	"timemachine/backend/internal/runnerapi"
@@ -28,6 +29,9 @@ type Engine struct {
 	RunnerImage string // tm-runner
 	RuntimeImg  string // tm-runtime
 	RepoRoot    string // Time Machine repo root (registration paths are relative to it)
+	// Inspector reads the clone's declared tables with the read-only inspector role (R02).
+	// Nil means no DB observation: Outcome.DB stays nil and the Judge reports MISSING.
+	Inspector *inspector.Inspector
 }
 
 // Prepare must run once before the first replay: it revokes default database access so each
@@ -50,7 +54,15 @@ type Outcome struct {
 	Observation runnerapi.Observation
 	AppState    sandbox.ContainerState
 	Signature   replay.Signature
+	DB          *DBObservation // nil when no inspector or no inspected tables
 	Duration    time.Duration
+}
+
+// DBObservation is what the trusted DB inspector saw around the request (§33.7).
+type DBObservation struct {
+	Before inspector.Snapshot
+	After  inspector.Snapshot
+	Diff   inspector.Diff
 }
 
 // UnreachableHost is what every declared dependency resolves to in a sandbox: the run network
@@ -119,9 +131,28 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		}
 	}()
 
+	tables := reg.Database.InspectedTables
+	observeDB := e.Inspector != nil && len(tables) > 0
+	var before inspector.Snapshot
+	if observeDB {
+		if before, err = e.Inspector.Snapshot(ctx, clone.Database, tables); err != nil {
+			return out, err
+		}
+	}
 	obs, err := sb.Request(ctx, c.Request)
 	if err != nil {
 		return out, err
+	}
+	if observeDB {
+		after, err := e.Inspector.Snapshot(ctx, clone.Database, tables)
+		if err != nil {
+			return out, err
+		}
+		diff, err := inspector.Compare(before, after)
+		if err != nil {
+			return out, err
+		}
+		out.DB = &DBObservation{Before: before, After: after, Diff: diff}
 	}
 	state, err := sb.AppState(ctx)
 	if err != nil {

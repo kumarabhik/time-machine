@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"timemachine/backend/internal/inspector"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/replay"
 	"timemachine/backend/internal/runnerapi"
@@ -79,11 +80,32 @@ func g2Engine(t *testing.T) (*Engine, project.Registration, map[string]string, *
 		RunnerImage: "tm-runner",
 		RuntimeImg:  "tm-runtime",
 		RepoRoot:    root,
+		Inspector:   &inspector.Inspector{BaseURL: inspectorURL()},
 	}
 	if err := e.Prepare(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	return e, reg, shas, pool
+}
+
+func inspectorURL() string {
+	if u := os.Getenv("TM_INSPECTOR_DATABASE_URL"); u != "" {
+		return u
+	}
+	return "postgres://inspector:inspector@127.0.0.1:55433/sandbox?sslmode=disable"
+}
+
+// assertNoRowChanges checks the trusted inspector saw the request and saw nothing written.
+func assertNoRowChanges(t *testing.T, out Outcome) {
+	t.Helper()
+	if out.DB == nil {
+		t.Fatal("no DB observation: the inspector did not run")
+	}
+	for _, td := range out.DB.Diff.Tables {
+		if !td.Unchanged() {
+			t.Errorf("%s changed: %+v", td.Table, td)
+		}
+	}
 }
 
 func zeroInstallments(requestID string) Case {
@@ -152,6 +174,7 @@ func TestG2ZeroInstallmentsReplaysMatched(t *testing.T) {
 			i, out.Image.Tag, out.Image.Cached, out.Observation.Status, out.Signature.OutcomeClass,
 			out.Signature.ErrorType, out.Signature.Location.File, out.Signature.Location.Line, out.Signature.AppFrames, out.Duration)
 		assertNothingLeft(t, e, pool, runID)
+		assertNoRowChanges(t, out)
 		sigs = append(sigs, out.Signature)
 	}
 
@@ -173,6 +196,7 @@ func TestG2ZeroInstallmentsReplaysMatched(t *testing.T) {
 		t.Fatalf("replay c0: %v", err)
 	}
 	assertNothingLeft(t, e, pool, runID)
+	assertNoRowChanges(t, out)
 	if out.Signature.OutcomeClass != "HTTP_422" {
 		t.Fatalf("c0 should reject zero installments with 422, got %+v (body %s)", out.Signature, out.Observation.Body)
 	}
@@ -183,5 +207,30 @@ func TestG2ZeroInstallmentsReplaysMatched(t *testing.T) {
 	}
 	if r := replay.Match(got, out.Signature); r.Status != replay.Mismatched {
 		t.Fatalf("different commit must be MISMATCHED, got %+v", r)
+	}
+}
+
+// R02: a valid payment on the correct commit reaches the gateway step. Without a mock the gateway
+// is unreachable (fail closed, DEC-023), the service answers 502 and the trusted inspector must
+// see the transaction rolled back: no row changed. The success-path diff is tested with S04.
+func TestReplayObservesRowDiff(t *testing.T) {
+	e, reg, shas, pool := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	runID := newRunID(t)
+	c := zeroInstallments("req_r02_" + runID)
+	c.Request.Body = json.RawMessage(`{"customer_id":"cus_p1","amount":1000,"currency":"USD","installments":2}`)
+	out, err := e.Replay(ctx, reg, shas["c0"], nil, runID, 1, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNothingLeft(t, e, pool, runID)
+	if out.Observation.Status != 502 {
+		t.Fatalf("status = %d, body %s; want 502 from the unreachable gateway", out.Observation.Status, out.Observation.Body)
+	}
+	assertNoRowChanges(t, out)
+	if acc, ok := out.DB.After.Table("accounts"); !ok || len(acc.Rows) == 0 {
+		t.Errorf("after-snapshot has no accounts: %+v", acc)
 	}
 }

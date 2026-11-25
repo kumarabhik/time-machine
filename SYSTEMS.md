@@ -386,6 +386,19 @@ These are the important decisions already made in design doc v3.0. They are the 
   - The trigger refuses UPDATE; a wrong parent hash → `ErrParentMismatch`; rewriting v1 is refused.
   - Full backend `go test ./...`: all packages ok. `-race` on Linux for the new packages: clean.
 
+### RES-024 — R02 DB row inspector
+- **Date / Day:** 2026-11-26 / session 5 (plan Day 5). Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:**
+  - `go test ./internal/inspector/`: 10 tests pass (7 unit, 3 against a real clone: diff of app writes, inspector cannot write, fail closed on unknown table, injection-shaped name and missing DB).
+  - `go test ./internal/replayengine/`: all pass. G2 now also asserts that the inspector saw the c1 and c0 replays and no row changed. The new `TestReplayObservesRowDiff` checks that a payment whose gateway call fails (502) is rolled back, with no row changed.
+- **Notes:**
+  - What it does:
+    - `inspector.Take` reads the declared tables in one read-only REPEATABLE READ transaction as `to_jsonb`, with numbers kept exact (`json.Number`).
+    - Rows are keyed by the primary key read from `pg_index`. A table with no primary key, more than 10,000 rows, a NULL key, or a mismatched before/after snapshot is an error, never "no change".
+    - `replayengine.Outcome.DB` carries the before snapshot, after snapshot and diff. The interface for the Judge (Kiro) is listed in docs/WORK_SPLIT.md.
+  - Follow-up: a success-path diff (payment inserted, ledger written) needs the gateway mock, so it is tested in S04.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
