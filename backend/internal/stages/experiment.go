@@ -165,16 +165,9 @@ func (d *Deps) Experiment(ctx context.Context, l *queue.Lease) (worker.Result, e
 				return err
 			}
 		}
-		if d.TrialInstalled {
-			if _, err := investigation.Move(ctx, tx, l.InvestigationID, investigation.Analyzing, investigation.GeneratingPatch, st.Version, ""); err != nil {
-				return err
-			}
-			_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobTrial, IdempotencyKey: JobTrial + ":" + l.InvestigationID})
-			return err
-		}
-		_, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventStatus, map[string]any{
-			"to": investigation.Analyzing, "note": "analysis recorded; the trial stage is not installed yet",
-		}, "")
+		// The previous-commit timeline next (J07); it hands over to the trial.
+		_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobCounterfactual,
+			IdempotencyKey: JobCounterfactual + ":" + l.InvestigationID})
 		return err
 	}}, nil
 }

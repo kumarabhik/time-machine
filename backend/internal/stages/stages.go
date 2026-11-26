@@ -49,12 +49,13 @@ type Deps struct {
 // Handlers maps every job type this package runs to its stage.
 func (d *Deps) Handlers() map[string]worker.Handler {
 	return map[string]worker.Handler{
-		JobInvestigate:   d.Manifest,
-		JobBuildManifest: d.Manifest,
-		JobReproduce:     d.Reproduce,
-		JobFinishCancel:  d.FinishCancel,
-		JobAnalyze:       d.Analyze,
-		JobExperiment:    d.Experiment,
+		JobInvestigate:    d.Manifest,
+		JobBuildManifest:  d.Manifest,
+		JobReproduce:      d.Reproduce,
+		JobFinishCancel:   d.FinishCancel,
+		JobAnalyze:        d.Analyze,
+		JobExperiment:     d.Experiment,
+		JobCounterfactual: d.Counterfactual,
 	}
 }
 

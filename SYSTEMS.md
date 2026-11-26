@@ -762,6 +762,17 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `go test ./internal/stages/`: all pass. Analyze now queues `experiment`, and the experiment stage hands over to the trial when it is installed. `RunActive` accepts `<job>_h<n>` runs.
 - **Notes:** H1's run answers 502, not 201, because the manifest does not yet reference the gateway mock fixture (its dependencies are empty, so the gateway is unreachable). That is still a correct "supported": the divide-by-zero is gone and no other crash appears. Linking `demo/fixtures/mocks` into the manifest is a collector follow-up.
 
+### RES-047 — M5 previous-commit counterfactual (J07)
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/stages/` (tm-db, sandbox-db, Docker): all 14 pass.
+  - **Real demo:** with the history imported, the manifest knows c1's parent c0 (`08aef5cc0c72`). The same scenario, fixture, seed and clock on c0 answer HTTP_422, giving `PREVIOUS_COMMIT_PASSES`: "the original failure disappears". A PREVIOUS_COMMIT sandbox run and a replay result are stored, and the event lists the controlled variables and the one changed factor (code).
+  - Without imported history the result is `PREVIOUS_COMMIT_UNAVAILABLE`: nothing runs, and the analysis still hands over (tested through analyze → experiment → counterfactual → GENERATING_PATCH).
+- **Notes:**
+  - Compatibility means the migrations tree digest is identical at both commits; otherwise the result is `PREVIOUS_COMMIT_INCOMPATIBLE` and nothing runs (two factors would change). Every demo commit shares one migration, so **INCOMPATIBLE has no integration test** yet; the branch is a simple digest comparison.
+  - Per §33.16, a passing previous commit supports a code regression but doesn't identify the defect. The UI copy must say so.
+  - The stage chain is now analyze → experiment → counterfactual → trial (when installed). The trial's CODE_PATCH timeline is Kiro's.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

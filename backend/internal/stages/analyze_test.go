@@ -139,6 +139,14 @@ func TestAnalyzeHandsOverToTrialWhenInstalled(t *testing.T) {
 	if err := runOne(t, pool, d); err != nil { // experiment (no runnable override: nothing to run)
 		t.Fatal(err)
 	}
+	if err := runOne(t, pool, d); err != nil { // counterfactual (history not imported: unavailable, nothing to run)
+		t.Fatal(err)
+	}
+	var cf string
+	_ = pool.QueryRow(context.Background(), `SELECT payload->>'result' FROM investigation_events WHERE payload->>'run_type' = 'PREVIOUS_COMMIT'`).Scan(&cf)
+	if cf != stages.PreviousUnavailable {
+		t.Fatalf("counterfactual result %q", cf)
+	}
 	if st, _ := status(t, pool); st != "GENERATING_PATCH" || jobs(t, pool, stages.JobTrial) != 1 {
 		t.Fatalf("state %s, trial jobs %d", st, jobs(t, pool, stages.JobTrial))
 	}

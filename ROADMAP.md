@@ -128,7 +128,7 @@ Rules:
 - [ ] J04 Fail-closed Judge, status dimensions, MITIGATED — Day 6
 - [ ] J05 Trial loop GUILTY → retry (max 3) → UNRESOLVED — Day 6
 - [x] J06 Causal experiments → EXPERIMENTALLY_SUPPORTED — Day 7
-- [ ] J07 Previous-commit counterfactual — Day 6
+- [x] J07 Previous-commit counterfactual — Day 6
 - [ ] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
 - [ ] J09 Global budget, atomic reservations — Day 6
 
