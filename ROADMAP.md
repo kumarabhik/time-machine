@@ -84,7 +84,7 @@ Rules:
 - [x] M01 Immutable manifest builder, canonical JSON hash — Day 4
 - [x] M02 Per-input status + fidelity — Day 4
 - [x] M03 Feasibility analyzer — Day 4
-- [ ] M04 Sequential scenario (duplicate refund) — Day 6
+- [~] M04 Sequential scenario (duplicate refund) — Day 6
 - [ ] M05 Pinned occurrence + evidence snapshot — Day 4
 - [ ] M06 `POST /investigations/{id}/context` + WaitingForContext — Day 7
 
@@ -97,7 +97,7 @@ Rules:
 - [x] S05 C++ warden: PID 1, signals, reaping, timeout, `usage.json` (display only) — Day 2–3 → **G1**
 - [x] S06 Cleanup by run ID + generation; reaper — Day 5
 - [x] S07 Admission control: max 2 sandboxes per investigation — Day 5
-- [~] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
+- [x] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
 
 ### G. Replay & trusted observers (§11, §33.4, §33.7)
 

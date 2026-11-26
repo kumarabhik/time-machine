@@ -449,6 +449,36 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `Engine.Admission` and `Case.Investigation` take the slot before the build and release it after cleanup.
   - J09 (Kiro) owns budget accounting. S07 is only the hard concurrency gate at the sandbox layer. `ErrAdmission` is a budget stop, never evidence against the patch.
 
+### RES-028 — S08 clone pool + measured replay timing
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024).
+- **Outcome:** DONE + MEASURED
+- **Evidence:**
+  - `TestClonePoolLifecycle`: passes.
+    - The pool pre-creates 2 clones.
+    - The reaper with `active = pool.Owns` keeps them.
+    - A c1 replay gets a warm clone and still reproduces `HTTP_500_RECOVERED`.
+    - `Close` drops every remaining clone (0 left).
+  - `TM_MEASURE=10 go test ./internal/replayengine/ -run MeasureReplayTiming`:
+    - Setup: one valid payment on c0 with the strict mock and inspector, Windows 11 + Docker Desktop, 2026-11-26. Wall time includes cleanup.
+
+      | Attempt | n | p50 | p95 | min | max |
+      |---|---|---|---|---|---|
+      | Cold (image removed first) | 1 | 17.5 s | — | — | — |
+      | Warm, no pool | 10 | 7.69 s | 8.09 s | 6.59 s | 8.09 s |
+      | Warm, pooled clone | 10 | 6.96 s | 7.92 s | 6.17 s | 7.92 s |
+
+    - Mean warm pooled phases: build (cache hit) 271 ms · clone 0 ms · **start 3.14 s** (network, runner, app, readiness) · snapshot 245 ms · request 367 ms · monitor stop 262 ms · snapshot 113 ms · observe 420 ms. That leaves about 2 s for cleanup, outside the phase timings.
+    - The cold attempt is dominated by the image build (12.2 s).
+- **Notes:**
+  - `sandbox.ClonePool` hands out each clone once; the taker drops it, so §33.6 is unchanged. Pool clones are named `run_pool<id>n<seq>_g0`. A new worker gets a new pool ID, so the reaper removes a dead worker's pool.
+  - `Engine.Pool`, `Outcome.WarmClone` and `Outcome.Timings` are added.
+  - **Risk (F-6, still open):** one case is about 7 s warm. With 2 sandboxes in parallel, a trial with about 50 runs needs about 3 minutes, over the 75 s target (§32.7) but inside the 5-minute investigation cap (§33.15).
+  - The next measured wins are in start (3.1 s) and cleanup (2 s):
+    - start the runner and app containers concurrently;
+    - move cleanup off the critical path, with the reaper as the backstop;
+    - keep one sandbox per scenario and swap only the DB, as §33.6 allows for stateless services.
+  - These are to be done in the trial work (J03/J05), not here.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

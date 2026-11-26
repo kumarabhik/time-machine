@@ -36,6 +36,8 @@ type Engine struct {
 	// Admission caps concurrent sandboxes globally and per investigation (S07). Nil disables it
 	// (unit and gate tests); the worker always sets it.
 	Admission *sandbox.Admission
+	// Pool hands out pre-warmed clones (S08). Nil means each replay clones on demand.
+	Pool *sandbox.ClonePool
 }
 
 // Prepare must run once before the first replay: it revokes default database access so each
@@ -67,6 +69,8 @@ type Outcome struct {
 	DB          *DBObservation     // nil when no inspector or no inspected tables
 	Mocks       *mockrec.Recording // nil when the case has no mock plan
 	Host        sandbox.HostReport // host monitor (R03): state, peaks, log size
+	WarmClone   bool               // the clone came ready from the pool
+	Timings     []Phase            // wall time per phase, in order (S08); cleanup is not included
 	Duration    time.Duration
 }
 
@@ -75,6 +79,12 @@ type DBObservation struct {
 	Before inspector.Snapshot
 	After  inspector.Snapshot
 	Diff   inspector.Diff
+}
+
+// Phase is one timed step of a replay.
+type Phase struct {
+	Name     string
+	Duration time.Duration
 }
 
 // UnreachableHost is what every declared dependency resolves to in a sandbox: the run network
@@ -86,6 +96,12 @@ const UnreachableHost = "http://dependency.invalid:9"
 // request through the trusted runner, derives the signature and always cleans up.
 func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA string, overlay map[string][]byte, runID string, generation int, c Case) (out Outcome, err error) {
 	start := time.Now()
+	last := start
+	mark := func(name string) {
+		now := time.Now()
+		out.Timings = append(out.Timings, Phase{name, now.Sub(last)})
+		last = now
+	}
 	// Admission before any build or per-run resource; released last, after cleanup.
 	if e.Admission != nil {
 		release, err := e.Admission.Acquire(ctx, c.Investigation)
@@ -94,6 +110,7 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		}
 		defer release()
 	}
+	mark("admission")
 	img, err := e.Docker.EnsureImage(ctx, sandbox.BuildSpec{
 		RepoDir:   filepath.Join(e.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath)),
 		CommitSHA: commitSHA,
@@ -110,12 +127,18 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		return out, err
 	}
 	out.Image = img
+	mark("build")
 
-	runKey := runID + "_g" + strconv.Itoa(generation)
-	clone, err := e.Cloner.New(ctx, runKey)
+	var clone sandbox.Clone
+	if e.Pool != nil {
+		clone, out.WarmClone, err = e.Pool.Get(ctx)
+	} else {
+		clone, err = e.Cloner.New(ctx, runID+"_g"+strconv.Itoa(generation))
+	}
 	if err != nil {
 		return out, err
 	}
+	mark("clone")
 	defer func() {
 		if derr := e.Cloner.Drop(context.WithoutCancel(ctx), clone); derr != nil {
 			err = errors.Join(err, fmt.Errorf("drop clone: %w", derr))
@@ -163,6 +186,7 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		}
 	}()
 
+	mark("start")
 	sampler, err := e.Docker.StartMonitor(ctx, sb.App)
 	if err != nil {
 		return out, err
@@ -175,8 +199,11 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 			return out, err
 		}
 	}
+	mark("snapshot_before")
 	obs, err := sb.Request(ctx, c.Request)
+	mark("request")
 	sampled, serr := sampler.Stop()
+	mark("monitor_stop")
 	if err != nil {
 		return out, err
 	}
@@ -194,6 +221,7 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		}
 		out.DB = &DBObservation{Before: before, After: after, Diff: diff}
 	}
+	mark("snapshot_after")
 	state, err := sb.AppState(ctx)
 	if err != nil {
 		return out, err
@@ -201,6 +229,7 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 	if out.Host, err = sb.HostReport(ctx, sampled); err != nil {
 		return out, err
 	}
+	mark("observe")
 	if plan != nil {
 		rec, err := sb.MockRecording(ctx, 0)
 		if err != nil {
