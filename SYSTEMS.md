@@ -658,6 +658,16 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Progress events: every worker and cancel transition goes through `investigation.Move` (transition plus a status event in one transaction). The stages also add `feasibility`, `replay_result` and `error` events.
   - Q05 streams these events.
 
+### RES-040 — Q04 read endpoints: manifest, feasibility, events (polling)
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024).
+- **Outcome:** DONE for these endpoints. Q04 stays open for `/patches`, `/results`, `/trial`, `/report`, `/export`, which wait on the trial and Judge (Kiro).
+- **Evidence:** `TestInvestigation_ReadModels` (tm-db): pass.
+  - Before the first manifest, `/manifest` and `/feasibility` return 404 `NO_MANIFEST_YET`. Unknown investigations return 404 `NOT_FOUND`.
+  - `/manifest` returns the latest version envelope.
+  - `/feasibility` recomputes with the same `manifest.Analyze` rules that sealed the manifest: APPROXIMATE, `requires_confirmation`, inputs sorted by name, with notes such as "lowers fidelity" and "source: human_context".
+  - `/events?after=N` returns stored events after N, oldest first, at most 500 per page.
+- **Notes:** SSE on the same endpoint is Q05.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
