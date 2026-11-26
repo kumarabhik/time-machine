@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `K-` IDs.
 
 ## Now
 
-- Step: K4 done (2026-11-26): task 3, the patch applier (`backend/internal/patch/`). main merged first (RQ-1, RQ-2, RQ-4, RQ-11, DEC-036). `go test ./internal/judge/ ./internal/patch/`: judge 72 top-level passed, patch 22 top-level passed, 0 failed. Next: K5 (case validation, spec task 4) when the user says so.
-- Last command: `go test -count=1 -json ./internal/judge/ ./internal/patch/`: judge top-level 72 passed, subtests 168 passed; patch top-level 22 passed, subtests 63 passed; 0 failed, 0 skipped. Details in K-RES-005.
+- Step: K5 done (2026-11-26): spec task 4, case validation, freeze and sealed suites (`backend/internal/trial/`), plus the two K-DEC-008 conditions in `patch`. `go test ./internal/judge/ ./internal/patch/ ./internal/trial/`: judge 74, patch 26, trial 22 top-level tests passed, 0 failed, 0 skipped. Next: K6 (spec task 5, repeats), when the user says so.
+- Last command: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with `TM_TEST_DATABASE_URL` set: judge top-level 74 passed, subtests 186; patch top-level 26, subtests 101; trial top-level 22, subtests 82; 0 failed, 0 skipped. Details in K-RES-006.
 
 ## Questions for the user
 
@@ -36,6 +36,36 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **RQ-11** `scripts/kiro-hooks/guard-protected.sh` blocks any write whose payload text contains a protected path, even a comment or a read-only path in a Kiro-owned file (K-ERR-001). Suggested fix: match only the target path field of the tool call. Not blocking; Kiro works around it.
 
 ## Results (K-RES-###)
+
+### K-RES-006 — K5: case validation, frozen case set with a hash, adequacy, sealed suites (spec task 4, J02), and the K-DEC-008 conditions
+- **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4
+- **Outcome:** DONE. Spec text first (commits `b5cc48e`, `6598583`: R3.10 to R3.16, design 8.1, K-DEC-009), then tests red (`70c6284`), then code.
+- **K-DEC-008 conditions (patch, new file `hardening_test.go`):**
+  - The standard-library list holds what real fixes import: 34 imports, including `errors`, `fmt`, `strconv`, `math`, `strings`, `sort`, `time`, are accepted.
+  - A second test compares the list with `go list std` of the installed toolchain in both directions: a missing root would reject a correct fix, an invented root would let a third-party import through as standard library. It lists the roots that are off; it is skipped (and reported as skipped) if `go list std` is unavailable. It ran here (about 19 s) and passed.
+  - A base file that does not parse is fail-closed: `TestApply_BaseFileThatDoesNotParse_FailClosed` has 6 subtests. An edit that leaves it unparseable is a syntax error; a comment-only edit is a syntax error too (the result still does not parse); a fix that parses still sees every import of the file as new, so an unvendored one is rejected; a fix that parses and drops it is accepted as a real change; other files are unaffected; the base is never modified. These two tests described behaviour that already existed, so they passed at once (not red); I checked they bite by breaking the list and the "every import is new" rule (each failed a test).
+- **K5 code:** `trial/validate.go` (`NewValidator`, `ValidateCases`, `CapturedRequest`), `trial/freeze.go` (`Freeze`, `LoadFrozen`, `SetHash`, `Frozen.Validated`), `trial/sealed.go` (`Sealed`, `LoadSuite`). In `judge`: `StatelessConflict` and `AdequacyState` (both new, in `consistency.go`; `Evaluate` now calls `AdequacyState`).
+- **What it enforces:**
+  - Prosecutor cases are schema-validated as `ProsecutorCase` (`P<n>`, `contract_rule` required, DEC-033); `PT`, `H` and lower-case ids are rejected.
+  - Contract checks: the rule exists; the last step targets the contract's route; `allowed_status` is within the rule's; a stated `error_code` or `outbound_calls` equals the rule's (omitting them is accepted, R3.16); row effects do not contradict the rule; required fields are fields the rule promises; the request can trigger the named rule (an earlier stateless rule does not preempt it, and a stateless rule's own predicate matches).
+  - A duplicate id or a ninth case is rejected; every rejection has a stored reason.
+  - "Varied" is the trial's own decision from method, path and canonical body (key order does not matter); the stored case carries it, not the agent's claim.
+  - Freeze is atomic and first-wins under an advisory lock; the hash comes from the stored rows (decoded JSON), so key order and spacing cannot change it; `Validated` rebuilds the adequacy counts from stored rows and fails if the contract lacks a stored rule.
+  - `LoadSuite` loads only a file whose SHA-256 equals the pin, checks `CaseSuite`, the visibility, route, contract version, the id space (`PT`/`PR` protected, `H`/`HR` holdout) and that every rule exists; errors never name a holdout case. `Sealed` prints as "sealed suite" under every verb, refuses JSON and text encoding, and `Cases()` returns a copy.
+- **Finding:** the real demo suites (protected and holdout, create and refund) all load against their contracts and pass these checks. I only read those files.
+- **Evidence** (from `backend/`, `TM_TEST_DATABASE_URL` set to the tm-db on 55432, so the freeze tests ran against a real database; they skip when it is unset): `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/`:
+  - **judge: 74 top-level passed, 0 failed, 0 skipped; 186 subtests passed, 0 failed** (72 + 2 new: `TestStatelessConflict`, `TestAdequacyState`).
+  - **patch: 26 top-level passed, 0 failed, 0 skipped; 101 subtests passed, 0 failed** (22 + 4 new in `hardening_test.go`).
+  - **trial: 22 top-level passed, 0 failed, 0 skipped; 82 subtests passed, 0 failed.**
+  - The red run before the code: trial 22 failed, 0 passed (51 subtests failed); judge 2 new tests failed and the existing 72 still passed.
+  - `gofmt -l` clean, `go vet` on the three packages clean, `go build ./...` clean.
+  - `go test ./...` with only `TM_TEST_DATABASE_URL` set: every package ok (artifact, collector, httpapi, investigation, ledger, queue, replayengine, repository, sandbox, stages, storage, telemetry, trial, worker and the rest). With `TM_SANDBOX_DATABASE_URL` also set, the Docker-based tests of `replayengine` and `sandbox` fail only because the demo git history `var/repos/payment-service` is not built in this worktree (`scripts/build_demo_history.py`); that is environment, unrelated to this change, and I did not build it.
+  - **`-race` was not run** (ERR-004, Windows). `staticcheck` is not installed, so **not run**.
+- **Do the tests bite?** About 20 mutations, one at a time, each restored: the error-code, allowed-status, outbound-calls, route, stateless-conflict, budget, varied-comparison, stored-varied, row-effect (`unchanged`, `no_insert`, `insert_one`), required-field, freeze-first-wins, advisory-lock, digest, id-space, `Format` and `MarshalJSON` rules. Every one failed at least one test. One mutation survived at first (`insert_one` against a rule that inserts two rows): I added a test for it and it is now caught. A tool timeout once left a mutated line in `validate.go`; I found it by searching for the mutation markers and restored it before committing (`git diff` of the final file contains no mutation).
+- **Tightening beyond the old inline rule:** `AdequacyState` also requires `Valid + Invalid == Accepted`. All existing tests and worlds satisfy it.
+- **Not done:** `-race`, `staticcheck`. The 8-case cap counts accepted cases in the order received; the design does not say which cases to drop if the Prosecutor sends more.
+
+## Results (earlier, K-RES-005)
 
 ### K-RES-005 — DEC-036 app events, Q-2 earlier steps, and K4 the patch applier (spec tasks 2 and 3)
 - **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4
@@ -192,7 +222,7 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **Date / Day:** 2026-11-26
 - **Category:** Agents/Judge, Security
 - **Decided by:** agent (Kiro), within design §32.5 and §33.8. Reviewable: each rule is one place in `backend/internal/patch/`.
-- **Status:** ACCEPTED (proposed), for the user to confirm
+- **Status:** ACCEPTED (confirmed by the user, 2026-11-26, on the condition that the standard-library list holds what real fixes import and that an unparseable base file is handled fail-closed; both are tested, see K-RES-006)
 - **Context:** R2 names the checks but not these details.
 - **Decision:**
   1. A path is checked in this order: unsafe shape (empty, control character, backslash, absolute, colon, `..`, not clean), then always-blocked, then existence and git mode (symlink, submodule), then the editable globs. A blocked path stays blocked even if an editable glob matches.
@@ -211,6 +241,6 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **Decided by:** agent (Kiro), within design §33.3 ("cases are validated against the business contract, not the baseline") and DEC-033. For the user to confirm.
 - **Status:** ACCEPTED (proposed)
 - **Context:** R3.2 names the checks on `allowed_status`, `error_code` and `outbound_calls`. The Prosecutor case also carries `row_effects` and `required_fields`, and a multi-step case has several requests.
-- **Decision:** A Prosecutor case is rejected when (1) its last step does not target the contract's route; (2) a row effect contradicts the named rule (`unchanged` needs a rule that leaves that table alone, `no_insert` a rule that inserts nothing, `insert_one` a rule that inserts exactly one row; `per_contract` always passes); (3) a required field is not one of the rule's `response_fields` (a field the contract does not promise could convict a correct patch); (4) it claims a rule that the request cannot trigger because an earlier stateless rule preempts it, or because a stateless rule's own predicate does not match. Stateful rules cannot be checked without a fixture and are accepted on their contract fields alone. A duplicate `case_id` and a ninth valid case are rejected.
+- **Decision:** A Prosecutor case is rejected when (1) its last step does not target the contract's route; (2) a row effect contradicts the named rule (`unchanged` needs a rule that leaves that table alone, `no_insert` a rule that inserts nothing, `insert_one` a rule that inserts exactly one row; `per_contract` always passes); (3) a required field is not one of the rule's `response_fields` (a field the contract does not promise could convict a correct patch); (4) it claims a rule that the request cannot trigger because an earlier stateless rule preempts it, or because a stateless rule's own predicate does not match. Stateful rules cannot be checked without a fixture and are accepted on their contract fields alone. A duplicate `case_id` and a ninth valid case are rejected. `error_code` and `outbound_calls` must equal the rule's only when the case states them; a case that omits them is accepted, because the Judge applies the contract's values anyway (R3.16).
 - **Consequence:** Rejections carry a reason that is stored and shown. Each rule is one function in `backend/internal/trial/`.
 - **Affects:** J02, R3.10 to R3.13

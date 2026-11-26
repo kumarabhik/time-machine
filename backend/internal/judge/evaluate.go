@@ -157,7 +157,7 @@ func Evaluate(in Input) Result {
 	set(HoldoutSuite, holdout, "sealed holdouts")
 
 	a := in.Adequacy
-	if a.Accepted >= 6 && a.Accepted <= 8 && a.Valid >= 3 && a.Invalid >= 3 && 2*a.Varied >= a.Accepted {
+	if AdequacyState(a) == Pass {
 		set(AdversarialSufficient, Pass, "%d accepted cases (%d valid, %d invalid, %d varied)", a.Accepted, a.Valid, a.Invalid, a.Varied)
 	} else {
 		set(AdversarialSufficient, Missing, "%d accepted cases (%d valid, %d invalid, %d varied) is not adequate", a.Accepted, a.Valid, a.Invalid, a.Varied)

@@ -29,8 +29,10 @@ func seedInvestigations(t *testing.T) *pgxpool.Pool {
 		 VALUES ('inc_1', 'prj_1', 'svc_1', 'production', 'fp', 1, 'e', 'high', now(), now())`,
 		`INSERT INTO investigations (id, incident_id, requested_by, mode, llm_mode, pinned_occurrence_id, policy_version, idempotency_key, request_hash)
 		 VALUES ('inv_1', 'inc_1', 'usr_1', 'reproduce_only', 'replay', 'evt_1', 'v1', 'k1', 'h')`,
+		`INSERT INTO incidents (id, project_id, service_id, environment, fingerprint, fingerprint_version, error_type, severity, first_seen, last_seen)
+		 VALUES ('inc_2', 'prj_1', 'svc_1', 'production', 'fp2', 1, 'e', 'high', now(), now())`,
 		`INSERT INTO investigations (id, incident_id, requested_by, mode, llm_mode, pinned_occurrence_id, policy_version, idempotency_key, request_hash)
-		 VALUES ('inv_2', 'inc_1', 'usr_1', 'reproduce_only', 'replay', 'evt_1', 'v1', 'k2', 'h2')`,
+		 VALUES ('inv_2', 'inc_2', 'usr_1', 'reproduce_only', 'replay', 'evt_1', 'v1', 'k2', 'h2')`,
 	} {
 		if _, err := pool.Exec(context.Background(), s); err != nil {
 			t.Fatal(err)

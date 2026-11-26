@@ -122,6 +122,7 @@ func TestValidateCases_Rejections(t *testing.T) {
 		{"no insert into payments on the valid path", func() obj { return validCase("P1", 5000, 3) }, func(c obj) { expectMap(c)["row_effects"] = obj{"payments": "no_insert"} }, "row_effects"},
 		{"accounts unchanged on the valid path", func() obj { return validCase("P1", 5000, 3) }, func(c obj) { expectMap(c)["row_effects"] = obj{"accounts": "unchanged"} }, "row_effects"},
 		{"insert_one on the ledger of an invalid path", func() obj { return invalidInstallments("P1", -1) }, func(c obj) { expectMap(c)["row_effects"] = obj{"ledger_entries": "insert_one"} }, "row_effects"},
+		{"insert_one on the ledger of the valid path, which inserts two rows", func() obj { return validCase("P1", 5000, 3) }, func(c obj) { expectMap(c)["row_effects"] = obj{"ledger_entries": "insert_one"} }, "row_effects"},
 		{"a table the contract does not inspect", func() obj { return validCase("P1", 5000, 3) }, func(c obj) { expectMap(c)["row_effects"] = obj{"users": "unchanged"} }, "row_effects"},
 		{"a required field the rule does not promise", func() obj { return validCase("P1", 5000, 3) }, func(c obj) { expectMap(c)["required_fields"] = []string{"receipt_url"} }, "required_fields"},
 		{"a required field on a rule with no response fields", func() obj { return invalidInstallments("P1", -1) }, func(c obj) { expectMap(c)["required_fields"] = []string{"payment_id"} }, "required_fields"},

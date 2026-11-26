@@ -63,3 +63,9 @@ Entry format:
 - **Drove:** J01, G6, G9, J11, R2.1 to R2.9.
 - **Outcome:** `go test -count=1 ./internal/patch/`: 22 top-level tests passed, 0 failed (63 subtests passed). A mutation check (seven rules broken one at a time, then restored) showed each rule is held by a test. Seven applier rules the design leaves open are recorded as K-DEC-008 for the user to confirm. `-race` and `staticcheck` were not run.
 - **Evidence:** commits `4a309ee` and the K4 green commit; K-RES-005, K-DEC-008 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 4 (J02, K5): case validation, frozen case set, adequacy, sealed suites; written in the Kiro agent chat
+- **What:** The Kiro agent followed "spec text first". It first wrote R3.10 to R3.16, the design 8.1 changes and K-DEC-009 into `.kiro/specs/patch-court-trial/` (commits `b5cc48e`, `6598583`), then wrote the tests against stubs (commit `70c6284`: 22 trial test functions and 2 judge test functions failing), then `backend/internal/trial/` and two helpers in `judge` (`StatelessConflict`, `AdequacyState`). The two K-DEC-008 conditions went into `patch` first (commit `5bc7016`). `/spec` commands were not used.
+- **Drove:** J02, R3, R8.5, DEC-033, K-DEC-008, K-DEC-009.
+- **Outcome:** `go test ./internal/judge/ ./internal/patch/ ./internal/trial/` with a real database: 74, 26 and 22 top-level tests passed, 0 failed, 0 skipped. The real demo suites (protected and holdout, create and refund) load against their contracts. About 20 mutations of the new code were caught by the tests; one survived (insert_one against a rule that inserts two rows) and now has a test. A tool timeout once left a mutated line in a source file; it was found with a marker search and restored before the commit. `-race` and `staticcheck` were not run.
+- **Evidence:** the K5 commit with trailer `Kiro-Spec: patch-court-trial/4`; K-RES-006, K-DEC-009 in `docs/KIRO_STATUS.md`.

@@ -61,11 +61,11 @@ Requirements: `requirements.md` (R1 to R9, rules FC-01 to FC-14). Design: `desig
   - [x] 3.8 Production `Files` on `repository.Tree` (blocked by RQ-4). Skipped, and reported as skipped, until then.
 
 - [ ] 4. J02: case validation, freeze, adequacy (K5). Requirements: R3, R8.5
-  - [ ] 4.1 `ValidateCases`: `ProsecutorCase` schema, contract rule consistency, stateless predicate check, rejection reasons (R3.1 to R3.4).
-  - [ ] 4.2 The varied-case decision from the manifest's failing step, ignoring `varies_from_capture` (R3.5).
-  - [ ] 4.3 `Adequacy`: boundaries 2/3, 5/6, 8/9 and the 50% rule (R3.6).
-  - [ ] 4.4 Freeze: `prosecutor_tests` insert, second freeze is a no-op, `test_set_hash` stable (R3.7, R3.8); real tm-db test.
-  - [ ] 4.5 Sealed suite loaders: protected suite and holdouts read from the registration paths, digest-checked against the manifest, kept in memory only; a mismatch gives an error and loads nothing (R5.10, R8.5).
+  - [x] 4.1 `ValidateCases`: `ProsecutorCase` schema, contract rule consistency, stateless predicate check, rejection reasons (R3.1 to R3.4).
+  - [x] 4.2 The varied-case decision from the manifest's failing step, ignoring `varies_from_capture` (R3.5).
+  - [x] 4.3 `Adequacy`: boundaries 2/3, 5/6, 8/9 and the 50% rule (R3.6).
+  - [x] 4.4 Freeze: `prosecutor_tests` insert, second freeze is a no-op, `test_set_hash` stable (R3.7, R3.8); real tm-db test.
+  - [x] 4.5 Sealed suite loaders: protected suite and holdouts read from the registration paths, digest-checked against the manifest, kept in memory only; a mismatch gives an error and loads nothing (R5.10, R8.5).
 
 - [ ] 5. J03: execution with repeats (K6). Requirements: R4
   - [ ] 5.1 A `Runner` interface owned by `trial` (`ReplayScenario`'s signature) with the real engine as its implementation and a fake for tests.
