@@ -6,7 +6,12 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"timemachine/backend/internal/queue"
 )
+
+// JobFinishCancel moves CANCELLING to CANCELLED after the investigation's sandboxes are gone.
+const JobFinishCancel = "finish_cancel"
 
 // cancelAttempts bounds retries when a concurrent writer moves the state first.
 const cancelAttempts = 5
@@ -50,8 +55,15 @@ func cancelOnce(ctx context.Context, pool *pgxpool.Pool, id string, from, to Sta
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := Transition(ctx, tx, id, from, to, version, "cancelled by user"); err != nil {
+	if _, err := Move(ctx, tx, id, from, to, version, "cancelled by user"); err != nil {
 		return err
+	}
+	if to == Cancelling {
+		if _, err := queue.Enqueue(ctx, tx, queue.NewJob{
+			InvestigationID: id, Type: JobFinishCancel, IdempotencyKey: JobFinishCancel + ":" + id, MaxAttempts: 5,
+		}); err != nil {
+			return err
+		}
 	}
 	if to == Cancelled {
 		if _, err := tx.Exec(ctx, `UPDATE jobs SET status = 'CANCELLED', updated_at = clock_timestamp()

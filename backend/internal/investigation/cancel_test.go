@@ -119,7 +119,7 @@ func TestCancelRacesWorkerCompletion(t *testing.T) {
 			t.Fatal(err)
 		}
 		var results int
-		_ = pool.QueryRow(ctx, `SELECT count(*) FROM investigation_events WHERE investigation_id = 'inv_1'`).Scan(&results)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM investigation_events WHERE investigation_id = 'inv_1' AND event_type = 'verdict'`).Scan(&results)
 		job := jobStatus(t, pool, lease.JobID)
 
 		wins[v.Status]++

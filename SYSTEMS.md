@@ -646,6 +646,18 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Infrastructure errors are returned, so the worker retries them; they never become a reproduction verdict (§32.9). An incomplete scenario counts as AMBIGUOUS.
   - The ANALYZING → trial path is where Kiro's J05 plugs in.
 
+### RES-039 — W4 cancel finisher + progress events
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:** against tm-db, all pass.
+  - `go test ./internal/stages/ -run FinishCancel`:
+    - Cancel on VALIDATING queues `finish_cancel`. The finisher marks the old worker's RUNNING job CANCELLED, cleans exactly `job/g<token>`, and records CANCELLING → CANCELLED, with status events for both. The old worker's late `Complete` then gets `ErrLeaseLost`.
+    - If cleanup fails, the job is retried and the investigation stays CANCELLING until cleanup is recorded.
+  - `go test ./internal/investigation/ -run Cancel`: all green. The race test now counts only the worker's own `verdict` event as "results", because Cancel writes its own status event.
+- **Notes:**
+  - Progress events: every worker and cancel transition goes through `investigation.Move` (transition plus a status event in one transaction). The stages also add `feasibility`, `replay_result` and `error` events.
+  - Q05 streams these events.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

@@ -12,6 +12,7 @@ import (
 
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/collector"
+	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/replayengine"
 	"timemachine/backend/internal/sandbox"
@@ -20,10 +21,10 @@ import (
 
 // Job types.
 const (
-	JobInvestigate   = "investigate"    // QUEUED -> evidence -> manifest (queued by investigation.Start)
-	JobBuildManifest = "build_manifest" // after context arrives (queued by SubmitContext)
-	JobReproduce     = "reproduce"      // baseline replay
-	JobFinishCancel  = "finish_cancel"  // CANCELLING -> CANCELLED after cleanup
+	JobInvestigate   = "investigate"                 // QUEUED -> evidence -> manifest (queued by investigation.Start)
+	JobBuildManifest = "build_manifest"              // after context arrives (queued by SubmitContext)
+	JobReproduce     = "reproduce"                   // baseline replay
+	JobFinishCancel  = investigation.JobFinishCancel // CANCELLING -> CANCELLED after cleanup (queued by Cancel)
 )
 
 // Deps are what the stages need.
@@ -35,6 +36,8 @@ type Deps struct {
 	RepoRoot  string
 	Log       *slog.Logger
 	Collector collector.Env
+	// CleanupRun overrides sandbox cleanup (tests); nil uses Engine.Docker.CleanupRun.
+	CleanupRun func(ctx context.Context, runID string, generation int) error
 }
 
 // Handlers maps every job type this package runs to its stage.
@@ -43,6 +46,7 @@ func (d *Deps) Handlers() map[string]worker.Handler {
 		JobInvestigate:   d.Manifest,
 		JobBuildManifest: d.Manifest,
 		JobReproduce:     d.Reproduce,
+		JobFinishCancel:  d.FinishCancel,
 	}
 }
 
