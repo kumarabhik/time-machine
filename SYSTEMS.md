@@ -416,6 +416,23 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `replayengine.Case.Mocks` and `Outcome.Mocks` are the interface for the Judge (Kiro).
   - The collector still marks `<dep>_responses` as MISSING. Linking fixture refs and digests into the manifest is part of M05.
 
+### RES-026 — R03 host monitor
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:**
+  - `go test ./internal/sandbox/`: pass. New tests cover Docker size parsing (6 good, 4 bad inputs), stats-line parsing including terminal escapes and malformed lines, and peak keeping.
+  - `go test ./internal/replayengine/`: all 14 tests pass.
+  - The success replay's host report: `{Running:true OOMKilled:false ExitCode:0 RestartCount:0 Samples:2 MemoryPeakBytes:2522873 MemoryLimit:536870912 PIDsPeak:9 CPUPercentPeak:0 LogBytes:130 LogCapped:false}`.
+- **Notes:**
+  - How it works:
+    - `Docker.StartMonitor` streams `docker stats` from the host while the request runs. `Sandbox.HostReport` adds `docker inspect` (state, OOM, exit code, restart count) and `docker logs` size. Everything goes through the daemon; nothing comes from inside the guest. The warden's usage.json is not used.
+    - `replayengine.Outcome.Host` is the interface for the Judge.
+  - Limits, stated honestly:
+    - The peaks come from samples taken about once a second, so a short spike can be missed.
+    - `Samples == 0` means nothing was measured, and the Judge must treat resource checks as MISSING.
+    - Stop waits up to 3 s for the first frame, which adds about 1 s to a fast replay. The S08 timing work will measure this.
+  - OOM and crash classification are still covered by `AppState` and the chaos suite (C1–C6).
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

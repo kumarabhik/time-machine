@@ -96,14 +96,14 @@ Rules:
 - [x] S04 Strict mock container + recorder — Day 5
 - [x] S05 C++ warden: PID 1, signals, reaping, timeout, `usage.json` (display only) — Day 2–3 → **G1**
 - [x] S06 Cleanup by run ID + generation; reaper — Day 5
-- [ ] S07 Admission control: max 2 sandboxes per investigation — Day 5
+- [~] S07 Admission control: max 2 sandboxes per investigation — Day 5
 - [ ] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
 
 ### G. Replay & trusted observers (§11, §33.4, §33.7)
 
 - [x] R01 Trusted HTTP runner + outcome classes — Day 4
 - [x] R02 DB row inspector (row diff by PK and column) — Day 5
-- [~] R03 Host monitor (Docker API/cgroups) — Day 5
+- [x] R03 Host monitor (Docker API/cgroups) — Day 5
 - [x] R04 Strict replay signature + AMBIGUOUS — Day 4
 - [x] R05 Response normalization ignore-list — Day 4
 - [x] R06 Baseline replay of case 1 reproduces → **G2** — Day 4

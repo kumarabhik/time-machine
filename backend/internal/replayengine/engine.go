@@ -61,6 +61,7 @@ type Outcome struct {
 	Signature   replay.Signature
 	DB          *DBObservation     // nil when no inspector or no inspected tables
 	Mocks       *mockrec.Recording // nil when the case has no mock plan
+	Host        sandbox.HostReport // host monitor (R03): state, peaks, log size
 	Duration    time.Duration
 }
 
@@ -149,6 +150,10 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		}
 	}()
 
+	sampler, err := e.Docker.StartMonitor(ctx, sb.App)
+	if err != nil {
+		return out, err
+	}
 	tables := reg.Database.InspectedTables
 	observeDB := e.Inspector != nil && len(tables) > 0
 	var before inspector.Snapshot
@@ -158,8 +163,12 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		}
 	}
 	obs, err := sb.Request(ctx, c.Request)
+	sampled, serr := sampler.Stop()
 	if err != nil {
 		return out, err
+	}
+	if serr != nil {
+		return out, serr
 	}
 	if observeDB {
 		after, err := e.Inspector.Snapshot(ctx, clone.Database, tables)
@@ -174,6 +183,9 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 	}
 	state, err := sb.AppState(ctx)
 	if err != nil {
+		return out, err
+	}
+	if out.Host, err = sb.HostReport(ctx, sampled); err != nil {
 		return out, err
 	}
 	if plan != nil {

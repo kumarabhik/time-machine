@@ -275,6 +275,11 @@ func TestReplayWithStrictMockSuccess(t *testing.T) {
 	if out.Mocks == nil || !out.Mocks.OK() {
 		t.Fatalf("recording = %+v", out.Mocks)
 	}
+	h := out.Host
+	t.Logf("host: %+v", h)
+	if !h.Running || h.OOMKilled || h.Samples == 0 || h.MemoryPeakBytes <= 0 || h.MemoryLimit != 512<<20 || h.PIDsPeak <= 0 || h.LogBytes < 0 {
+		t.Errorf("host report = %+v", h)
+	}
 	if out.Mocks.Counts["payment_gateway.charge"] != 1 || out.Mocks.Counts["payment_gateway.refund"] != 0 {
 		t.Errorf("counts = %v", out.Mocks.Counts)
 	}
