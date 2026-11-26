@@ -72,7 +72,7 @@ func (d *Deps) Counterfactual(ctx context.Context, l *queue.Lease) (worker.Resul
 		case a != b:
 			result, reason = PreviousIncompatible, fmt.Sprintf("%s differs between %s and %s", dir, prev[:12], m.Source.CommitSHA[:12])
 		default:
-			sc, err := d.scenario(m, l)
+			sc, err := d.Scenario(m, l)
 			if err != nil {
 				return worker.Result{}, worker.Permanent(err)
 			}

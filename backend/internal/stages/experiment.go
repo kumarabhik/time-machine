@@ -99,7 +99,7 @@ func (d *Deps) Experiment(ctx context.Context, l *queue.Lease) (worker.Result, e
 				runs = append(runs, r)
 				continue
 			}
-			sc, err := d.scenario(m, l)
+			sc, err := d.Scenario(m, l)
 			if err != nil {
 				return worker.Result{}, worker.Permanent(err)
 			}

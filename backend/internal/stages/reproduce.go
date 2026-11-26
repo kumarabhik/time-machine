@@ -54,7 +54,7 @@ func (d *Deps) Reproduce(ctx context.Context, l *queue.Lease) (worker.Result, er
 	if err := json.Unmarshal(content, &m); err != nil {
 		return worker.Result{}, worker.Permanent(fmt.Errorf("manifest: %w", err))
 	}
-	sc, err := d.scenario(m, l)
+	sc, err := d.Scenario(m, l)
 	if err != nil {
 		return worker.Result{}, worker.Permanent(err)
 	}
@@ -144,9 +144,10 @@ func stepSummaries(out replayengine.ScenarioOutcome) []map[string]any {
 	return s
 }
 
-// scenario converts the manifest into the engine's scenario. Request IDs derive from the job, so
-// a retried job uses the same ones.
-func (d *Deps) scenario(m manifest.Manifest, l *queue.Lease) (replayengine.Scenario, error) {
+// Scenario converts the manifest into the engine's scenario. Request IDs derive from the job, so
+// a retried job uses the same ones. Exported so the trial replays exactly as the baseline did
+// (Kiro RQ-1).
+func (d *Deps) Scenario(m manifest.Manifest, l *queue.Lease) (replayengine.Scenario, error) {
 	sc := replayengine.Scenario{
 		ID: m.Scenario.ScenarioID, FailingStep: m.Scenario.FailingStep, Investigation: l.InvestigationID,
 		ReplayEnv: map[string]string{"FROZEN_TIME": m.Determinism.FrozenTime, "RNG_SEED": strconv.FormatInt(m.Determinism.RNGSeed, 10)},
@@ -180,7 +181,7 @@ func (d *Deps) scenario(m manifest.Manifest, l *queue.Lease) (replayengine.Scena
 			},
 		})
 	}
-	plan, err := d.mockPlan(m)
+	plan, err := d.MockPlan(m)
 	if err != nil {
 		return sc, err
 	}
@@ -188,9 +189,10 @@ func (d *Deps) scenario(m manifest.Manifest, l *queue.Lease) (replayengine.Scena
 	return sc, nil
 }
 
-// mockPlan loads the manifest's recorded dependency fixtures and checks their digests. No
-// fixtures means no plan: every dependency stays unreachable (fail closed).
-func (d *Deps) mockPlan(m manifest.Manifest) (*mockrec.Plan, error) {
+// MockPlan loads the manifest's recorded dependency fixtures and checks their digests. No
+// fixtures means no plan: every dependency stays unreachable (fail closed). Exported for the
+// trial (Kiro RQ-1).
+func (d *Deps) MockPlan(m manifest.Manifest) (*mockrec.Plan, error) {
 	if len(m.Dependencies) == 0 {
 		return nil, nil
 	}
