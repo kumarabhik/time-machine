@@ -171,8 +171,18 @@ func TestCollect_ZeroInstallmentsOccurrence(t *testing.T) {
 	if m.TestSets.HoldoutHash == nil || m.Contract.ContractVersion != 1 {
 		t.Fatalf("contract/holdout pins: %+v %+v", m.Contract, m.TestSets)
 	}
-	if m.InputStatus["rng_seed"].Status != manifest.StatusInferred || m.InputStatus["payment_gateway_responses"].Status != manifest.StatusMissing {
+	// RQ-2 (DEC-034): the registered gateway fixture is linked as a strict mock. It was written by
+	// hand, not recorded in production, so its input status is SYNTHETIC, never CAPTURED.
+	if m.InputStatus["rng_seed"].Status != manifest.StatusInferred || m.InputStatus["payment_gateway_responses"].Status != manifest.StatusSynthetic {
 		t.Fatalf("honest statuses: %+v", m.InputStatus)
+	}
+	if len(m.Dependencies) != 1 {
+		t.Fatalf("dependencies %+v, want the payment_gateway strict mock", m.Dependencies)
+	}
+	dep := m.Dependencies[0]
+	if dep.Name != "payment_gateway" || dep.Mode != "strict-mock" || dep.FixtureRef != "demo/fixtures/mocks/payment_gateway-ok-v1.json" ||
+		!digestRe.MatchString(dep.FixtureDigest) || dep.MockVersion == "" {
+		t.Fatalf("dependency %+v", dep)
 	}
 	if string(m.Scenario.Steps[0].Request.Body) != `{"amount":1000,"currency":"USD","customer_id":"cus_p1","installments":0}` {
 		t.Fatalf("body %s", m.Scenario.Steps[0].Request.Body)
@@ -182,6 +192,28 @@ func TestCollect_ZeroInstallmentsOccurrence(t *testing.T) {
 	again, err := collector.Collect(context.Background(), pool, "inv_1", registration(t), env(t), validator(t))
 	if err != nil || again.ContentHash != s.ContentHash {
 		t.Fatalf("hash not stable: %s vs %s (%v)", s.ContentHash, again.ContentHash, err)
+	}
+}
+
+// RQ-2: a dependency without a registered fixture stays MISSING with no mock (calls fail
+// closed), and a registered fixture that can't be read stops the build.
+func TestCollect_DependencyFixtureRules(t *testing.T) {
+	pool := seed(t, seedOpts{withDeployment: true})
+	reg := registration(t)
+	reg.Dependencies = append([]project.Dependency(nil), reg.Dependencies...)
+	reg.Dependencies[0].Fixture = ""
+	s, err := collector.Collect(context.Background(), pool, "inv_1", reg, env(t), validator(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Manifest.Dependencies) != 0 || s.Manifest.InputStatus["payment_gateway_responses"].Status != manifest.StatusMissing {
+		t.Fatalf("no fixture: deps %+v status %+v", s.Manifest.Dependencies, s.Manifest.InputStatus["payment_gateway_responses"])
+	}
+	for _, bad := range []string{"demo/fixtures/mocks/nope.json", "../outside.json", "/etc/passwd"} {
+		reg.Dependencies[0].Fixture = bad
+		if _, err := collector.Collect(context.Background(), pool, "inv_1", reg, env(t), validator(t)); err == nil {
+			t.Errorf("fixture %q accepted", bad)
+		}
 	}
 }
 

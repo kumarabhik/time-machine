@@ -169,11 +169,29 @@ func Build(ctx context.Context, ev Evidence, reg project.Registration, env Env) 
 		inputs["configuration"] = manifest.InputRecord{Status: manifest.StatusInferred, Source: "service registration"}
 	}
 
-	// Dependencies: no recordings exist yet for production calls (strict mock recordings: S04).
-	// Calls fail closed against an unreachable host; a mismatch then shows up in the signature.
+	// Dependencies (DEC-034, Kiro RQ-2). No production recordings exist. A dependency with a
+	// registered fixture runs as a strict mock of that hand-written plan, so its responses are
+	// SYNTHETIC, never CAPTURED. Without a fixture, calls fail closed against an unreachable host.
+	deps := []manifest.Dependency{}
 	for _, d := range reg.Dependencies {
-		inputs[d.Name+"_responses"] = manifest.InputRecord{Status: manifest.StatusMissing}
-		assumptions = append(assumptions, "No recording for "+d.Name+": calls fail closed (unreachable host)")
+		if d.Fixture == "" {
+			inputs[d.Name+"_responses"] = manifest.InputRecord{Status: manifest.StatusMissing}
+			assumptions = append(assumptions, "No recording for "+d.Name+": calls fail closed (unreachable host)")
+			continue
+		}
+		if !safeRel(d.Fixture) {
+			return manifest.Manifest{}, nil, fmt.Errorf("collector: unsafe fixture path %q for %s", d.Fixture, d.Name)
+		}
+		digest, err := fileDigest(env.RepoRoot, d.Fixture)
+		if err != nil {
+			return manifest.Manifest{}, nil, err
+		}
+		deps = append(deps, manifest.Dependency{
+			Name: d.Name, Mode: "strict-mock", FixtureRef: d.Fixture, FixtureDigest: digest,
+			MockVersion: strings.TrimSuffix(d.Fixture[strings.LastIndex(d.Fixture, "/")+1:], ".json"),
+		})
+		inputs[d.Name+"_responses"] = manifest.InputRecord{Status: manifest.StatusSynthetic, Source: "fixture:" + d.Fixture}
+		assumptions = append(assumptions, "Hand-written fixture for "+d.Name+" (not recorded in production); unexpected or unconsumed calls fail")
 	}
 
 	repoDir := filepath.Join(env.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath))
@@ -255,7 +273,7 @@ func Build(ctx context.Context, ev Evidence, reg project.Registration, env Env) 
 			}}},
 		},
 		ExpectedFailure: manifest.ExpectedFailure{StrictSignature: expectedSignature(ev, commit, operation)},
-		Dependencies:    []manifest.Dependency{},
+		Dependencies:    deps,
 		Determinism: manifest.Determinism{
 			FrozenTime: ev.OccurredAt.UTC().Format(time.RFC3339),
 			RNGSeed:    env.RNGSeed,
@@ -361,6 +379,19 @@ func expectedSignature(ev Evidence, commit, operation string) replay.Signature {
 		sig.AppFrames = append(sig.AppFrames, str(fr["function"]))
 	}
 	return sig
+}
+
+// safeRel accepts a repo-relative slash path that stays inside the repo, on any host OS.
+func safeRel(rel string) bool {
+	if rel == "" || strings.HasPrefix(rel, "/") || strings.ContainsAny(rel, `\:`) {
+		return false
+	}
+	for _, part := range strings.Split(rel, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 func fileDigest(root, rel string) (string, error) {

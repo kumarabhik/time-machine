@@ -89,6 +89,11 @@
         "properties": {
           "name": { "type": "string" },
           "env_var": { "type": "string" },
+          "fixture": {
+            "description": "Repo-relative strict-mock fixture (mockrec plan for this dependency), linked into every manifest as SYNTHETIC input (DEC-034). Absent: calls fail closed against an unreachable host.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./-]*\\.json$"
+          },
           "operations": {
             "type": "object",
             "description": "operation name -> 'METHOD /path' on the dependency",

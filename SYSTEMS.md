@@ -1911,6 +1911,23 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `contracts/validate.py`: 38 checks (4 new negatives, 1 new positive).
 - **Affects:** A05, A08, J02, `contracts/agent-io.schema.json`, `contracts/validate.py`, generated clients, `cmd/worker`, C-DEC-003 (superseded once C11 lands), Kiro RQ-9
 
+### DEC-034 — Registered dependency fixtures are linked into every manifest as SYNTHETIC strict mocks
+- **Date / Day:** 2026-11-26 / session 6
+- **Category:** Data / API/Contract
+- **Decided by:** agent (Claude Code), fixing Kiro's RQ-2 as the user asked. The user's instruction to handle RQ-2 is the approval for editing the protected service registration, as in DEC-019.
+- **Status:** ACCEPTED
+- **Context:** the collector left `manifest.Dependencies` empty (RES-046 follow-up), so every sandbox call to the payment gateway went to an unreachable host. A candidate's valid path returned 502 and nothing could ever be PROVEN (RQ-2). The registration had no place to name a fixture.
+- **Options considered:** A: an optional `fixture` per dependency in the service registration (explicit, hashed with the registration). B: a naming convention in the collector (`demo/fixtures/mocks/<name>-ok-v1.json`). Hidden, and a missing file would silently change behaviour.
+- **Decision:** A.
+  - `contracts/service.schema.json`: optional `fixture` (repo-relative `.json` path) per dependency. `project.Dependency.Fixture`.
+  - `demo/services/payment-service.yaml`: `payment_gateway` declares `demo/fixtures/mocks/payment_gateway-ok-v1.json`.
+  - `collector.Build` links each declared fixture as `{mode: strict-mock, fixture_ref, fixture_digest, mock_version: <file name>}`. The input `<dep>_responses` is **SYNTHETIC** with source `fixture:<path>`, plus the assumption "hand-written fixture, not recorded in production". An unsafe path or unreadable file stops the build. A dependency without a fixture stays MISSING with no mock (fail closed), as before.
+- **Consequence:**
+  - Demo fidelity is unchanged (already APPROXIMATE because of the synthetic DB pre-state). The fixture is never shown as captured.
+  - The H1 causal experiment now answers HTTP_201 instead of 502 (`TestExperimentsOnRealCommit`), so the valid path works in a sandbox.
+  - The registration hash changes, and so does the manifest's `configuration.version` (`registration:<hash>`). The Detective evidence doesn't contain it.
+- **Affects:** RQ-2, M01, J06, J05 (trial), `contracts/service.schema.json`, `demo/services/payment-service.yaml`, `internal/collector`, `internal/project`
+
 ## Open decisions added in v3.1
 
 | ID | Question | Options | Needed by | Status |
