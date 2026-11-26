@@ -18,7 +18,13 @@
 - **Kiro** (`../time-machine-kiro`, branch `feat/kiro-patch-court-trial`): K1 spec committed (`ea9505f`). The user is giving it the A-1..A-5 answers and starting K2 (golden tests). Kiro's work in progress may be uncommitted: **never touch its worktree.** Its requests RQ-1..RQ-10 are in `docs/KIRO_STATUS.md` on its branch.
 - kiro-cli was reinstalled with the official `install.ps1` (verified identical to cli.kiro.dev). Kiro CLI is now 3.6.2.
 
-**Next steps for Claude Code, in order:**
+**Session 6 progress (2026-11-26, Claude Code):** Rule 0 read done. Kiro finished K2 + K3 (Judge, 61/61 tests) on its branch, not merged. Codex is waiting for the "Claude Code is done" message before C11.
+- [x] Step 1: Codex merged (`015eb8a`), check.sh 48 passed 1 skipped, C- entries copied, RES-053.
+- [ ] Step 2: RQ-10 replay key covers the request fields (test first).
+- [ ] Step 3: DEC for the error code + case IDs; compose agents service; required replay keys.
+- [ ] Step 4: Kiro RQ-4, RQ-1, RQ-2, RQ-11, then RQ-8 when the trial package exists. Also a DEC for the app-event shape (Kiro K-DEC-005 is provisional).
+
+**Next steps for Claude Code, in order (written at the end of session 5):**
 1. **Merge Codex** (`git merge --no-ff feat/codex-agents` on main), after reading its diff. Then copy `C-RES/C-ERR/C-DEC` from `docs/CODEX_STATUS.md` into SYSTEMS.md, keeping the C- IDs, and tick A01–A08 in ROADMAP only where its evidence meets the Definition of Done. Re-run `agents/scripts/check.sh` yourself.
 2. **Fix RQ-10 (my bug, M1):** `agentclient.Do` builds the replay key only from `Call.Evidence`. Defense and Prosecutor send no evidence, so their key ignores the request fields. Fix: include a canonical hash of `Call.Fields` in the key (`agentkey.KeyInput`) for every role. Add a test that two Defense calls with different fields get different keys.
 3. **Codex requests:**

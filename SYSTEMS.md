@@ -853,6 +853,80 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `docker compose --profile agents up -d agents` will build Codex's service once `agents/Dockerfile` exists (C10). The worker already points at `http://agents:18090`.
   - The script sets `COMPOSE_PATH_SEPARATOR=:` because the Windows default separator is `;`.
 
+<!-- Codex C1-C10: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-RES-001 — C1 service skeleton (A01)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** Python 3.12 via `uv`; `uv run ruff format --check src tests` → 5 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 6 source files; `uv run pytest -q` → **5 passed**.
+- **Notes:** Added FastAPI role endpoints, generated-model request/response validation, one provider repair retry, fake provider interface, and `/healthz`.
+
+### C-RES-002 — C2 exact-key replay mode (A02)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 7 source files; `uv run pytest -q` → **9 passed**.
+- **Notes:** Replay loads only the exact key, validates the role response and provenance metadata, and returns `RECORDED_RESPONSE_UNAVAILABLE` on misses or unusable recordings. It never calls the fake provider in replay mode.
+
+### C-RES-003 — C3 durable idempotency and deadlines (A08)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 10 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **12 passed**.
+- **Notes:** SQLite stores responses across service restarts, rejects body reuse with a different request, and an injected clock enforces deadlines while cancelling timed-out provider calls. A contract request for a distinct idempotency conflict error is pending with Claude Code.
+
+### C-RES-004 — C4 provider adapter and bounded retries (A07)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** Python 3.12; `uv run ruff format --check src tests` → 11 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **15 passed**.
+- **Notes:** Only the fake provider is configured; other provider names return `PROVIDER_UNAVAILABLE`. Transient failures get three total attempts with exponential full jitter. Ambiguous calls persist as `UNCERTAIN` and are not retried for that idempotency key.
+
+### C-RES-005 — C5 Detective role (A03)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 12 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **18 passed**.
+- **Notes:** Added the v1 Detective prompt, enforces the prompt version, restricts statuses through the generated model, and rejects evidence IDs absent from the request. Injection-shaped evidence remains data and output cites the supplied ID.
+
+### C-RES-006 — C6 Prosecutor role (A05)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 14 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 10 source files; `uv run pytest -q` → **24 passed**.
+- **Notes:** Added the versioned prompt and validates cases against the real CaseSuite schema plus contract expectations and computed input variation. The current ID-pattern mismatch is isolated in a temporary schema-check adapter and requested for correction by Claude Code.
+
+### C-RES-007 — C7 Defense role (A04)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 16 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 11 source files; `uv run pytest -q` → **42 passed**.
+- **Notes:** Validates search/replace-only output, exact safe allowlist paths, protected path classes, attempt numbers 1–3, and evidence citations. The actual patch applier remains Kiro-owned.
+
+### C-RES-008 — C8 role boundaries and append-only gateway log (A06)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 18 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 12 source files; `uv run pytest -q` → **45 passed**.
+- **Notes:** Strict generated request models reject holdout-shaped fields; Defense may receive only the exact `holdout failed` marker. Each service request appends role, keys, model, latency, outcome, and input hash to JSONL without storing raw request content.
+
+### C-RES-009 — C9 hand-authored demo recordings (F-9)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 19 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 12 source files; `uv run pytest -q` → **46 passed**.
+- **Notes:** Added Detective, Defense, and Prosecutor JSON recordings labeled `hand-authored`, and a test that loads every recording against its generated Response model and checks all provenance fields. Real replay-key filenames remain in `recordings/KEYS.md` as placeholders.
+
+### C-RES-010 — C10 container, checks, and replay completeness (A02, R07)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE (worker-key integration check pending)
+- **Evidence:** `scripts/check.sh` (Git Bash) → Ruff format: 20 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **48 passed, 1 skipped**. `docker build -f agents/Dockerfile -t time-machine-agents .` → exit 0. Started the image and `GET /healthz` returned `{"status":"ok"}`.
+- **Notes:** Added a non-root Docker image with `LLM_MODE=replay`, no credentials, and configurable contract/recording paths; added `scripts/check.sh`, README setup, and exact-key completeness validation that stops on the first unavailable recording. The single skipped integration test requires exact worker keys; `recordings/required-keys.txt` remains empty pending Claude Code. Requested Claude add the compose service and worker keys. Docker build and startup were verified; `docker-compose.yml` is outside Codex ownership.
+
+### RES-053 — Codex merged: agent service C1–C10 (A01–A08)
+- **Date / Day:** 2026-11-26 / session 6 (calendar Day 2, plan Day 4). Merged by Claude Code; built by Codex (DEC-029).
+- **Outcome:** DONE for A01, A02, A03, A04, A06 and A07. A05 and A08 stay `[~]` until Codex's C11 follow-up removes the temporary case-ID adapter and returns the new `IDEMPOTENCY_KEY_REUSED` code (both depend on this session's contract change).
+- **Evidence:**
+  - Review of `main...feat/codex-agents`: 35 files changed. Every path is under `agents/` except `docs/CODEX_STATUS.md`, so Codex kept to its ownership (docs/WORK_SPLIT.md).
+  - Merge commit `015eb8a` (`--no-ff`).
+  - Re-run on `main` by Claude Code: `bash agents/scripts/check.sh` → Ruff format 20 files already formatted, Ruff lint passed, `mypy --strict` no issues in 12 source files, pytest **48 passed, 1 skipped**. The skipped test is the replay-completeness check, which waits for real worker keys.
+  - C-RES-001 to C-RES-010, C-ERR-001 to C-ERR-009 and C-DEC-001 to C-DEC-003 are copied into this file with their C- IDs.
+- **Notes:**
+  - What the review checked: replay looks up only the exact key, a miss or a corrupt or origin-less recording returns `RECORDED_RESPONSE_UNAVAILABLE`, an UNCERTAIN call is never retried, Defense feedback may mention holdouts only as the exact marker "holdout failed", and the gateway log stores an input hash, never the raw input.
+  - Seen, not blocking: an unknown role returns an AgentError with `PROVIDER_UNAVAILABLE` (HTTP 200), not a 404. An idempotency conflict returns HTTP 409 with a plain-text reason until C11 switches to the contract error code.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1223,6 +1297,107 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** run frontend tests from an uppercase-drive path, e.g. PowerShell `Set-Location C:\Users\kumar\Downloads\XOXO\time-machine\frontend; npx vitest run`.
 - **Also:** while investigating, I ran `npx prettier`. The project has no Prettier installed or configured, so it reformatted 4 existing files in a foreign style (double quotes, semicolons). Those files were restored from git and only the intended edits reapplied. The frontend formatter is ESLint plus the existing style; Prettier must not be run ad hoc.
 - **Prevention:** the handoff run command in WHAT_AM_I_DOING_NOW.md states the uppercase path.
+
+<!-- Codex C1-C10: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-ERR-001 — Initial C1 checks included generated code and async tests without a plugin
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A01
+- **Status:** FIXED
+- **Symptom:** Initial format/type check and pytest run failed.
+- **Error output:** `Found 37 errors in 2 files (checked 6 source files)`; pytest reported `async functions are not natively supported` and `2 failed, 3 passed`.
+- **Root cause:** The generated contract client is not Ruff-formatted and uses Pydantic annotations Mypy does not understand; the test suite had async tests but no pytest async plugin.
+- **Fix:** Excluded only `agents.contracts_gen` from Ruff and suppressed its generated module diagnostics in Mypy; rewrote the async unit tests to call the service through `asyncio.run`.
+- **Verification:** Fixed and reran `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q`; all pass (5 tests).
+- **Prevention:** Keep generated sources owned by contract generation; service tests do not depend on a pytest async plugin.
+
+### C-ERR-002 — SQLite test databases remained open on Windows
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A08
+- **Status:** FIXED
+- **Symptom:** The C3 idempotency tests failed and temporary-directory cleanup could not remove the SQLite file.
+- **Error output:** `PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '...\\agent.sqlite3'`; pytest reported **2 failed, 10 passed**.
+- **Root cause:** SQLite connection context managers commit or roll back but do not close the connection.
+- **Fix:** Wrapped SQLite connections in `contextlib.closing` and kept transactions in nested connection contexts.
+- **Verification:** Rerun completed: pytest **12 passed** and strict Mypy passed for 9 source files.
+- **Prevention:** All idempotency database connections are explicitly closed.
+
+### C-ERR-003 — Strict Mypy rejected the mixed provider/timer futures
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A08
+- **Status:** FIXED
+- **Symptom:** The first strict type-check of the deadline race failed.
+- **Error output:** `src\\agents\\service.py:120: error: Value of type variable "_FT" of "wait" cannot be "object" [type-var]`.
+- **Root cause:** The provider future and clock timer have different result types, while `asyncio.wait` expects a homogeneous future set.
+- **Fix:** Cast the task set to `set[asyncio.Future[object]]` at the wait boundary; the service retains the provider's generic return type.
+- **Verification:** Rerun completed: pytest **12 passed** and strict Mypy passed for 9 source files.
+- **Prevention:** Keep heterogeneous task coordination typed at the common future interface.
+
+### C-ERR-004 — Ruff flagged a provider factory branch
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A07
+- **Status:** FIXED
+- **Symptom:** The first C4 lint check reported one style violation.
+- **Error output:** `SIM108 Use ternary operator ...` in `src/agents/provider.py`; `Found 1 error.`
+- **Root cause:** The provider factory used an if/else assignment Ruff's configured rule disallows.
+- **Fix:** Rewrote the selection as a typed conditional expression.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` all pass; **15 passed**.
+- **Prevention:** Run the configured checks at each step boundary.
+
+### C-ERR-005 — Detective prompt test assumed the phrase was on one line
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A03
+- **Status:** FIXED
+- **Symptom:** The prompt injection test failed, and Mypy could not narrow the dynamic response model.
+- **Error output:** `AssertionError: assert "do not issue a verdict" in prompt_text.lower()`; pytest reported **1 failed, 17 passed**. Mypy reported `service.py:136: error: "BaseModel" has no attribute "hypotheses"`.
+- **Root cause:** A Markdown line break split the asserted phrase; the response model mapping had the broader `BaseModel` type at the semantic validation point.
+- **Fix:** Normalize prompt whitespace in the test and narrow the validated model to `DetectiveResponse` before checking evidence IDs.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **18 passed**.
+- **Prevention:** Normalize prose whitespace in wording assertions and narrow generated model unions before accessing role-specific fields.
+
+### C-ERR-006 — C6 schema and typing checks exposed dependency and assertion gaps
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A05
+- **Status:** FIXED
+- **Symptom:** Initial C6 checks found unsorted imports, missing JSON Schema typing stubs, an inferred nullable rule key type, and a case-sensitive test match that did not match the validator message.
+- **Error output:** Ruff `Found 2 errors`; Mypy `Library stubs not installed for "jsonschema"` plus an incompatible dictionary key type; pytest **1 failed, 23 passed** with `Regex pattern did not match`.
+- **Root cause:** JSON Schema stubs were not declared, the YAML-derived map needed an explicit type, and the assertion pattern used the wrong capitalization.
+- **Fix:** Added `types-jsonschema`, built the contract rules map with a typed loop, and corrected the assertion.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **24 passed**.
+- **Prevention:** Declare development typing packages for newly added runtime libraries and match validator error messages exactly.
+
+### C-ERR-007 — C7 fake Defense output used a Pydantic root object
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A04
+- **Status:** FIXED
+- **Symptom:** The initial C7 checks reported one Ruff style finding and the valid fake Defense response exhausted its repair retry.
+- **Error output:** Ruff `SIM103`; pytest **1 failed, 41 passed**, with `SCHEMA_INVALID_AFTER_RETRY` for the nominally valid Defense request.
+- **Root cause:** The fake provider put a generated `EvidenceItem1` RootModel object into a field that requires a string ID.
+- **Fix:** Emit the root's string value and simplify the path-check return expression.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **42 passed**.
+- **Prevention:** Fake provider outputs use JSON primitive values at the service boundary, matching generated response models.
+
+### C-ERR-008 — C8 Ruff rejected import order
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A06
+- **Status:** FIXED
+- **Symptom:** The first C8 check run found an import ordering issue in `service.py`.
+- **Error output:** Ruff `I001 Import block is un-sorted or un-formatted`; pytest **45 passed**; strict Mypy passed for 12 source files.
+- **Root cause:** `os` was placed after `collections.abc` and `contextlib`.
+- **Fix:** Moved the standard-library import into alphabetical order.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **45 passed**.
+- **Prevention:** Rerun Ruff after import changes.
+
+### C-ERR-009 — C10 initial lint and check invocation
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A02, R07
+- **Status:** FIXED
+- **Symptom:** Initial C10 verification reported Ruff import order/type annotation findings; a later check command ran from the repository root instead of `agents/` and could not locate the package or project tools.
+- **Error output:** Ruff `I001` and `UP037`; the wrong-directory invocation reported `program not found: ruff`, Mypy `Cannot read file 'src'`, and pytest `ModuleNotFoundError: No module named 'agents'`.
+- **Root cause:** Two imports/type annotation needed Ruff fixes, and the check command was launched from the wrong working directory.
+- **Fix:** Applied Ruff's import and annotation fixes; reran every check from `agents/`, the script's target directory.
+- **Verification:** Formatting, lint, strict Mypy, and pytest pass from `agents/`; Docker build and container health check pass from the repository root.
+- **Prevention:** Run Python project checks from `agents/`; the script derives and switches to its own directory.
 
 ## Decisions
 
@@ -1604,6 +1779,32 @@ These are the important decisions already made in design doc v3.0. They are the 
   - If a deployment needs more than about 140 events/s per worker, the lever is per-batch transactions (one transaction per batch instead of per event), not per-fingerprint aggregation. That is P2/P3 work, kept with the at-least-once and dedupe guarantees.
   - The SDK's bounded buffer and retries (F-3) absorb bursts.
 - **Affects:** I09, F-4
+
+<!-- Codex C1-C10: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-DEC-001 — Portable replay recording filenames
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Category:** Technology
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Decision:** Store the validated replay key `sha256:<digest>` using a reversible colon-to-hyphen filename mapping because Windows does not permit `:` in a path component. The response's `meta.replay_key` must exactly equal the worker-supplied key before it is returned.
+- **Affects:** A02, `agents/src/agents/replay.py`
+
+### C-DEC-002 — Bounded provider retry policy
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Category:** Agents/Judge
+- **Decided by:** agent, following the user-provided C4 requirements
+- **Status:** ACCEPTED
+- **Decision:** Retry known transient provider failures for at most three total attempts, using exponential full jitter starting at a 200 ms cap. Temperature stays at 0. Ambiguous outcomes are persisted as `UNCERTAIN` and never silently retried (design §33.9).
+- **Affects:** A07/A08, `agents/src/agents/provider.py`, `agents/src/agents/idempotency.py`
+
+### C-DEC-003 — Adapt dynamic Prosecutor IDs during CaseSuite validation
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Category:** API/Contract
+- **Decided by:** agent, following C6 and the current schemas
+- **Status:** ACCEPTED (pending contract alignment request)
+- **Decision:** AgentIO requires dynamic IDs `P<n>` while the static CaseSuite schema only permits `PT<n>`, `PR<n>`, `H<n>`, or `HR<n>`. For CaseSuite structural validation only, adapt `P<n>` to `PT<n>`; preserve the original `P<n>` in the actual AgentIO response. The shared contract change is requested from Claude Code.
+- **Affects:** A05, `agents/src/agents/prosecutor.py`, both shared schemas
 
 ## Open decisions added in v3.1
 
