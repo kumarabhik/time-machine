@@ -681,6 +681,18 @@ These are the important decisions already made in design doc v3.0. They are the 
   - The stream reads stored events every 500 ms (pages of 500; a full page fetches again at once), sends a heartbeat every 15 s, and closes after 10 minutes. `retry: 2000` tells the client to reconnect with Last-Event-ID.
   - It is fed through a pipe that the generated handler flushes chunk by chunk. A client disconnect closes the pipe and stops the poller. The API server already has no WriteTimeout.
 
+### RES-042 — R03b out-of-memory observed from outside the guest
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/replayengine/ -run OOM` (Docker): pass.
+  - Setup: a patch of the editable `payment/installment.go` allocates and touches 1 GiB on the request path.
+  - Measured result: `transport=transport_failure class=RESOURCE_KILLED state={Running:false ExitCode:137 OOMKilled:true} host={OOMKilled:true ExitCode:137 Samples:16 MemoryPeakBytes:26728202 MemoryLimit:536870912 PIDsPeak:8}`.
+  - Everything is cleaned up afterwards (`assertNothingLeft`).
+- **Notes:**
+  - The outcome class (runner plus `docker inspect`) and the host report agree. Nothing comes from inside the guest.
+  - **Honest limit, measured:** the sampled memory peak (26.7 MB) missed the spike. `docker stats` samples about once a second, and the allocation was killed between samples. The kernel's OOM flag is the authoritative signal, and the Judge must use `OOMKilled` / `RESOURCE_KILLED`, never the sampled peak, for verdicts. The peak is for display only.
+  - This also shows the warden passes the child's death through: the container exits 137 instead of hanging with a live PID 1.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
