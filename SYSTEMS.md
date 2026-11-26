@@ -973,6 +973,20 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `tests/deploy/e2e_reproduce.sh` afterwards: COMPLETED.
 - **Notes:** C-DEC-003 is superseded by DEC-033, as Codex's C-RES-011 notes. The Detective's answer is hand-authored and labelled so all the way to the event (F-9); D09, a real model recording, still needs OD-02.
 
+### RES-057 — Groq key verified; model chosen: openai/gpt-oss-120b (DEC-037 follow-up)
+- **Date / Day:** 2026-11-27 / session 6
+- **Outcome:** MEASURED (account access) + chosen model
+- **Evidence:**
+  - From inside the agents container (the key never printed): `GET https://api.groq.com/openai/v1/models` → HTTP 200, 11 models. Of the relevant ones: `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `openai/gpt-oss-safeguard-20b`, `qwen/qwen3.8-27b`. No Llama 3.x models, which matches Groq's deprecation page (shutdown 2026-08-16).
+  - `.env`: `LLM_MODEL=openai/gpt-oss-120b`; the agents service restarted healthy with provider `groq`, mode `replay`.
+- **Groq API facts for C12** (Groq docs read 2026-11-27: models, structured-outputs, rate-limits, api-reference, openai, deprecations, errors):
+  - `POST https://api.groq.com/openai/v1/chat/completions` with `Authorization: Bearer $GROQ_API_KEY`.
+  - `gpt-oss-120b` is a production model (131,072 context) with strict `json_schema` structured output. Strict mode requires every property in `required` and `additionalProperties: false`, and the docs don't say whether `pattern`, `format` or `if/then` are supported. So the adapter sends a provider-side schema only as a hint, and the service's own validation against the contract model stays authoritative.
+  - `temperature: 0` is converted to 1e-8. `seed` is accepted, best effort, and determinism is not guaranteed (the response carries `system_fingerprint`).
+  - 429 carries `retry-after` in seconds. 502/503 may be retried. Groq doesn't charge for 5xx.
+  - Developer-plan table: 30 RPM, 1K RPD, 8K TPM for `gpt-oss-120b`. The models page says 250K TPM: the docs conflict, and free-tier numbers didn't render. The exact limits are on the account's limits page.
+- **Why gpt-oss-120b:** production status (not preview), strict JSON support, available to this key; `gpt-oss-20b` is the cheaper fallback.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
