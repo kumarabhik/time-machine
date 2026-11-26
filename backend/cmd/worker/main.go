@@ -16,6 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"timemachine/backend/internal/agentclient"
+	"timemachine/backend/internal/agentkey"
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/inspector"
 	"timemachine/backend/internal/project"
@@ -91,6 +93,10 @@ func run(log *slog.Logger) error {
 		}
 	}()
 
+	agents, err := agentclient.New(root, env("TM_AGENTS_URL", "http://127.0.0.1:18090"))
+	if err != nil {
+		return fmt.Errorf("agent contract: %w", err)
+	}
 	q := &queue.Queue{Pool: pool}
 	deps := &stages.Deps{
 		Pool:      pool,
@@ -100,6 +106,13 @@ func run(log *slog.Logger) error {
 		RepoRoot:  root,
 		Log:       log,
 		Collector: stages.DefaultCollectorEnv(root),
+		Agents: &stages.AgentConfig{
+			Client: agents, LLMMode: env("LLM_MODE", "replay"),
+			Model:          agentkey.Model{Name: env("LLM_MODEL", "recorded"), MaxOutputTokens: 4000},
+			PromptVersions: map[string]string{"detective": "detective-v1", "defense": "defense-v1", "prosecutor": "prosecutor-v1"},
+			PolicyVersion:  "v3.1",
+			Deadline:       60 * time.Second,
+		},
 	}
 	id := env("TM_WORKER_ID", hostname())
 	w := &worker.Worker{

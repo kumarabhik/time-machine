@@ -735,6 +735,21 @@ These are the important decisions already made in design doc v3.0. They are the 
   - An invalid request, or a call with no time left, is refused before anything is sent (0 hits).
 - **Notes:** `agentclient.Do` uses `agentkey` for the replay key and validates both directions against `contracts/agent-io.schema.json`. It is the only caller of Codex's service.
 
+### RES-045 — M2 Detective evidence + M3 ANALYZING stage
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/stages/ -run Analyze` (tm-db, real demo commit, fake agent service): 3 tests and 4 cases pass.
+  - **M2:** the Detective receives request, error, replay_observation, commit_diff and source_file evidence. No item contains an install-specific ID. The summary names the error.
+  - **M3:**
+    - Hypotheses are stored with provenance REPLAY.
+    - An `agent_message` event (provenance REPLAY) carries `recording.origin = hand-authored`, so the F-9 label reaches the UI.
+    - The investigation stays ANALYZING while no trial stage is installed. With `TrialInstalled` it moves to GENERATING_PATCH and queues one `trial` job.
+  - **Fail closed:** a replay miss (`RECORDED_RESPONSE_UNAVAILABLE`) and a hypothesis citing evidence that wasn't provided (E999) both end FAILED, with no hypotheses stored.
+- **Notes:**
+  - The reproduce stage now queues `analyze` after a MATCHED baseline in `reproduce_and_repair` mode.
+  - `cmd/worker` reads `TM_AGENTS_URL`, `LLM_MODE` and `LLM_MODEL`. Prompt versions are `<role>-v1`, which must match Codex's prompt files (C5–C7).
+  - Volatile run data (timings, image tag, warm clone) is stripped from the replay observation, so the evidence hash is stable (F-7).
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

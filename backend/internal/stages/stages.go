@@ -25,6 +25,8 @@ const (
 	JobBuildManifest = "build_manifest"              // after context arrives (queued by SubmitContext)
 	JobReproduce     = "reproduce"                   // baseline replay
 	JobFinishCancel  = investigation.JobFinishCancel // CANCELLING -> CANCELLED after cleanup (queued by Cancel)
+	JobAnalyze       = "analyze"                     // Detective hypotheses (queued after a MATCHED baseline)
+	JobTrial         = "trial"                       // Kiro's trial stage (J05), when installed
 )
 
 // Deps are what the stages need.
@@ -36,6 +38,10 @@ type Deps struct {
 	RepoRoot  string
 	Log       *slog.Logger
 	Collector collector.Env
+	// Agents is how stages reach the agent service (nil: analyze jobs fail permanently).
+	Agents *AgentConfig
+	// TrialInstalled is set when Kiro's trial handler is registered under JobTrial.
+	TrialInstalled bool
 	// CleanupRun overrides sandbox cleanup (tests); nil uses Engine.Docker.CleanupRun.
 	CleanupRun func(ctx context.Context, runID string, generation int) error
 }
@@ -47,6 +53,7 @@ func (d *Deps) Handlers() map[string]worker.Handler {
 		JobBuildManifest: d.Manifest,
 		JobReproduce:     d.Reproduce,
 		JobFinishCancel:  d.FinishCancel,
+		JobAnalyze:       d.Analyze,
 	}
 }
 

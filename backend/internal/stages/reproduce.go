@@ -105,8 +105,15 @@ func (d *Deps) Reproduce(ctx context.Context, l *queue.Lease) (worker.Result, er
 				next = investigation.Completed
 			}
 		}
-		_, err := investigation.Move(ctx, tx, l.InvestigationID, investigation.Reproducing, next, st.Version, reason)
-		return err
+		if _, err := investigation.Move(ctx, tx, l.InvestigationID, investigation.Reproducing, next, st.Version, reason); err != nil {
+			return err
+		}
+		if next == investigation.Analyzing {
+			_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobAnalyze,
+				IdempotencyKey: JobAnalyze + ":" + l.InvestigationID})
+			return err
+		}
+		return nil
 	}}, nil
 }
 
