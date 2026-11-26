@@ -130,7 +130,13 @@ func TestAnalyzeRecordsHypotheses(t *testing.T) {
 
 func TestAnalyzeHandsOverToTrialWhenInstalled(t *testing.T) {
 	pool, d := analyzingCase(t, fakeDetective(t, "", "", nil), true)
-	if err := runOne(t, pool, d); err != nil {
+	if err := runOne(t, pool, d); err != nil { // analyze
+		t.Fatal(err)
+	}
+	if st, _ := status(t, pool); st != "ANALYZING" || jobs(t, pool, stages.JobExperiment) != 1 {
+		t.Fatalf("after analyze: state %s, experiment jobs %d", st, jobs(t, pool, stages.JobExperiment))
+	}
+	if err := runOne(t, pool, d); err != nil { // experiment (no runnable override: nothing to run)
 		t.Fatal(err)
 	}
 	if st, _ := status(t, pool); st != "GENERATING_PATCH" || jobs(t, pool, stages.JobTrial) != 1 {

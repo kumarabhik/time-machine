@@ -750,6 +750,18 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `cmd/worker` reads `TM_AGENTS_URL`, `LLM_MODE` and `LLM_MODEL`. Prompt versions are `<role>-v1`, which must match Codex's prompt files (C5–C7).
   - Volatile run data (timings, image tag, warm clone) is stripped from the replay observation, so the evidence hash is stable (F-7).
 
+### RES-046 — M4 causal experiments (J06)
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029, DEC-030).
+- **Outcome:** DONE
+- **Evidence:**
+  - `go test ./internal/experiment/`: merge patch (nested, null deletes, original untouched); 4 rejected overrides; the rule over 8 outcomes.
+  - `TestExperimentsOnRealCommit` (Docker, c1). Two hypotheses, two CAUSAL_EXPERIMENT runs:
+    - H1 (installments 0 → 2) is **EXPERIMENTALLY_SUPPORTED**: "the original failure disappears and the service answers HTTP_502".
+    - H2 (amount → 2000) stays SUSPECTED: "the original failure still occurs with the change".
+    - Without a trial stage installed, the investigation stays ANALYZING.
+  - `go test ./internal/stages/`: all pass. Analyze now queues `experiment`, and the experiment stage hands over to the trial when it is installed. `RunActive` accepts `<job>_h<n>` runs.
+- **Notes:** H1's run answers 502, not 201, because the manifest does not yet reference the gateway mock fixture (its dependencies are empty, so the gateway is unreachable). That is still a correct "supported": the divide-by-zero is gone and no other crash appears. Linking `demo/fixtures/mocks` into the manifest is a collector follow-up.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1455,6 +1467,23 @@ These are the important decisions already made in design doc v3.0. They are the 
      - the Go agent client, the ANALYZING stage, U09, D08, I09 and L03.
   4. Deviation from design §34.3, which listed A01–A07 and J06–J08 under the Kiro spec `patch-court-trial`. The Kiro story keeps the Judge, the trial and the patch applier, the parts the demo shows (§34.8 "the spec behind the Judge"). The README must say which agent built which part.
 - **Affects:** F03, F09, A01–A08, J01–J09, U09, D08, I09, L03; docs/WORK_SPLIT.md, KIRO_TASKS.md, CODEX_TASKS.md
+
+### DEC-030 — Causal experiment format and rule
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Agents/Judge
+- **Decided by:** agent (Claude Code), implementing design §33.14 and §33.16 (J06)
+- **Status:** ACCEPTED
+- **Decision:**
+  1. **Format.** A hypothesis's `experiment.request_override` is `{path?, headers?, body?}`. `body` is an RFC 7396 JSON merge patch applied to the failing step's request. Unknown fields are refused, so an agent can't smuggle options, and an override must change something.
+  2. **Rule (deterministic, `experiment.Evaluate`).** EXPERIMENTALLY_SUPPORTED when three things hold:
+     - the run is complete;
+     - the original strict signature is **not** reproduced;
+     - the outcome is not another failure class: HTTP_500_RECOVERED, PROCESS_CRASH, RESOURCE_KILLED, TIMEOUT, TRANSPORT_FAILURE or PARTIAL_RESPONSE.
+
+     Otherwise the hypothesis keeps its status. An unsupported experiment does not mark it REJECTED: it only failed to support it.
+  3. At most 3 experiments per investigation (§33.15). Each is a CAUSAL_EXPERIMENT sandbox run on the failing commit, named `<job>_h<n>`. The reaper treats these as belonging to the job.
+  4. The investigation's `causal_confidence` dimension and MITIGATED vs PROVEN are decided by **the Judge (Kiro)** from these stored results. This stage only records them.
+- **Affects:** J06, J04 (Kiro reads `hypotheses.status` and CAUSAL_EXPERIMENT results), the agent-io request_override description (C5 Detective prompt)
 
 ## Open decisions added in v3.1
 

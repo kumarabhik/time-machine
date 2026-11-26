@@ -26,7 +26,8 @@ func TestRunActiveMatchesExactJobAndToken(t *testing.T) {
 		want bool
 	}{
 		{sandbox.RunRef{RunID: l.JobID, Generation: gen}, true},
-		{sandbox.RunRef{RunID: l.JobID, Generation: gen - 1}, false}, // a stale generation of the same job
+		{sandbox.RunRef{RunID: l.JobID + "_h1", Generation: gen}, true}, // its causal experiment
+		{sandbox.RunRef{RunID: l.JobID, Generation: gen - 1}, false},    // a stale generation of the same job
 		{sandbox.RunRef{RunID: "job_0000000000000000", Generation: gen}, false},
 	}
 	for _, c := range cases {

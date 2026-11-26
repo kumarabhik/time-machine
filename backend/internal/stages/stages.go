@@ -54,6 +54,7 @@ func (d *Deps) Handlers() map[string]worker.Handler {
 		JobReproduce:     d.Reproduce,
 		JobFinishCancel:  d.FinishCancel,
 		JobAnalyze:       d.Analyze,
+		JobExperiment:    d.Experiment,
 	}
 }
 
@@ -68,7 +69,11 @@ func DefaultCollectorEnv(root string) collector.Env {
 // (§33.9: cleanup targets an exact run and generation, never an investigation).
 func RunActive(ctx context.Context, pool *pgxpool.Pool, ref sandbox.RunRef) bool {
 	var ok bool
+	job := ref.RunID
+	if m := jobRun.FindStringSubmatch(ref.RunID); m != nil {
+		job = m[1] // <job>_h1 (an experiment run) belongs to its job
+	}
 	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1 AND fencing_token = $2 AND status = 'RUNNING')`,
-		ref.RunID, ref.Generation).Scan(&ok)
+		job, ref.Generation).Scan(&ok)
 	return err != nil || ok // unsure means active: never reap what might be in use
 }

@@ -35,8 +35,7 @@ const EventAgentMessage = "agent_message"
 // hypotheses from labelled evidence. Agents may only SUSPECT or SUPPORT. EXPERIMENTALLY_SUPPORTED
 // is set only after an experiment runs (J06), and the Judge, never an agent, issues verdicts.
 //
-// When a trial stage is installed (Kiro's J05, docs/WORK_SPLIT.md), the investigation moves on to
-// GENERATING_PATCH. Until then it stays in ANALYZING with the hypotheses recorded.
+// It then queues the causal experiments (J06); the experiment stage hands over to the trial.
 func (d *Deps) Analyze(ctx context.Context, l *queue.Lease) (worker.Result, error) {
 	st, err := d.load(ctx, l.InvestigationID)
 	if err != nil {
@@ -133,17 +132,9 @@ func (d *Deps) Analyze(ctx context.Context, l *queue.Lease) (worker.Result, erro
 		}, resp.Provenance); err != nil {
 			return err
 		}
-		if d.TrialInstalled {
-			if _, err := investigation.Move(ctx, tx, l.InvestigationID, investigation.Analyzing, investigation.GeneratingPatch, st.Version, ""); err != nil {
-				return err
-			}
-			_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobTrial,
-				IdempotencyKey: JobTrial + ":" + l.InvestigationID})
-			return err
-		}
-		_, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventStatus, map[string]any{
-			"to": investigation.Analyzing, "note": "hypotheses recorded; the trial stage is not installed yet",
-		}, "")
+		// Causal experiments next (J06); the experiment stage hands over to the trial.
+		_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobExperiment,
+			IdempotencyKey: JobExperiment + ":" + l.InvestigationID})
 		return err
 	}}, nil
 }
