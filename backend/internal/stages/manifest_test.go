@@ -51,7 +51,9 @@ func demoSHAs(t *testing.T) map[string]string {
 	return out
 }
 
-// zeroInstallmentsPayload is the stored, redacted SDK event of the demo's case 1.
+// zeroInstallmentsPayload is the stored, redacted SDK event of the demo's case 1. The in-app
+// frames are the full list the real SDK reports for this panic (observed in the G2 replay,
+// RES-022); the strict signature compares all of them (§33.4).
 func zeroInstallmentsPayload() []byte {
 	b, _ := json.Marshal(map[string]any{
 		"event_type": "http_request_failed",
@@ -65,6 +67,12 @@ func zeroInstallmentsPayload() []byte {
 			"type": "runtime.Error: integer divide by zero",
 			"frames": []any{
 				map[string]any{"function": "payment.CalculateInstallment", "file": "payment/installment.go", "line": 12, "in_app": true},
+				map[string]any{"function": "payment.(*Service).Create.func1", "file": "payment/service.go", "line": 0, "in_app": true},
+				map[string]any{"function": "store.(*Postgres).InTx.func1", "file": "store/postgres.go", "line": 0, "in_app": true},
+				map[string]any{"function": "store.(*Postgres).InTx", "file": "store/postgres.go", "line": 0, "in_app": true},
+				map[string]any{"function": "payment.(*Service).Create", "file": "payment/service.go", "line": 0, "in_app": true},
+				map[string]any{"function": "api.(*Handler).createPayment", "file": "api/handler.go", "line": 0, "in_app": true},
+				map[string]any{"function": "net/http.HandlerFunc.ServeHTTP", "file": "net/http/server.go", "line": 2220, "in_app": false},
 			},
 		},
 	})
@@ -72,9 +80,17 @@ func zeroInstallmentsPayload() []byte {
 }
 
 type caseOpts struct {
+	commit           string // demo commit key, default c1
 	withDeployment   bool
 	allowApproximate bool
 	completeness     string
+}
+
+func (o caseOpts) commitKey() string {
+	if o.commit == "" {
+		return "c1"
+	}
+	return o.commit
 }
 
 // seedCase creates a queued investigation of the zero-installments incident and its job.
@@ -95,7 +111,7 @@ func seedCase(t *testing.T, o caseOpts) *pgxpool.Pool {
 	dep := any(nil)
 	if o.withDeployment {
 		exec(`INSERT INTO deployments (id, project_id, service_id, external_id, commit_sha, environment, deployed_at)
-			VALUES ('dep_1', 'prj_1', 'svc_1', 'deploy_102', $1, 'production', '2026-11-24T11:20:00Z')`, demoSHAs(t)["c1"])
+			VALUES ('dep_1', 'prj_1', 'svc_1', 'deploy_102', $1, 'production', '2026-11-24T11:20:00Z')`, demoSHAs(t)[o.commitKey()])
 		dep = "dep_1"
 	}
 	if o.completeness == "" {

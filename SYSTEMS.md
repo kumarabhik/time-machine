@@ -629,6 +629,23 @@ These are the important decisions already made in design doc v3.0. They are the 
   - New `investigation.Move` does a transition plus a status event. `investigation.AppendEvent` locks the investigation row so sequence numbers never collide.
   - Honest observation for the demo: case 1 is APPROXIMATE, so the demo must show "proceed explicitly" (or pass `allow_approximate_replay: true`). That matches §34.8 ("honest fidelity badge").
 
+### RES-038 — W3 reproduce stage (end-to-end pipeline)
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/stages/` with tm-db, sandbox-db and Docker: 7 pass.
+  - **c1 through the worker:** QUEUED → … → REPRODUCING → baseline replay. The strict signature is **MATCHED**, and the investigation is **COMPLETED** (reproduce_only). One `BASELINE:COMPLETED` sandbox run and one `HTTP_500_RECOVERED:MATCHED` replay result are recorded, and a `replay_result` event (provenance FRESH) precedes the final status event.
+  - **c0 (correct commit):** HTTP_422, **MISMATCHED** → **INCONCLUSIVE**, with the differences recorded.
+  - ERR-027 (a test fixture bug) was found and fixed on the way.
+- **Notes:**
+  - The manifest scenario becomes an engine scenario:
+    - request IDs derive from the job, so a retry reuses them;
+    - the failing step uses the expected signature's operation;
+    - FROZEN_TIME and RNG_SEED come from the manifest;
+    - dependency fixtures load by `fixture_ref`, are digest-checked against the manifest, and run as strict mocks. No fixtures means unreachable dependencies.
+  - The sandbox run ID is the job ID, and the generation is the fencing token (exact cleanup).
+  - Infrastructure errors are returned, so the worker retries them; they never become a reproduction verdict (§32.9). An incomplete scenario counts as AMBIGUOUS.
+  - The ANALYZING → trial path is where Kiro's J05 plugs in.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -943,6 +960,20 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `go test ./internal/sandbox/ -run Admission -count=20`: ok.
   - `go test -race` on Linux (golang:1.26-bookworm): sandbox, mockrec, inspector, replayengine and cmd/runner all ok.
 - **Prevention:** in concurrency tests, the observer's bookkeeping must end before the resource is released.
+
+### ERR-027 — Reproduce-stage test fixture had a truncated frame list, so c1 came back MISMATCHED
+- **Date / Day:** 2026-11-26 / session 5
+- **Area / Roadmap ID:** Worker / W3
+- **Status:** FIXED
+- **Symptom:** `TestReproduceStageMatchesOnFailingCommit` failed: state INCONCLUSIVE, MISMATCHED.
+- **Error output:**
+  ```text
+  differences ["app_frames: expected [payment.CalculateInstallment], observed [payment.CalculateInstallment payment.(*Service).Create.func1 store.(*Postgres).InTx.func1 store.(*Postgres).InTx payment.(*Service).Create api.(*Handler).createPayment]"]
+  ```
+- **Root cause:** a bug in the test fixture, not the product. The hand-written stored event listed only the first in-app frame. The real SDK reports all 6, and the strict signature correctly compares the full in-app frame list (§33.4).
+- **Fix:** the fixture now carries the frame list the real SDK reported in the G2 replay (RES-022).
+- **Verification:** `go test ./internal/stages/` (with Docker): 7 pass, including c1 MATCHED → COMPLETED and c0 MISMATCHED → INCONCLUSIVE.
+- **Prevention:** stage fixtures copy observed SDK output; they are never abbreviated. The strictness is a feature: a partial stack can't pass as the same failure.
 
 ## Decisions
 

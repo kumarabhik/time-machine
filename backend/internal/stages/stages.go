@@ -42,6 +42,7 @@ func (d *Deps) Handlers() map[string]worker.Handler {
 	return map[string]worker.Handler{
 		JobInvestigate:   d.Manifest,
 		JobBuildManifest: d.Manifest,
+		JobReproduce:     d.Reproduce,
 	}
 }
 
