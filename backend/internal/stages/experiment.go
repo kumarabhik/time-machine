@@ -10,6 +10,7 @@ import (
 
 	"timemachine/backend/internal/experiment"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/replay"
@@ -158,6 +159,16 @@ func (d *Deps) Experiment(ctx context.Context, l *queue.Lease) (worker.Result, e
 						return err
 					}
 				}
+			}
+			entry := ledger.Entry{Source: "causal_experiment " + r.hypothesis, Expected: "original failure disappears", Observed: r.result.Reason, Result: ledger.Missing}
+			if r.signature != nil {
+				entry.Result, entry.Observed, entry.Digest = ledger.Fail, r.class+": "+r.result.Reason, storage.Digest(r.signature)
+				if r.result.Supported {
+					entry.Result = ledger.Pass
+				}
+			}
+			if _, err := ledger.Append(ctx, tx, l.InvestigationID, entry); err != nil {
+				return err
 			}
 			if _, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventReplayResult, map[string]any{
 				"run_type": "CAUSAL_EXPERIMENT", "hypothesis": r.hypothesis, "result": status, "reason": r.result.Reason,

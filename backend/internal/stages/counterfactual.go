@@ -10,6 +10,7 @@ import (
 
 	"timemachine/backend/internal/experiment"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/replay"
@@ -119,6 +120,13 @@ func (d *Deps) Counterfactual(ctx context.Context, l *queue.Lease) (worker.Resul
 				VALUES ($1, $2, $3, $4, $5, $4, $6)`, storage.NewID("rr"), id, run.expected, run.signature, run.class, run.match); err != nil {
 				return err
 			}
+		}
+		cf := ledger.Entry{Source: "counterfactual_previous_commit", Expected: "only the code differs", Observed: result + ": " + reason, Result: ledger.Info}
+		if run != nil {
+			cf.Digest = storage.Digest(run.signature)
+		}
+		if _, err := ledger.Append(ctx, tx, l.InvestigationID, cf); err != nil {
+			return err
 		}
 		if _, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventReplayResult, map[string]any{
 			"run_type": "PREVIOUS_COMMIT", "commit": prev, "failing_commit": m.Source.CommitSHA, "result": result, "reason": reason,

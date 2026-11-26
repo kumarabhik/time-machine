@@ -49,6 +49,9 @@ func TestCounterfactualPreviousCommitPasses(t *testing.T) {
 	if result != stages.PreviousPasses || commit != demoSHAs(t)["c0"] || class != "HTTP_422" {
 		t.Fatalf("result %s commit %s class %s", result, commit, class)
 	}
+	if led := ledgerLines(t, pool); !hasLine(led, "counterfactual_previous_commit=INFO") {
+		t.Fatalf("ledger %v", led)
+	}
 	if st, _ := status(t, pool); st != "ANALYZING" {
 		t.Fatalf("state %s", st)
 	}

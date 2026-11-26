@@ -129,7 +129,7 @@ Rules:
 - [ ] J05 Trial loop GUILTY → retry (max 3) → UNRESOLVED — Day 6
 - [x] J06 Causal experiments → EXPERIMENTALLY_SUPPORTED — Day 7
 - [x] J07 Previous-commit counterfactual — Day 6
-- [ ] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
+- [x] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
 - [ ] J09 Global budget, atomic reservations — Day 6
 
 ### J. Jobs, API & progress (§14, §15, §33.9)

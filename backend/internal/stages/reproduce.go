@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/mockrec"
 	"timemachine/backend/internal/queue"
@@ -89,6 +90,16 @@ func (d *Deps) Reproduce(ctx context.Context, l *queue.Lease) (worker.Result, er
 			return fmt.Errorf("record replay result: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE investigations SET reproduction_status = $2 WHERE id = $1`, l.InvestigationID, match.Status); err != nil {
+			return err
+		}
+		res := ledger.Fail
+		if match.Status == replay.Matched {
+			res = ledger.Pass
+		}
+		if _, err := ledger.Append(ctx, tx, l.InvestigationID, ledger.Entry{
+			Source: "baseline_observation (" + match.Status + ")", Expected: expected.OutcomeClass + " " + expected.ErrorType,
+			Observed: out.Signature.OutcomeClass + " " + out.Signature.ErrorType, RunID: runID, Digest: storage.Digest(observed), Result: res,
+		}); err != nil {
 			return err
 		}
 		if _, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventReplayResult, map[string]any{

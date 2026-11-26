@@ -773,6 +773,28 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Per §33.16, a passing previous commit supports a code regression but doesn't identify the defect. The UI copy must say so.
   - The stage chain is now analyze → experiment → counterfactual → trial (when installed). The trial's CODE_PATCH timeline is Kiro's.
 
+### RES-048 — M6 evidence ledger + report + certificate PDF (J08)
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029).
+- **Outcome:** DONE (the ledger, the report, and the PDF rendering of the Judge's certificate). The certificate's *content* comes from Kiro's Judge.
+- **Evidence:** against tm-db, sandbox-db and Docker, all pass.
+  - `go test ./internal/ledger/`:
+    - keys E001… in order across transactions;
+    - invalid entries are refused;
+    - UPDATE and DELETE are rejected by the append-only trigger;
+    - 10 concurrent writers get distinct keys;
+    - PDF structure: 3 pages for 132 lines, every xref offset points at its object, escaping is correct.
+  - Real-commit stage tests now assert the ledger:
+    - `replay_manifest v1`, `historical_commit`, `original_request`, `db_fixture` and `business_contract POST /api/payments` (INFO);
+    - `baseline_observation (MATCHED)=PASS` on c1 and `(MISMATCHED)=FAIL` on c0;
+    - `detective_hypothesis H1 (REPLAY)=INFO`, `causal_experiment H1=PASS`, `causal_experiment H2=FAIL`;
+    - `counterfactual_previous_commit=INFO`.
+  - API:
+    - `GET /report` returns the ledger, the dimensions and `production_deployment: not performed`, with **no certificate before a verdict**. After a verdict it shows the Judge's certificate and scope.
+    - `/certificate.pdf` returns 404 `NO_CERTIFICATE` before a verdict, then a real PDF containing `verdict: PROVEN` and the hashes.
+- **Notes:**
+  - The PDF writer is about 60 lines of standard library (no dependency). It prints ASCII only (other characters become `?`) and paginates at 56 lines.
+  - Hash-linked ledger entries with an external anchor are P2-28.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

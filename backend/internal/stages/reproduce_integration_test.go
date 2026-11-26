@@ -82,6 +82,13 @@ func TestReproduceStageMatchesOnFailingCommit(t *testing.T) {
 	if got[len(got)-2] != "replay_result:" || got[len(got)-1] != "status:COMPLETED" {
 		t.Fatalf("events %v", got)
 	}
+	led := ledgerLines(t, pool)
+	for _, want := range []string{"replay_manifest v1=INFO", "historical_commit=INFO", "original_request=INFO", "db_fixture=INFO",
+		"business_contract POST /api/payments=INFO", "baseline_observation (MATCHED)=PASS"} {
+		if !hasLine(led, want) {
+			t.Errorf("ledger lacks %q: %v", want, led)
+		}
+	}
 	if n := jobs(t, pool, stages.JobReproduce); n != 0 {
 		t.Fatalf("%d reproduce jobs still queued", n)
 	}
@@ -93,6 +100,9 @@ func TestReproduceStageMismatchIsInconclusive(t *testing.T) {
 	st, _ := status(t, pool)
 	repro, _, results := reproduction(t, pool)
 	t.Logf("state %s, %s, results %s", st, repro, results)
+	if led := ledgerLines(t, pool); !hasLine(led, "baseline_observation (MISMATCHED)=FAIL") {
+		t.Errorf("ledger %v", led)
+	}
 	if st != "INCONCLUSIVE" || repro != "MISMATCHED" || !strings.HasPrefix(results, "HTTP_422:") {
 		t.Fatalf("state %s repro %s results %s", st, repro, results)
 	}
