@@ -106,7 +106,7 @@ Sources for the model types (hand-written mirrors, DEC-007; each is validated ag
 | `Cases []Case` with `Suite` | protected suite, accepted Prosecutor cases, holdouts, plus the original failing scenario from `manifest.Scenario` |
 | `Adequacy Adequacy{Accepted, Valid, Invalid, Varied, Rejected int}` | computed by the trial (R3.6) |
 | `Runs []Run` | the `ScenarioOutcome`s, three per case |
-| `Patch PatchFacts{Violations, LiteralWarnings []string; BuildError string; TreeHash, PatchHash string}` | `patch.Result`; trusted-build error (A-5) |
+| `Patch PatchFacts{Violations, ForbiddenEdits, LiteralWarnings []string; BuildError string; TreeHash, PatchHash string}` | `patch.Result`; trusted-build error (A-5) |
 | `Hypotheses []string` | `hypotheses.status` values for the investigation (R5.13) |
 | `StopReason string` ("", "BUDGET" or "DEADLINE"; FC-06: `Evaluate` then returns NOT_EVALUATED and never GUILTY), `HumanDecision string`, `InfraFailed bool`, `Retried bool` | `investigations.human_decision`; infra error seen; `queue.Lease.Attempts > 1` |
 | `Hashes{Manifest, Contract, TestSet, ImageDigest}` | `ManifestRow.Hash`; `manifest.Contract.ContractHash`; the frozen set hash (R3.8); `sandbox.Image` of the candidate build (`ScenarioOutcome.Image.Tag`) |
@@ -200,7 +200,7 @@ Evaluate(in):
 
 ### 6.3 The verdict document
 
-`Result.Verdict` is a `Verdict` struct that marshals to `verdict.schema.json`. `forbidden_edits` lists the paths of rejected edits, `literal_warnings` and `feedback_for_defense` come from `PatchFacts` and `Feedback`, and `ledger_entry_ids` stays empty until J08 exists. `judge.Marshal(v)` validates the JSON against the schema with `jsonschema/v6` before returning it, and returns an error otherwise (FC-11). The `dimensions` object is built from the input: `investigation_status` RUNNING (the trial moves the state afterwards), `reproduction_status`, `replay_fidelity`, `candidate_verdict` = the verdict, `causal_confidence` (R5.13), `infrastructure_status` (FAILED if `InfraFailed`, DEGRADED if `Retried`, else HEALTHY), `human_decision`. `counts.holdouts` carries totals only. `hashes.observation_hashes` is `storage.CanonicalDigest` of each run's judged observation (status, body, row diff, mock counts), sorted.
+`Result.Verdict` is a `Verdict` struct that marshals to `verdict.schema.json`. `forbidden_edits` lists the paths of rejected edits, `literal_warnings` and `feedback_for_defense` come from `PatchFacts` and `Feedback`, and `ledger_entry_ids` stays empty until J08 exists. `judge.NewDocumentValidator(schemaJSON)` builds a validator from the bytes of `contracts/verdict.schema.json` (the trial reads the file, so the Judge does no I/O), and its `Marshal(v)` validates the JSON against the schema with `jsonschema/v6` before returning it, and returns an error otherwise (FC-11). The `dimensions` object is built from the input: `investigation_status` RUNNING (the trial moves the state afterwards), `reproduction_status`, `replay_fidelity`, `candidate_verdict` = the verdict, `causal_confidence` (R5.13), `infrastructure_status` (FAILED if `InfraFailed`, DEGRADED if `Retried`, else HEALTHY), `human_decision`. `counts.holdouts` carries totals only. `hashes.observation_hashes` is `storage.CanonicalDigest` of each run's judged observation (status, body, row diff, mock counts), sorted.
 
 ## 7. J01: the patch applier (`patch`)
 
