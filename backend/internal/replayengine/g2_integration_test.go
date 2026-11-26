@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"timemachine/backend/internal/inspector"
+	"timemachine/backend/internal/mockrec"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/replay"
 	"timemachine/backend/internal/runnerapi"
@@ -233,4 +234,86 @@ func TestReplayObservesRowDiff(t *testing.T) {
 	if acc, ok := out.DB.After.Table("accounts"); !ok || len(acc.Rows) == 0 {
 		t.Errorf("after-snapshot has no accounts: %+v", acc)
 	}
+}
+
+func gatewayOK(t *testing.T) *mockrec.Plan {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(root, "demo", "fixtures", "mocks", "payment_gateway-ok-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dep mockrec.Dependency
+	if err := json.Unmarshal(b, &dep); err != nil {
+		t.Fatal(err)
+	}
+	return &mockrec.Plan{Dependencies: []mockrec.Dependency{dep}}
+}
+
+// S04 + R02: with the strict gateway mock a valid payment succeeds; the inspector sees the rows
+// and the recorder sees exactly one charge and no refund.
+func TestReplayWithStrictMockSuccess(t *testing.T) {
+	e, reg, shas, pool := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	runID := newRunID(t)
+	c := zeroInstallments("req_s04_" + runID)
+	c.Request.Body = json.RawMessage(`{"customer_id":"cus_p1","amount":1000,"currency":"USD","installments":2}`)
+	c.Mocks = gatewayOK(t)
+	out, err := e.Replay(ctx, reg, shas["c0"], nil, runID, 1, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNothingLeft(t, e, pool, runID)
+	if out.Observation.Status != 201 {
+		t.Fatalf("status = %d, body %s", out.Observation.Status, out.Observation.Body)
+	}
+	if out.Mocks == nil || !out.Mocks.OK() {
+		t.Fatalf("recording = %+v", out.Mocks)
+	}
+	if out.Mocks.Counts["payment_gateway.charge"] != 1 || out.Mocks.Counts["payment_gateway.refund"] != 0 {
+		t.Errorf("counts = %v", out.Mocks.Counts)
+	}
+	if out.DB == nil {
+		t.Fatal("no DB observation")
+	}
+	pay, _ := out.DB.Diff.Table("payments")
+	if len(pay.Inserted) != 1 || pay.Inserted[0].After["amount"] != json.Number("1000") {
+		t.Errorf("payments inserted = %+v", pay.Inserted)
+	}
+	for _, td := range out.DB.Diff.Tables {
+		t.Logf("%s: +%d ~%d -%d", td.Table, len(td.Inserted), len(td.Updated), len(td.Deleted))
+	}
+	if cus, _ := out.DB.Diff.Table("customers"); !cus.Unchanged() {
+		t.Errorf("customers changed: %+v", cus)
+	}
+}
+
+// S04 strictness: a plan with no gateway fixture makes the charge an unexpected call. The app sees
+// a failing dependency, the recording is not OK, and nothing is written.
+func TestReplayWithStrictMockUnexpectedCall(t *testing.T) {
+	e, reg, shas, pool := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	runID := newRunID(t)
+	c := zeroInstallments("req_s04u_" + runID)
+	c.Request.Body = json.RawMessage(`{"customer_id":"cus_p1","amount":1000,"currency":"USD","installments":2}`)
+	c.Mocks = &mockrec.Plan{}
+	out, err := e.Replay(ctx, reg, shas["c0"], nil, runID, 1, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNothingLeft(t, e, pool, runID)
+	if out.Mocks == nil || out.Mocks.OK() || len(out.Mocks.Calls) != 1 || !out.Mocks.Calls[0].Unexpected {
+		t.Fatalf("recording = %+v", out.Mocks)
+	}
+	if out.Observation.Status == 201 {
+		t.Fatalf("payment succeeded through an unexpected dependency call")
+	}
+	assertNoRowChanges(t, out)
 }

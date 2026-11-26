@@ -64,16 +64,21 @@ type Registration struct {
 		InspectedTables []string `json:"inspected_tables"`
 		AppEnvVar       string   `json:"app_env_var"`
 	} `json:"database"`
-	Routes       []Route `json:"routes"`
-	Dependencies []struct {
-		Name   string `json:"name"`
-		EnvVar string `json:"env_var"`
-	} `json:"dependencies"`
+	Routes        []Route           `json:"routes"`
+	Dependencies  []Dependency      `json:"dependencies"`
 	Env           map[string]string `json:"env"`
 	EditablePaths []string          `json:"editable_paths"`
 	AlwaysBlocked []string          `json:"always_blocked,omitempty"`
 	Raw           map[string]any    `json:"-"`
 	Hash          string            `json:"-"`
+}
+
+// Dependency is an external service the app calls; in a sandbox it is always a strict mock.
+type Dependency struct {
+	Name   string `json:"name"`
+	EnvVar string `json:"env_var"`
+	// Operations maps an operation name to "METHOD /path"; the strict mock trusts only these.
+	Operations map[string]string `json:"operations"`
 }
 
 // Route binds an operation to its business contract and pinned test sets.

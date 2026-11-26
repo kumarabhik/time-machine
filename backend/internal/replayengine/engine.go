@@ -15,6 +15,7 @@ import (
 	tmsdk "timemachine/sdk"
 
 	"timemachine/backend/internal/inspector"
+	"timemachine/backend/internal/mockrec"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/replay"
 	"timemachine/backend/internal/runnerapi"
@@ -46,6 +47,10 @@ type Case struct {
 	Request   runnerapi.RequestSpec
 	// ReplayEnv carries the determinism inputs from the manifest (FROZEN_TIME, RNG_SEED).
 	ReplayEnv map[string]string
+	// Mocks are the strict dependency fixtures (S04). Only dependency names and fixtures are
+	// taken from here; operations always come from the service registration. Nil means every
+	// dependency is unreachable (fail closed) and Outcome.Mocks stays nil.
+	Mocks *mockrec.Plan
 }
 
 // Outcome is the result of one replay.
@@ -54,7 +59,8 @@ type Outcome struct {
 	Observation runnerapi.Observation
 	AppState    sandbox.ContainerState
 	Signature   replay.Signature
-	DB          *DBObservation // nil when no inspector or no inspected tables
+	DB          *DBObservation     // nil when no inspector or no inspected tables
+	Mocks       *mockrec.Recording // nil when the case has no mock plan
 	Duration    time.Duration
 }
 
@@ -109,6 +115,17 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 	for _, dep := range reg.Dependencies {
 		env[dep.EnvVar] = UnreachableHost
 	}
+	var plan *mockrec.Plan
+	if c.Mocks != nil {
+		p, err := trustedPlan(reg, *c.Mocks)
+		if err != nil {
+			return out, err
+		}
+		plan = &p
+		for _, dep := range reg.Dependencies {
+			env[dep.EnvVar] = sandbox.MockBaseURL(dep.Name)
+		}
+	}
 	maps.Copy(env, c.ReplayEnv)
 	sb, err := e.Docker.Start(ctx, sandbox.RunSpec{
 		RunID:         runID,
@@ -121,6 +138,7 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		AppPort:       reg.Runtime.Port,
 		ReadinessPath: reg.Runtime.ReadinessPath,
 		Env:           env,
+		MockPlan:      plan,
 	})
 	if err != nil {
 		return out, err
@@ -158,9 +176,38 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 	if err != nil {
 		return out, err
 	}
+	if plan != nil {
+		rec, err := sb.MockRecording(ctx, 0)
+		if err != nil {
+			return out, err
+		}
+		out.Mocks = &rec
+	}
 	out.Observation, out.AppState = obs, state
 	out.Signature = ObservedSignature(commitSHA, c.Operation, obs, state)
 	out.Duration = time.Since(start)
+	return out, nil
+}
+
+// trustedPlan builds the mock plan with every registered dependency, operations taken from the
+// registration. A registered dependency without fixtures still gets a mock, so any call to it is
+// recorded as unexpected; a fixture set for an unregistered dependency is refused.
+func trustedPlan(reg project.Registration, in mockrec.Plan) (mockrec.Plan, error) {
+	given := map[string]mockrec.Dependency{}
+	for _, d := range in.Dependencies {
+		given[d.Name] = d
+	}
+	var out mockrec.Plan
+	for _, rd := range reg.Dependencies {
+		d := given[rd.Name]
+		delete(given, rd.Name)
+		out.Dependencies = append(out.Dependencies, mockrec.Dependency{
+			Name: rd.Name, Operations: maps.Clone(rd.Operations), Ordered: d.Ordered, Fixtures: d.Fixtures,
+		})
+	}
+	for name := range given {
+		return mockrec.Plan{}, fmt.Errorf("replayengine: mock fixtures for unregistered dependency %q", name)
+	}
 	return out, nil
 }
 

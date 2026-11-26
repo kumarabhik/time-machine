@@ -93,7 +93,7 @@ Rules:
 - [x] S01 Trusted build container; image cache key = commit + patch hash + profile — Day 4
 - [x] S02 Run flags: `--internal`, memory/cpus/pids, read-only rootfs, non-root, cap drop, log cap — Day 4
 - [x] S03 Template DB clone per case and repeat — Day 4
-- [~] S04 Strict mock container + recorder — Day 5
+- [x] S04 Strict mock container + recorder — Day 5
 - [x] S05 C++ warden: PID 1, signals, reaping, timeout, `usage.json` (display only) — Day 2–3 → **G1**
 - [x] S06 Cleanup by run ID + generation; reaper — Day 5
 - [ ] S07 Admission control: max 2 sandboxes per investigation — Day 5
@@ -103,7 +103,7 @@ Rules:
 
 - [x] R01 Trusted HTTP runner + outcome classes — Day 4
 - [x] R02 DB row inspector (row diff by PK and column) — Day 5
-- [ ] R03 Host monitor (Docker API/cgroups) — Day 5
+- [~] R03 Host monitor (Docker API/cgroups) — Day 5
 - [x] R04 Strict replay signature + AMBIGUOUS — Day 4
 - [x] R05 Response normalization ignore-list — Day 4
 - [x] R06 Baseline replay of case 1 reproduces → **G2** — Day 4

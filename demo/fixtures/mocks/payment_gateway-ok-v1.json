@@ -1,0 +1,8 @@
+{
+  "name": "payment_gateway",
+  "ordered": false,
+  "fixtures": [
+    { "operation": "charge", "times": 0, "required": false, "response": { "status": 200, "body": { "status": "succeeded" } } },
+    { "operation": "refund", "times": 0, "required": false, "response": { "status": 200, "body": { "status": "succeeded" } } }
+  ]
+}

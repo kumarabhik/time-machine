@@ -399,6 +399,23 @@ These are the important decisions already made in design doc v3.0. They are the 
     - `replayengine.Outcome.DB` carries the before snapshot, after snapshot and diff. The interface for the Judge (Kiro) is listed in docs/WORK_SPLIT.md.
   - Follow-up: a success-path diff (payment inserted, ledger written) needs the gateway mock, so it is tested in S04.
 
+### RES-025 — S04 strict dependency mock + recorder
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024, DEC-025).
+- **Outcome:** DONE
+- **Evidence:**
+  - `go test ./internal/mockrec/`: 13 test functions pass: match and record, 5 kinds of unexpected call, times exhausted, unconsumed required fixture, ordered plans, any-times fixtures, per-step marks, 5 invalid plans, stable digest.
+  - `go test ./cmd/runner/`: pass, including two tests:
+    - mock holder: fails closed before a plan, rejects a second plan load, merges pre-plan calls;
+    - an invalid plan is refused.
+  - Replay-engine unit tests: `trustedPlan` takes operations from the registration, mocks every registered dependency, and refuses unregistered ones.
+  - Docker integration (`go test ./internal/replayengine/`, all pass):
+    - **success:** a valid payment on c0 with `demo/fixtures/mocks/payment_gateway-ok-v1.json` returns 201. The recorder counts charge=1 and refund=0. The inspector diff shows accounts ~1, payments +1, ledger_entries +2, customers unchanged.
+    - **strict:** an empty plan makes the charge an unexpected call, so the recording is not OK, the payment does not succeed, and no row changed.
+  - Full `go test ./...` with both databases: all packages ok.
+- **Notes:**
+  - `replayengine.Case.Mocks` and `Outcome.Mocks` are the interface for the Judge (Kiro).
+  - The collector still marks `<dep>_responses` as MISSING. Linking fixture refs and digests into the manifest is part of M05.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -969,6 +986,23 @@ These are the important decisions already made in design doc v3.0. They are the 
   - S04, R02, R03, S07, S08, M04, M05, M06, T04 and Q03 go to Claude Code. Those modules were already Claude-built, so any Kiro spec for them is marked `post-hoc` (§34.3).
   - The README must say which agent built which part.
 - **Affects:** OD-06, F03, F09, J01–J09, A01–A08, U04–U10, X01
+
+### DEC-025 — The strict mock runs inside the trusted runner container
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Architecture / Security
+- **Decided by:** agent (Claude Code), within design §33.7 and §33.12
+- **Status:** ACCEPTED
+- **Decision:**
+  - The mock recorder is served by the trusted `tm-runner` container. It is a trusted image, it is already on the run network, and the runner process is ours. Dependencies resolve to `http://runner:9001/<dependency>`.
+  - The plan and the recording go through a **loopback-only** control port (`127.0.0.1:9002`), reached with `docker exec`. The app can reach the mock port but can't load a plan or read or alter the recording.
+  - Fail closed:
+    - Until a plan is loaded, every call is unexpected (599).
+    - A plan loads once per container.
+    - Operations always come from the service registration, never from the case.
+    - Every registered dependency is mocked, even one with no fixtures, so any call to it is recorded as unexpected.
+  - Fixtures match only the parameters they list. Other parameters are recorded, because generated IDs differ between the original run and a patched run.
+- **Alternatives:** a separate mock container (rejected: one more container per case slows S08 timing and adds no trust boundary, since both images are ours).
+- **Affects:** S04, S08, J02/J04 (outbound_calls comes from `mockrec.Recording.Counts`)
 
 ## Open decisions added in v3.1
 

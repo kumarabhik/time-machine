@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"timemachine/backend/internal/mockrec"
 	"timemachine/backend/internal/runnerapi"
 )
 
@@ -50,6 +51,8 @@ type RunSpec struct {
 	AppLimits     Limits
 	RunnerLimits  Limits
 	ReadyTimeout  time.Duration
+	// MockPlan, when set, is loaded into the runner's strict mock before the app starts (S04).
+	MockPlan *mockrec.Plan
 }
 
 // Sandbox is a started run.
@@ -148,9 +151,14 @@ func (d Docker) Start(ctx context.Context, spec RunSpec) (*Sandbox, error) {
 	runnerArgs := []string{"run", "-d", "--name", sb.Runner, "--network", sb.Network, "--network-alias", "runner"}
 	runnerArgs = append(runnerArgs, spec.labels("runner")...)
 	runnerArgs = append(runnerArgs, hardening(spec.RunnerLimits)...)
-	runnerArgs = append(runnerArgs, spec.RunnerImage, "serve", "-listen", ":9000")
+	runnerArgs = append(runnerArgs, spec.RunnerImage, "serve", "-listen", ":9000", "-mock-listen", ":9001")
 	if _, err := d.Run(ctx, nil, runnerArgs...); err != nil {
 		return fail(err)
+	}
+	if spec.MockPlan != nil {
+		if err := sb.loadMockPlan(ctx, *spec.MockPlan); err != nil {
+			return fail(err)
+		}
 	}
 
 	env := map[string]string{}

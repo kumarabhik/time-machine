@@ -4,8 +4,16 @@
 // test, and is the only thing that talks to the app during a replay:
 //
 //	runner serve [-listen :9000]             capture the app's SDK telemetry (TM_INGEST_URL points here)
+//	             [-mock-listen :9001]        strict dependency mocks: http://runner:9001/<dependency>/...
+//	             [-control-listen 127.0.0.1:9002]  loopback only: load the mock plan, read the recording
 //	runner wait-ready -url URL [-timeout 30s] poll a readiness endpoint every 200 ms
 //	runner request                           read a RequestSpec on stdin, print an Observation on stdout
+//	runner mock-plan                         read a mockrec.Plan on stdin and load it (once per container)
+//	runner mock-mark                         print the current call count
+//	runner mock-recording [-since N]         print the mockrec.Recording
+//
+// The control listener is bound to loopback, so only `docker exec` inside this container can
+// load a plan or read the recording; the app on the run network can reach only the mock port.
 //
 // The outcome class (status, transport failure, timeout) is measured here, never reported by the
 // app. App-reported events are attached separately and labelled as such.
@@ -48,6 +56,12 @@ func main() {
 		err = waitReady(os.Args[2:])
 	case "request":
 		err = request(os.Stdin, os.Stdout)
+	case "mock-plan":
+		err = control(http.MethodPut, "/mock/plan", os.Stdin, os.Stdout)
+	case "mock-mark":
+		err = control(http.MethodGet, "/mock/mark", nil, os.Stdout)
+	case "mock-recording":
+		err = mockRecording(os.Args[2:], os.Stdout)
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -68,9 +82,15 @@ type store struct {
 func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	listen := fs.String("listen", ":9000", "listen address")
+	mockListen := fs.String("mock-listen", ":9001", "strict mock listen address")
+	controlListen := fs.String("control-listen", controlAddr, "loopback control address")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	mocks := &mockHolder{}
+	errc := make(chan error, 3)
+	go func() { errc <- listenAndServe(*mockListen, mocks.serveMock()) }()
+	go func() { errc <- listenAndServe(*controlListen, mocks.serveControl()) }()
 	st := &store{byTrace: map[string][]json.RawMessage{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /ingest/events", func(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +129,12 @@ func serve(args []string) error {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
 	})
-	srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { errc <- listenAndServe(*listen, mux) }()
+	return <-errc
+}
+
+func listenAndServe(addr string, h http.Handler) error {
+	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second}
 	return srv.ListenAndServe()
 }
 
