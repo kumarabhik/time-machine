@@ -509,6 +509,19 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `investigation.Start` relies on the existing `investigations_one_active` partial unique index. The HTTP 409 mapping is T04.
   - The snapshot (incident counters, occurrence, payload digest, deployment, commit) is read just before the transaction. If the incident moves between the read and the insert, the snapshot shows the state at read time, which is still a pinned, immutable fact.
 
+### RES-031 — T04 one active investigation per incident (API)
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/httpapi/ ./internal/investigation/ ./cmd/api/` against tm-db: all ok. New HTTP tests:
+  - `POST /api/v1/incidents/{id}/investigations` returns **202** `QUEUED` with `status_url` and `events_url`, and the row has a pinned occurrence and a snapshot reference.
+  - The same key and body return 202 with the same ID.
+  - The same key with a changed body returns **409** `IDEMPOTENCY_KEY_REUSED`.
+  - A second start with a new key returns **409** `ACTIVE_INVESTIGATION_EXISTS` with `existing_investigation_id`.
+  - Rejections: unknown incident 404; ingest token or no token 401; missing Idempotency-Key 400; invalid mode or attempts > 3 return 422 `VALIDATION_FAILED`.
+- **Notes:**
+  - I first wrote those last two expectations as 400, which was a wrong guess. The API's established convention (I03) is 422 for body-schema violations, so the test now expects that.
+  - `httpapi.Server.Investigations` (an `investigation.Starter`) is wired in `cmd/api` with `TM_ARTIFACT_DIR` (default `<repo>/var/artifacts`) and policy version `v3.1`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

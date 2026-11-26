@@ -16,9 +16,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/httpapi"
+	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/repository"
 	"timemachine/backend/internal/storage"
@@ -103,7 +105,13 @@ func run(log *slog.Logger) error {
 		Telemetry: &telemetry.Service{Pool: pool, Clock: systemClock{},
 			Redactor: telemetry.PseudonymRedactor{Key: key}},
 		Timeline: &timeline.Service{Pool: pool},
-		LLMMode:  env("LLM_MODE", "replay"),
+		Investigations: &investigation.Starter{
+			Pool:          pool,
+			Store:         &artifact.Store{Pool: pool, Dir: env("TM_ARTIFACT_DIR", filepath.Join(root, "var", "artifacts"))},
+			PolicyVersion: "v3.1",
+			LLMMode:       env("LLM_MODE", "replay"),
+		},
+		LLMMode: env("LLM_MODE", "replay"),
 	}
 	handler, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {

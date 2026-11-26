@@ -18,9 +18,11 @@ import (
 
 	tmsdk "timemachine/sdk"
 
+	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/httpapi"
+	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/testdb"
@@ -62,7 +64,11 @@ func newAPI(t *testing.T) *httptest.Server {
 		Telemetry: &telemetry.Service{Pool: pool, Clock: fixedClock{now},
 			Redactor: telemetry.PseudonymRedactor{Key: []byte("test-key")}},
 		Timeline: &timeline.Service{Pool: pool},
-		LLMMode:  "replay",
+		Investigations: &investigation.Starter{
+			Pool: pool, Store: &artifact.Store{Pool: pool, Dir: t.TempDir()},
+			Now: func() time.Time { return now }, PolicyVersion: "v3.1", LLMMode: "replay",
+		},
+		LLMMode: "replay",
 	}
 	h, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

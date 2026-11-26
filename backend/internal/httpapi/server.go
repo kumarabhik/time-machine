@@ -11,6 +11,7 @@ import (
 	"timemachine/backend/internal/api/gen"
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/deployment"
+	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/timeline"
 )
@@ -24,7 +25,9 @@ type Server struct {
 	Deployments *deployment.Service
 	Telemetry   *telemetry.Service
 	Timeline    *timeline.Service
-	LLMMode     string
+	// Investigations starts investigations (M05, T04).
+	Investigations *investigation.Starter
+	LLMMode        string
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

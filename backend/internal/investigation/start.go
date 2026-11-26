@@ -241,3 +241,22 @@ func readSnapshot(ctx context.Context, pool *pgxpool.Pool, r StartRequest, now f
 	}
 	return s, nil
 }
+
+// Starter carries Start's dependencies for the API.
+type Starter struct {
+	Pool          *pgxpool.Pool
+	Store         *artifact.Store
+	Now           func() time.Time
+	PolicyVersion string // e.g. "v3.1"
+	LLMMode       string // live | replay
+}
+
+// Start fills the server-side fields and starts the investigation.
+func (s *Starter) Start(ctx context.Context, r StartRequest) (Started, error) {
+	r.PolicyVersion, r.LLMMode = s.PolicyVersion, s.LLMMode
+	now := s.Now
+	if now == nil {
+		now = time.Now
+	}
+	return Start(ctx, s.Pool, s.Store, r, now)
+}

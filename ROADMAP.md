@@ -77,7 +77,7 @@ Rules:
 - [x] T01 Grouping fingerprint (Go only; environment in, deployment out) — Day 3
 - [x] T02 Atomic incident upsert, counters, min/max occurrence, reopen rule — Day 3
 - [x] T03 Timeline API — Day 3
-- [~] T04 One active investigation per incident (409 + existing ID) — Day 4
+- [x] T04 One active investigation per incident (409 + existing ID) — Day 4
 
 ### E. Replay Manifest (§2.1, §9, §33.11)
 
@@ -86,7 +86,7 @@ Rules:
 - [x] M03 Feasibility analyzer — Day 4
 - [x] M04 Sequential scenario (duplicate refund) — Day 6
 - [x] M05 Pinned occurrence + evidence snapshot — Day 4
-- [ ] M06 `POST /investigations/{id}/context` + WaitingForContext — Day 7
+- [~] M06 `POST /investigations/{id}/context` + WaitingForContext — Day 7
 
 ### F. Sandbox & C++ warden (§10, §30, §32.4, §33.6, §33.8)
 
