@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from collections.abc import Awaitable
 from contextlib import suppress
 from pathlib import Path
@@ -24,7 +25,12 @@ from agents.contracts_gen.agent_io import (
 )
 from agents.defense import UnknownEvidenceCitation, validate_defense_output
 from agents.gateway_log import GatewayLogger
-from agents.idempotency import IdempotencyStore, IdempotencyUncertain, OutcomeUncertain
+from agents.idempotency import (
+    IdempotencyConflict,
+    IdempotencyStore,
+    IdempotencyUncertain,
+    OutcomeUncertain,
+)
 from agents.prosecutor import ProsecutorValidator, SemanticOutputError
 from agents.provider import (
     Provider,
@@ -77,8 +83,16 @@ class AgentService:
     def _validate_prompt_version(
         request: DetectiveRequest | DefenseRequest | ProsecutorRequest,
     ) -> bool:
-        expected = f"{request.role}/v1"
-        return request.meta.prompt_version == expected
+        version_match = re.fullmatch(rf"{request.role}/v([0-9]+)", request.meta.prompt_version)
+        if version_match is None:
+            return False
+        prompt_path = (
+            Path(__file__).resolve().parents[2]
+            / "prompts"
+            / request.role
+            / (f"v{version_match.group(1)}.md")
+        )
+        return prompt_path.is_file()
 
     async def invoke(self, role: str, raw_request: dict[str, Any]) -> dict[str, Any]:
         started = self._clock.monotonic()
@@ -152,6 +166,12 @@ class AgentService:
                 return self._uncertain_error()
         try:
             return await self._idempotency.run(request.meta.idempotency_key, raw_request, execute)
+        except IdempotencyConflict:
+            return AgentError(
+                error_code=ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                message="Idempotency key was reused with a different request.",
+                replay_key=request.meta.replay_key,
+            ).model_dump(mode="json", exclude_none=True)
         except IdempotencyUncertain:
             return self._uncertain_error()
         except OutcomeUncertain:

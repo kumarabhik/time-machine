@@ -7,8 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LLM_MODE=replay \
     LLM_PROVIDER=fake \
     AGENT_DATA_DIR=/var/lib/agents \
-    AGENT_RECORDINGS_DIR=/app/recordings \
-    TM_CONTRACTS_DIR=/app/contracts
+    AGENT_RECORDINGS_DIR=/app/recordings
 
 WORKDIR /app
 RUN pip install --no-cache-dir uv==0.11.2 \
@@ -21,8 +20,6 @@ COPY agents/README.md ./README.md
 COPY agents/src ./src
 COPY agents/prompts ./prompts
 COPY agents/recordings ./recordings
-COPY contracts/case-suite.schema.json ./contracts/case-suite.schema.json
-
 RUN uv sync --frozen --no-dev
 
 USER 10001:10001

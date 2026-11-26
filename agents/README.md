@@ -1,9 +1,9 @@
 # Python agent service
 
 The recordings under `recordings/` are **SCRIPTED (hand-written, not model output)**. Their
-`recording.origin` is `hand-authored`. The replay-key filenames are placeholders documented in
-[`recordings/KEYS.md`](recordings/KEYS.md); Claude Code must replace them with the exact keys sent by
-the Go worker. No key is computed or guessed here.
+`recording.origin` is `hand-authored`. The Detective fixture uses the exact key from the worker;
+Defense and Prosecutor filenames remain placeholders until Kiro's trial sends those calls. See
+[`recordings/KEYS.md`](recordings/KEYS.md). No key is computed or guessed here.
 
 ## Run locally
 
@@ -20,8 +20,8 @@ call log. `AGENT_RECORDINGS_DIR` defaults to this package's `recordings/` direct
 
 Run formatting, lint, strict typing, and tests with `sh agents/scripts/check.sh` from the repository
 root, or `sh scripts/check.sh` from this directory. The replay completeness test reads
-[`recordings/required-keys.txt`](recordings/required-keys.txt); it currently has no real worker keys,
-so its live-key check reports zero checked until Claude Code fills the exact keys.
+[`recordings/required-keys.txt`](recordings/required-keys.txt) and fails if any required worker key
+does not resolve to a valid exact-key recording.
 
 ## Container
 

@@ -121,8 +121,22 @@ def prosecutor_response(cases: list[dict[str, Any]] | None = None) -> Prosecutor
     )
 
 
-def test_valid_cases_pass_contract_and_case_suite_schema() -> None:
+def test_valid_cases_pass_generated_prosecutor_schema_and_contract() -> None:
     ProsecutorValidator().validate(prosecutor_request(), prosecutor_response())
+
+
+def test_generated_prosecutor_case_rejects_case_suite_id() -> None:
+    raw = prosecutor_response().model_dump(mode="json")
+    raw["cases"][0]["case_id"] = "PT1"
+    with pytest.raises(ValidationError, match="case_id"):
+        ProsecutorResponse.model_validate(raw)
+
+
+def test_generated_prosecutor_case_requires_contract_rule() -> None:
+    raw = prosecutor_response().model_dump(mode="json")
+    del raw["cases"][0]["contract_rule"]
+    with pytest.raises(ValidationError, match="contract_rule"):
+        ProsecutorResponse.model_validate(raw)
 
 
 def test_less_than_half_varied_cases_are_rejected() -> None:
@@ -145,13 +159,6 @@ def test_unexpected_case_expectation_field_fails_generated_schema() -> None:
     raw["cases"][0]["expect"]["free_text_error"] = "anything"
     with pytest.raises(ValidationError):
         ProsecutorResponse.model_validate(raw)
-
-
-def test_case_suite_schema_rejects_missing_contract_version() -> None:
-    response = prosecutor_response()
-    request = prosecutor_request(CONTRACT.replace("contract_version: 1", "contract_version: null"))
-    with pytest.raises(SemanticOutputError, match="Case suite schema rejected"):
-        ProsecutorValidator().validate(request, response)
 
 
 def test_prompt_is_versioned_and_forbids_generated_code() -> None:
