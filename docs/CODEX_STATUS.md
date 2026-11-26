@@ -5,13 +5,14 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C10 - container, checks, and replay completeness / A02, R07
-- Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
+- Step: C11 complete - align agent service with DEC-033 / A05, A08, R07
+- Plan: C1 through C11 completed on `feat/codex-agents`; final C11 checks and result recorded below.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
 ## Requests to Claude Code
 
 <!-- A contracts/ change, a compose service, a generated-model refresh. One bullet each, with the reason. -->
+All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 consumes those updates.
 - Add `IDEMPOTENCY_KEY_REUSED` to `AgentError.error_code` in `contracts/agent-io.schema.json` and regenerate `agents/src/agents/contracts_gen/agent_io.py`. C3 requires a distinct error when one idempotency key is reused with a different request body; Codex does not own `contracts/` or generated clients.
 - Align Prosecutor case IDs across `contracts/agent-io.schema.json` and `contracts/case-suite.schema.json`: agent output currently requires `P<n>`, while CaseSuite permits only `PT<n>`, `PR<n>`, `H<n>`, or `HR<n>`. C6 validates the common case structure after mapping IDs for that schema check; a contract update would remove this adapter.
 - Add the `agents` service to `docker-compose.yml` with the shared contract schema mounted or built into the image; Claude owns compose. C10 supplies `agents/Dockerfile` with repository-root build context.
@@ -22,6 +23,23 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Outcome:** DONE (worker-key integration check pending)
 - **Evidence:** `scripts/check.sh` (Git Bash) → Ruff format: 20 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **48 passed, 1 skipped**. `docker build -f agents/Dockerfile -t time-machine-agents .` → exit 0. Started the image and `GET /healthz` returned `{"status":"ok"}`.
 - **Notes:** Added a non-root Docker image with `LLM_MODE=replay`, no credentials, and configurable contract/recording paths; added `scripts/check.sh`, README setup, and exact-key completeness validation that stops on the first unavailable recording. The single skipped integration test requires exact worker keys; `recordings/required-keys.txt` remains empty pending Claude Code. Requested Claude add the compose service and worker keys. Docker build and startup were verified; `docker-compose.yml` is outside Codex ownership.
+
+### C-RES-011 — C11 updated contracts and Detective replay (A05, A08, R07)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 20 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **51 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-c11 .` → exit 0.
+- **Notes:** Prosecutor cases now rely on the generated `ProsecutorCase` schema (`P<n>` and required `contract_rule`) plus contract-rule validation; removed CaseSuite schema loading, dependency, and Docker copy. Idempotency body conflicts return contract `AgentError` `IDEMPOTENCY_KEY_REUSED`; the HTTP route test verifies HTTP 200 with that error body. Prompt version validation follows `<role>/v<n>` and only accepts versions with a prompt file. Renamed the Detective recording to the worker's exact key, updated `meta.replay_key`, and verified citations use only E001–E005. Defense and Prosecutor recordings remain placeholders for Kiro's trial. DEC-033 supersedes the temporary C-DEC-003 adapter decision.
+
+### C-ERR-010 — C11 initial check-script findings
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A05, A08, R07
+- **Status:** FIXED
+- **Symptom:** The first C11 check found an unformatted prompt path; the next lint run found `HTTPException` was still used for request validation after removing only the 409 conflict handler.
+- **Error output:** Ruff reported `service.py:89:23 File would be reformatted`; then Ruff reported `F821 Undefined name HTTPException` at `app.py:44` and `app.py:46`.
+- **Root cause:** The new prompt path expression needed Ruff's layout, and `HTTPException` remains required for 422 errors.
+- **Fix:** Formatted the path and restored the `HTTPException` import while keeping the idempotency 409 handler removed.
+- **Verification:** `bash agents/scripts/check.sh` → 20 files formatted, lint passed, strict Mypy passed for 12 files, pytest **51 passed, 0 failed**.
+- **Prevention:** Preserve the 422 validation handler when replacing only idempotency-conflict handling.
 
 ### C-ERR-009 — C10 initial lint and check invocation
 - **Date / Day:** 2026-11-26 / calendar Day 2

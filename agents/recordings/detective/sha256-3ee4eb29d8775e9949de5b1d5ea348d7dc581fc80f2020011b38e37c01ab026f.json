@@ -2,7 +2,7 @@
   "role": "detective",
   "meta": {
     "provenance": "REPLAY",
-    "replay_key": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "replay_key": "sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f",
     "model": "hand-authored-demo-fixture",
     "recording": {
       "origin": "hand-authored",

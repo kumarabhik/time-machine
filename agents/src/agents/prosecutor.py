@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any
 
 import yaml
-from jsonschema import Draft202012Validator
 
 from agents.contracts_gen.agent_io import ProsecutorRequest, ProsecutorResponse
 
@@ -17,24 +14,6 @@ class SemanticOutputError(ValueError):
 
 
 class ProsecutorValidator:
-    def __init__(self, case_suite_schema_path: Path | None = None) -> None:
-        if case_suite_schema_path is None:
-            configured_dir = os.environ.get("TM_CONTRACTS_DIR")
-            contracts_dir = (
-                Path(configured_dir)
-                if configured_dir
-                else Path(__file__).resolve().parents[3] / "contracts"
-            )
-            case_suite_schema_path = contracts_dir / "case-suite.schema.json"
-        try:
-            self._case_schema = yaml.safe_load(case_suite_schema_path.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError) as exc:
-            raise RuntimeError("Unable to load contracts/case-suite.schema.json") from exc
-        if not isinstance(self._case_schema, dict):
-            raise RuntimeError("Case suite schema must be a JSON object")
-        Draft202012Validator.check_schema(self._case_schema)
-        self._validator = Draft202012Validator(self._case_schema)
-
     def validate(self, request: ProsecutorRequest, response: ProsecutorResponse) -> None:
         try:
             contract = yaml.safe_load(request.contract_yaml)
@@ -50,7 +29,6 @@ class ProsecutorValidator:
         if len(response.cases) < 3:
             raise SemanticOutputError("Prosecutor must provide at least three cases.")
 
-        suite_cases: list[dict[str, Any]] = []
         varied = 0
         for case in response.cases:
             case_dict = case.model_dump(mode="json", exclude_none=True)
@@ -59,31 +37,8 @@ class ProsecutorValidator:
                 varied += 1
             self._validate_contract_expectations(case_dict, rules, contract)
 
-            # Agent cases use the contract's P<n> IDs; static CaseSuite fixtures use
-            # PT<n>/PR<n>/H<n>/HR<n>. Adapt only the ID while checking shared shape.
-            suite_case = {
-                key: value for key, value in case_dict.items() if key != "varies_from_capture"
-            }
-            case_id = suite_case.get("case_id")
-            if isinstance(case_id, str) and case_id.startswith("P") and case_id[1:].isdigit():
-                suite_case["case_id"] = f"PT{case_id[1:]}"
-            suite_cases.append(suite_case)
-
         if varied * 2 < len(response.cases):
             raise SemanticOutputError("At least half of Prosecutor cases must vary from capture.")
-
-        suite = {
-            "suite": "prosecutor-visible",
-            "route": contract.get("route", ""),
-            "visibility": "protected",
-            "contract_version": contract.get("contract_version"),
-            "cases": suite_cases,
-        }
-        errors = sorted(self._validator.iter_errors(suite), key=lambda error: list(error.path))
-        if errors:
-            first = errors[0]
-            location = ".".join(str(part) for part in first.path) or "suite"
-            raise SemanticOutputError(f"Case suite schema rejected {location}: {first.message}")
 
     @staticmethod
     def _case_varies(case: dict[str, Any], captured: dict[str, Any]) -> bool:

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from agents.clock import Clock
-from agents.idempotency import IdempotencyConflict, IdempotencyStore
+from agents.idempotency import IdempotencyStore
 from agents.provider import AgentRequest, FakeProvider
 from agents.service import AgentService
 
@@ -88,18 +88,16 @@ def test_repeated_key_returns_persisted_answer_after_service_restart() -> None:
     assert second_provider.calls == 0
 
 
-def test_same_key_with_different_body_is_conflict() -> None:
+def test_same_key_with_different_body_returns_contract_agent_error() -> None:
     async def run(database_path: Path) -> None:
         service = AgentService(CountingProvider(), idempotency=IdempotencyStore(database_path))
         payload = request_payload()
         await service.invoke("detective", payload)
         changed = request_payload()
         changed["incident_summary"] = "A different incident."
-        try:
-            await service.invoke("detective", changed)
-        except IdempotencyConflict:
-            return
-        raise AssertionError("different body reused an idempotency key")
+        result = await service.invoke("detective", changed)
+        assert result["error_code"] == "IDEMPOTENCY_KEY_REUSED"
+        assert result["replay_key"] == REPLAY_KEY
 
     with tempfile.TemporaryDirectory() as temp_dir:
         asyncio.run(run(Path(temp_dir) / "agent.sqlite3"))

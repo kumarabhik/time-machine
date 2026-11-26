@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import ValidationError
 
 from agents.clock import SystemClock
-from agents.idempotency import IdempotencyConflict, IdempotencyStore
+from agents.idempotency import IdempotencyStore
 from agents.provider import create_provider
 from agents.replay import RecordingStore
 from agents.service import AgentRequestError, AgentService
@@ -40,8 +40,6 @@ async def healthz() -> dict[str, str]:
 async def invoke_agent(role: str, payload: dict[str, Any]) -> dict[str, Any]:
     try:
         return await service.invoke(role, payload)
-    except IdempotencyConflict as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except AgentRequestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValidationError as exc:
