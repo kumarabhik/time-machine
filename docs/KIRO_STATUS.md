@@ -204,3 +204,13 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
   7. A literal warning is raised for a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) on a line the patch added that uses a number or string of the captured request body. `n <= 0` therefore warns when the request had 0. It is never a violation.
 - **Consequence:** `Result.Violations` and `Result.ForbiddenEdits` feed `judge.PatchFacts` in the trial (task 7).
 - **Affects:** J01, G6, G9, J11
+
+### K-DEC-009 — Case validation: contract consistency beyond status and error code
+- **Date / Day:** 2026-11-26
+- **Category:** Agents/Judge
+- **Decided by:** agent (Kiro), within design §33.3 ("cases are validated against the business contract, not the baseline") and DEC-033. For the user to confirm.
+- **Status:** ACCEPTED (proposed)
+- **Context:** R3.2 names the checks on `allowed_status`, `error_code` and `outbound_calls`. The Prosecutor case also carries `row_effects` and `required_fields`, and a multi-step case has several requests.
+- **Decision:** A Prosecutor case is rejected when (1) its last step does not target the contract's route; (2) a row effect contradicts the named rule (`unchanged` needs a rule that leaves that table alone, `no_insert` a rule that inserts nothing, `insert_one` a rule that inserts exactly one row; `per_contract` always passes); (3) a required field is not one of the rule's `response_fields` (a field the contract does not promise could convict a correct patch); (4) it claims a rule that the request cannot trigger because an earlier stateless rule preempts it, or because a stateless rule's own predicate does not match. Stateful rules cannot be checked without a fixture and are accepted on their contract fields alone. A duplicate `case_id` and a ninth valid case are rejected.
+- **Consequence:** Rejections carry a reason that is stored and shown. Each rule is one function in `backend/internal/trial/`.
+- **Affects:** J02, R3.10 to R3.13
