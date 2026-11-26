@@ -12,14 +12,29 @@
 
 ## Now
 
-**Work split (DEC-024, DEC-029):** three agents; see [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md).
-- **Kiro:** K1 to K5 ([docs/KIRO_TASKS.md](docs/KIRO_TASKS.md)) in `../time-machine-kiro`: spec, golden tests, Judge, patch applier, case validation.
-- **Codex:** C1 to C10 ([docs/CODEX_TASKS.md](docs/CODEX_TASKS.md)) in `../time-machine-codex`: the Python agent service.
+**State at handoff (2026-11-26, end of session 5).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md).
+- **Claude Code (main):** batches 1–3 done (RES-024 to RES-052). Nothing in flight. The last 13 local commits on `main` are **not pushed** (push only when the user asks).
+- **Codex** (`../time-machine-codex`, branch `feat/codex-agents`): **C1–C10 done**. 8 commits, clean worktree. `agents/scripts/check.sh` gives 48 passed, 1 skipped; the Docker image builds and `/healthz` answers. **Not merged yet.** Its requests are in `docs/CODEX_STATUS.md` on its branch.
+- **Kiro** (`../time-machine-kiro`, branch `feat/kiro-patch-court-trial`): K1 spec committed (`ea9505f`). The user is giving it the A-1..A-5 answers and starting K2 (golden tests). Kiro's work in progress may be uncommitted: **never touch its worktree.** Its requests RQ-1..RQ-10 are in `docs/KIRO_STATUS.md` on its branch.
+- kiro-cli was reinstalled with the official `install.ps1` (verified identical to cli.kiro.dev). Kiro CLI is now 3.6.2.
 
-**Claude Code:** batch 3 is done: M1 to M10 (RES-044 to RES-052, DEC-030, DEC-031, ERR-029). The worker now runs evidence → manifest → reproduce → Detective → causal experiments → previous-commit counterfactual. Every stage writes the evidence ledger. The report and certificate PDF are served, the feasibility screen and "Put on trial" work, and a fresh-install check passes.
-- Waiting on Kiro (K1 to K5) for the trial, the Judge and verdicts; and on Codex (C1 to C10) for the agent service.
-- Open: R07 CI 0-miss check and the F08 agents service (Codex C10); D08 allowlist and verdict checks (Kiro K4, K8); L03 on an ARM machine (L02 VM).
-- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM).
+**Next steps for Claude Code, in order:**
+1. **Merge Codex** (`git merge --no-ff feat/codex-agents` on main), after reading its diff. Then copy `C-RES/C-ERR/C-DEC` from `docs/CODEX_STATUS.md` into SYSTEMS.md, keeping the C- IDs, and tick A01–A08 in ROADMAP only where its evidence meets the Definition of Done. Re-run `agents/scripts/check.sh` yourself.
+2. **Fix RQ-10 (my bug, M1):** `agentclient.Do` builds the replay key only from `Call.Evidence`. Defense and Prosecutor send no evidence, so their key ignores the request fields. Fix: include a canonical hash of `Call.Fields` in the key (`agentkey.KeyInput`) for every role. Add a test that two Defense calls with different fields get different keys.
+3. **Codex requests:**
+   - add `IDEMPOTENCY_KEY_REUSED` to the `AgentError.error_code` enum in `contracts/agent-io.schema.json`, then regenerate with `bash scripts/gen-contracts.sh` (logged as a DEC);
+   - align Prosecutor case IDs (agent output `P<n>` vs case-suite `PT|PR|H|HR`; this is also Kiro's RQ-9). Decide it in one DEC.
+   - fix the `agents` compose service: Codex's `agents/Dockerfile` needs **build context = repo root** (`build: {context: ., dockerfile: agents/Dockerfile}`); drop the profile once it builds;
+   - fill `agents/recordings/required-keys.txt` with real worker replay keys (after the RQ-10 fix, because the keys change).
+4. **Kiro requests:**
+   - RQ-1: export `stages.Deps.scenario` and `mockPlan`, or move them to a package.
+   - RQ-2: link `demo/fixtures/mocks/payment_gateway-ok-v1.json` into `manifest.Dependencies` in the collector.
+   - RQ-4: `repository.Tree` returning path, mode and size.
+   - RQ-8: register `trial.Handler()` under `stages.JobTrial` and set `TrialInstalled`, once Kiro's trial package exists.
+   - RQ-3: a typed compile error from `EnsureImage` (optional).
+   - RQ-5, RQ-6, RQ-7: lower priority.
+5. Then: run the full checks (backend `go test ./...` with both DB URLs; frontend from an uppercase `C:` path per ERR-029; `tests/deploy/check_isolation.sh`; `tests/deploy/e2e_reproduce.sh`), commit each step, and update this file.
+- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM), L03 on an ARM machine, and the decision on whether a Kiro spec written without `/spec new` is acceptable for F03.
 
 ## Next up (design §34.10 order)
 
