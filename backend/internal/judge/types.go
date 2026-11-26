@@ -1,13 +1,9 @@
 // Package judge is the deterministic Judge (design doc §28.3, §33.2, roadmap J04). It is the only
 // component allowed to issue a verdict. It is pure: no I/O, no clock, no randomness, no LLM.
 // Every input is a plain value measured by the trusted observers (design §33.7).
-//
-// Task 1 of the patch-court-trial spec (X01) only creates this API as a stub, so that the golden
-// tests compile and fail. The behavior arrives in task 2.
 package judge
 
 import (
-	"errors"
 	"time"
 
 	"timemachine/backend/internal/replayengine"
@@ -24,9 +20,6 @@ const (
 	Missing CheckState = "MISSING"
 	Errored CheckState = "ERROR"
 )
-
-// Effective maps the zero value to MISSING and any unknown value to ERROR.
-func (CheckState) Effective() CheckState { return "" }
 
 // CheckName is one of the 12 values of verdict.schema.json#/$defs/CheckName.
 type CheckName string
@@ -73,14 +66,6 @@ type Policy struct {
 	Name           string      `json:"name"` // "full" or "visible-only"
 	RequiredChecks []CheckName `json:"required_checks"`
 }
-
-// PolicyFor returns the policy for a route. The required checks are fixed by the policy name and
-// never supplied by a caller.
-func PolicyFor(holdoutsAvailable bool, id, version string) Policy { return Policy{} }
-
-// CanProve is the fail-closed guard of design §33.2: true only when every required check is
-// present and PASS.
-func CanProve(checks map[CheckName]Check, required []CheckName) bool { return true }
 
 // Suite is test_executions.suite.
 type Suite string
@@ -194,21 +179,4 @@ type Result struct {
 	Cases                 []CaseResult
 	Feedback              []string
 	NondeterministicCases []string
-}
-
-// Evaluate decides a verdict from the trusted observations. Pure.
-func Evaluate(in Input) Result { return Result{} }
-
-// DocumentValidator validates verdict documents against contracts/verdict.schema.json. It is
-// built from the schema's bytes so the Judge itself does no I/O.
-type DocumentValidator struct{}
-
-// NewDocumentValidator compiles the verdict schema.
-func NewDocumentValidator(schemaJSON []byte) (*DocumentValidator, error) {
-	return nil, errors.New("judge: NewDocumentValidator not implemented")
-}
-
-// Marshal returns the verdict document as JSON after validating it against the schema (FC-11).
-func (d *DocumentValidator) Marshal(v Verdict) ([]byte, error) {
-	return nil, errors.New("judge: Marshal not implemented")
 }

@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `K-` IDs.
 
 ## Now
 
-- Step: K2 done (2026-11-26): task 1 of the spec, the golden tests, written failing first. Next is K3 (task 2, the Judge), when the user says so.
-- Last command: `go test ./internal/judge/` from `backend/`: 61 top-level tests, 0 passed, 61 failed (117 counting subtests, 0 passed, 117 failed). Details in K-RES-002.
+- Step: K3 done (2026-11-26): task 2 of the spec, the Judge. `go test ./internal/judge/`: 61 top-level tests, 61 passed. K4 (patch applier) waits for RQ-4 (`repository.Tree`).
+- Last command: `go test -count=1 -json ./internal/judge/`: top-level 61 passed, 0 failed, 0 skipped; subtests 61 passed, 0 failed. Details in K-RES-003.
 
 ## Requests to Claude Code
 
@@ -26,6 +26,23 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **RQ-11** `scripts/kiro-hooks/guard-protected.sh` blocks any write whose payload text contains a protected path, even a comment or a read-only path in a Kiro-owned file (K-ERR-001). Suggested fix: match only the target path field of the tool call. Not blocking; Kiro works around it.
 
 ## Results (K-RES-###)
+
+### K-RES-003 — J04 fail-closed Judge, golden suite green (spec task 2, K3)
+- **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4
+- **Outcome:** DONE. Every golden, fail-closed and property test of K-RES-002 passes. No test file was edited (`git diff` of `*_test.go` is empty).
+- **Evidence** (from `backend/`): `go test -count=1 -json ./internal/judge/`: **61 top-level tests: 61 passed, 0 failed, 0 skipped; 61 subtests: 61 passed, 0 failed, 0 skipped.** (K-RES-002 counted 56 failing subtests, not 61: five subtests never started because their parent test stopped on the stub error first.) `gofmt -l` clean, `go vet ./internal/judge/` clean, `go build ./...` clean, `go test ./...` no package failed (database-backed tests need `TM_TEST_DATABASE_URL`, which was not set). **`-race` was not run** (ERR-004, Windows). `staticcheck` is not installed, so it was **not run**.
+- **Purity:** the non-test files of `judge/` have no `time.Now`, `os`, `net/http`, `math/rand`, `os/exec` or file reads (searched). Inputs are plain structs; the verdict id and issue time are injected; `NewDocumentValidator` takes the schema bytes.
+- **What exists now:** `rules.go` (contract validation, request context, predicate classifier, `$` expressions), `run.go` (`evalRun`: status, error code, fields, row effects, outbound calls, five invariants, `no_panic`, `ClassOf`, `AppEvent`), `evaluate.go` (`Effective`, `PolicyFor`, `CanProve`, `Evaluate`, repeat aggregation, timeout rule, feedback), `document.go` (verdict document, observation hashes, schema-validated `Marshal`).
+- **Decision points in the code worth a second look:**
+  1. A run with a definite failure is FAIL even if other evidence is missing (A-1 inside one run); missing evidence alone is MISSING; an ERROR outranks MISSING.
+  2. A case needs exactly 3 distinct repeats; fewer is MISSING.
+  3. `patch_policy` is MISSING when there is neither a violation nor a patch hash (no patch facts, fail closed).
+  4. `Evaluate` ignores `Input.Policy.RequiredChecks` and rebuilds them from the policy name; an unknown name means the `full` policy.
+  5. `idempotency_replay` and `idempotency_conflict` compare customer, amount, currency and installments of the stored payment with the request (the contract names no `request_hash` rule). No test exercises them yet.
+  6. Contract predicates `entity_missing`, `customer_closed`, `currency_mismatch`, `insufficient_funds`, the idempotency pair, `already_fully_refunded` and `refund_exceeds_remaining` read `StepOutcome.DB.Before`. Without it the rule cannot be chosen and the case is MISSING.
+- **Not covered by a test (reported, not hidden):** `customer_closed`, `currency_mismatch`, `insufficient_funds`, `entity_missing` for customer and account, both idempotency predicates, `$saved` and multi-step cases. The code exists for them; the golden suite does not reach them. Adding tests for them is a separate task and would not weaken anything.
+
+## Results (earlier, K-RES-002)
 
 ### K-RES-002 — X01 golden suite written, all failing (spec task 1, K2)
 - **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4
@@ -100,3 +117,13 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **Decision:** If the trusted runner measures TIMEOUT on every repeat while the host monitor shows the app container healthy (running, not OOM-killed, samples present) and no infrastructure error was raised, the check is FAIL (the patch hangs a request). If the repeats disagree, the case is nondeterministic (A-3). If there is any infrastructure sign (`sandbox.ErrInfra`, an OOM kill, or no host samples), the check is ERROR.
 - **Consequence:** J17 splits in two golden tests: infrastructure sign gives UNPROVEN, healthy timeout gives GUILTY. This departs from the design's one-line J17 row for the healthy case only.
 - **Affects:** J04, X01, requirements R5.9
+
+### K-DEC-005 — App-reported events: one small type, only "panic" counts (provisional)
+- **Date / Day:** 2026-11-26
+- **Category:** Agents/Judge
+- **Decided by:** the user
+- **Status:** PROVISIONAL, pending Claude Code's DEC that defines the real event shape (Claude Code owns the SDK and ingest)
+- **Context:** `runnerapi.Observation.AppEvents` is `[]json.RawMessage` reported by the accused app. R5.8 and AGENTS.md Rule 5.3 say app data may add a failure and never creates a pass.
+- **Decision:** The Judge reads app events through one type, `judge.AppEvent{Type string}`. Only `Type == "panic"` adds a `no_panic` FAIL to the run. Any other type, and any event that is not valid JSON, is ignored without an error. App data never turns a check to PASS and never fills in MISSING evidence.
+- **Consequence:** Nothing else is built on the event shape. When Claude Code defines the real shape, only `hasPanicEvent` in `backend/internal/judge/run.go` changes.
+- **Affects:** J04, tests `TestRun_AppReportedDataMayAddAFailureAndNeverRemoveOne`, `TestJ_J10_*`

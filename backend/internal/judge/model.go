@@ -53,14 +53,17 @@ type RowEffect struct {
 	Values    map[string]any    `yaml:"values"`
 }
 
-// ParseContract decodes a contract file with unknown fields refused. Schema validation, unknown
-// predicates and the final "otherwise" rule are checked in task 2.1.
+// ParseContract decodes a contract file with unknown fields refused, and rejects unknown
+// predicates and a missing final "otherwise" rule (an unknown predicate must never be guessed).
 func ParseContract(data []byte) (*Contract, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var c Contract
 	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("judge: parse contract: %w", err)
+	}
+	if err := c.validate(); err != nil {
+		return nil, err
 	}
 	return &c, nil
 }

@@ -37,3 +37,9 @@ Entry format:
 - **Drove:** X01, J04 (task 2 must make these pass without editing them).
 - **Outcome:** `go test ./internal/judge/`: 61 top-level tests, 0 passed, 61 failed (117 with subtests). Writing the builders against the real observer types showed three gaps in the first design: the Judge needs `StopReason` for budget stops, `ForbiddenEdits` paths for the verdict, and a document validator that takes the schema bytes (the Judge must stay pure). It also hit the `protected-guard` hook once: the hook blocked a Go comment that only named a protected folder (K-ERR-001). The hook worked as designed, and no protected file was written.
 - **Evidence:** commits `e581dd6`, `4a328fb`; K-RES-002, K-ERR-001 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 2 (J04): the Judge, written in the Kiro agent chat
+- **What:** The Kiro agent followed `.kiro/specs/patch-court-trial/tasks.md` task 2 and wrote `backend/internal/judge/` (`rules.go`, `run.go`, `evaluate.go`, `document.go`, and `ParseContract` validation) so the 61 failing tests of task 1 pass without editing any of them. `/spec` commands were not used.
+- **Drove:** J04, X01 (the suite is now the guard for any later Judge change).
+- **Outcome:** `go test -count=1 ./internal/judge/`: 61 top-level tests passed, 0 failed (61 subtests passed). The tests written first fixed the shape of the API before the logic existed, and the code did not need a test changed. `-race` and `staticcheck` were not run (ERR-004; not installed). The user's answers to the two open questions went in as written: pin mismatch is ERROR and no contract is MISSING (kept), and app events are `AppEvent{Type}` with only `"panic"` counted (K-DEC-005, provisional).
+- **Evidence:** commit with trailer `Kiro-Spec: patch-court-trial/2`; K-RES-003 and K-DEC-005 in `docs/KIRO_STATUS.md`.
