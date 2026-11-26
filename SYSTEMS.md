@@ -615,6 +615,20 @@ These are the important decisions already made in design doc v3.0. They are the 
   - A sandbox's run ID is its job ID and its generation is the job's fencing token, so cleanup is exact (§33.9).
   - The stages are added in W2 to W4.
 
+### RES-037 — W2 manifest stage
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024, DEC-026).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/stages/` (tm-db, real demo commit c1): 5 pass.
+  - **Demo case 1:** QUEUED → COLLECTING_EVIDENCE → BUILDING_MANIFEST. Manifest v1 is stored, with fidelity **APPROXIMATE** (the DB pre-state and the gateway responses are not captured). Without approval it goes to **WAITING_FOR_CONTEXT** and queues no reproduce job. Events, in order: `status, status, feasibility:APPROXIMATE, status`.
+  - With `allow_approximate`, it goes to REPRODUCING and queues one reproduce job.
+  - An unregistered deployment ends **INCONCLUSIVE**, with an error event and no manifest.
+  - After context: manifest **v2** chains to v1's hash, the supplied input becomes `INFERRED` with source `human_context` (DEC-026), and the approved investigation goes to REPRODUCING.
+  - `collector` and `investigation` suites: still green.
+- **Notes:**
+  - All writes (transitions, manifest, fidelity, events, next job) commit inside the worker's completion transaction. `collector.Store` now accepts a transaction (savepoint).
+  - New `investigation.Move` does a transition plus a status event. `investigation.AppendEvent` locks the investigation row so sequence numbers never collide.
+  - Honest observation for the demo: case 1 is APPROXIMATE, so the demo must show "proceed explicitly" (or pass `allow_approximate_replay: true`). That matches §34.8 ("honest fidelity badge").
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

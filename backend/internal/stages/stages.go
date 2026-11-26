@@ -39,7 +39,10 @@ type Deps struct {
 
 // Handlers maps every job type this package runs to its stage.
 func (d *Deps) Handlers() map[string]worker.Handler {
-	return map[string]worker.Handler{}
+	return map[string]worker.Handler{
+		JobInvestigate:   d.Manifest,
+		JobBuildManifest: d.Manifest,
+	}
 }
 
 // DefaultCollectorEnv describes this worker's build environment for the manifest. The compiler

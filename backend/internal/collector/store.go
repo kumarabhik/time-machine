@@ -31,11 +31,17 @@ func Collect(ctx context.Context, pool *pgxpool.Pool, investigationID string, re
 	return manifest.Seal(m, inputs, v)
 }
 
+// Beginner is a pool or a transaction (nested Begin is a savepoint), so a manifest can be stored
+// inside a worker's completion transaction.
+type Beginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Store writes a sealed manifest. Version 1 must be the first; version n > 1 must name the hash
 // of version n-1 as its parent. Stored rows are immutable (trigger replay_manifests_immutable):
 // a changed plan is always a new version (§2.1, AGENTS.md Rule 5.6). Storing the identical
 // content again is idempotent and returns the existing ID.
-func Store(ctx context.Context, pool *pgxpool.Pool, s manifest.Sealed) (string, error) {
+func Store(ctx context.Context, pool Beginner, s manifest.Sealed) (string, error) {
 	content, err := json.Marshal(s.Manifest)
 	if err != nil {
 		return "", err
