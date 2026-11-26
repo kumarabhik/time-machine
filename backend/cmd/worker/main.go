@@ -109,7 +109,7 @@ func run(log *slog.Logger) error {
 		Agents: &stages.AgentConfig{
 			Client: agents, LLMMode: env("LLM_MODE", "replay"),
 			Model:          agentkey.Model{Name: env("LLM_MODEL", "recorded"), MaxOutputTokens: 4000},
-			PromptVersions: map[string]string{"detective": "detective-v1", "defense": "defense-v1", "prosecutor": "prosecutor-v1"},
+			PromptVersions: map[string]string{"detective": "detective/v1", "defense": "defense/v1", "prosecutor": "prosecutor/v1"},
 			PolicyVersion:  "v3.1",
 			Deadline:       60 * time.Second,
 		},

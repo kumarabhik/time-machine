@@ -32,6 +32,7 @@ uvx --from "datamodel-code-generator==${DATAMODEL_CODEGEN_VERSION}" datamodel-co
   --output agents/src/agents/contracts_gen/agent_io.py \
   --output-model-type pydantic_v2.BaseModel \
   --use-standard-collections \
+  --field-constraints \
   --use-union-operator \
   --target-python-version 3.11 \
   --use-title-as-name \

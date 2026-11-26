@@ -84,7 +84,7 @@ func analyzingCase(t *testing.T, agentURL string, trial bool) (*pgxpool.Pool, *s
 		t.Fatal(err)
 	}
 	d.Agents = &stages.AgentConfig{Client: client, LLMMode: "replay", Model: agentkey.Model{Name: "recorded", MaxOutputTokens: 2000},
-		PromptVersions: map[string]string{"detective": "detective-v1"}, PolicyVersion: "v3.1", Deadline: 30 * time.Second}
+		PromptVersions: map[string]string{"detective": "detective/v1"}, PolicyVersion: "v3.1", Deadline: 30 * time.Second}
 	d.TrialInstalled = trial
 	return pool, d
 }

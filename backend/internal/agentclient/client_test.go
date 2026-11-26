@@ -52,7 +52,7 @@ func evidence(t *testing.T) []agentkey.Labeled {
 
 func call(t *testing.T) Call {
 	return Call{
-		Role: "detective", InvestigationID: "inv_1", PromptVersion: "detective-v1", PolicyVersion: "v3.1",
+		Role: "detective", InvestigationID: "inv_1", PromptVersion: "detective/v1", PolicyVersion: "v3.1",
 		Model: agentkey.Model{Name: "recorded", MaxOutputTokens: 2000}, LLMMode: "replay", Deadline: 30 * time.Second,
 		Evidence: evidence(t), Fields: map[string]any{"incident_summary": "500 on POST /api/payments"},
 	}

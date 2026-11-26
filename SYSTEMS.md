@@ -1417,12 +1417,28 @@ These are the important decisions already made in design doc v3.0. They are the 
 ### ERR-031 — Worker and agent service disagree on the prompt version format
 - **Date / Day:** 2026-11-26 / session 6
 - **Area / Roadmap ID:** Agents / M3, A01 (found while reviewing the Codex merge)
-- **Status:** OPEN (fixed in step 3 of this session, with the real replay keys)
+- **Status:** FIXED (same session; see the update at the end of this entry)
 - **Symptom:** `cmd/worker` sends `prompt_version` `detective-v1` (RES-045). Codex's service accepts only `f"{role}/v1"`, for example `detective/v1` (`agents/src/agents/service.py`, `_validate_prompt_version`), and answers anything else with `PROVIDER_UNAVAILABLE` "Prompt version ... is not configured". Every real call from the worker would fail.
 - **Error output:** none yet; found by reading both sides. The unit tests on each side use their own format, so neither failed.
 - **Root cause:** `contracts/agent-io.schema.json` types `prompt_version` as a plain string, so the format was never part of the contract.
 - **Fix (planned):** the worker sends `<role>/v1`, which matches Codex's prompt files `agents/prompts/<role>/v1.md`. The prompt version is in the replay key, so this lands together with the required replay keys.
 - **Prevention (planned):** a contract pattern for `prompt_version`, so a mismatch fails schema validation on both sides.
+- **Update, fixed:** `contracts/agent-io.schema.json` `RequestMeta.prompt_version` now has the pattern `^(detective|defense|prosecutor)/v[0-9]+$` (DEC-033). `cmd/worker` and the Go tests send `<role>/v1`. `contracts/validate.py` rejects `detective-v1` and `judge/v1` (38 passed, 0 failed). Go agentclient, agentkey and the analyze stage tests pass; `agents/scripts/check.sh` 48 passed, 1 skipped.
+
+### ERR-032 — Regenerated Pydantic model broke Codex's strict mypy (`constr` reads as Any)
+- **Date / Day:** 2026-11-26 / session 6
+- **Area / Roadmap ID:** Contracts codegen / A01
+- **Status:** FIXED
+- **Symptom:** after adding the `prompt_version` pattern and regenerating, `agents/scripts/check.sh` failed in mypy on Codex's unchanged code.
+- **Error output:**
+  ```text
+  src\agents\service.py:81: error: Returning Any from function declared to return "bool"  [no-any-return]
+  Found 1 error in 1 file (checked 12 source files)
+  ```
+- **Root cause:** datamodel-codegen writes constrained strings as `constr(pattern=...)`, which mypy treats as `Any`. `request.meta.prompt_version == expected` then returned Any. The generated code is mine (docs/WORK_SPLIT.md), Codex's code was correct.
+- **Fix:** `scripts/gen-contracts.sh` passes `--field-constraints`, so constraints become `Field(pattern=...)` on plain `str`/`int`. The model now has 0 `con*` types (34 before). Codex's code is untouched.
+- **Verification:** `bash scripts/gen-contracts.sh` → 38 passed, 0 failed, clients regenerated. `bash agents/scripts/check.sh` → Ruff ok, `mypy --strict` no issues in 12 source files, pytest **48 passed, 1 skipped**.
+- **Prevention:** every contract change is followed by Codex's `check.sh`, not just the Go build.
 
 ## Decisions
 
@@ -1846,6 +1862,25 @@ These are the important decisions already made in design doc v3.0. They are the 
   - The request fields must hold only install-independent content (labels, redacted values, stable IDs; DEC-027), or a fresh install misses. The Detective's summary already obeys this (RES-045).
   - The agent service still only looks the key up and never recomputes it (docs/WORK_SPLIT.md).
 - **Affects:** R07, A02, `internal/agentkey`, `internal/agentclient`, Codex recordings
+
+### DEC-033 — Agent contract: idempotency error code, Prosecutor case IDs, prompt version format
+- **Date / Day:** 2026-11-26 / session 6
+- **Category:** API/Contract
+- **Decided by:** agent (Claude Code), answering Codex's requests and Kiro's RQ-9, as the user asked
+- **Status:** ACCEPTED
+- **Context:** Codex asked for (1) a distinct error code when an idempotency key is reused with another body, and (2) aligned Prosecutor case IDs: agent output must be `P<n>`, while `case-suite.schema.json` accepts only `PT|PR|H|HR<n>`, so Codex adapted IDs in a temporary shim (C-DEC-003). Kiro's spec already validates Prosecutor cases against `agent-io.schema.json#/$defs/ProsecutorCase` (RQ-9). Separately, ERR-031 showed the prompt version format was never in the contract.
+- **Options considered for the case IDs:**
+  - A: add `P` to the case-suite ID pattern, so Prosecutor cases validate as a CaseSuite. That mixes human suites and agent output in one schema, and the two case shapes already differ (`contract_rule` optional vs required, `varies_from_capture`).
+  - B: keep two ID spaces. `P<n>` is Prosecutor output, validated against `ProsecutorCase`. `PT|PR|H|HR<n>` are human suites, validated against `CaseSuite`. Nothing is renamed.
+- **Decision:**
+  1. `AgentError.error_code` gains `IDEMPOTENCY_KEY_REUSED`, the same name the API already uses for its own idempotency conflict (RES-031).
+  2. Option B for case IDs. `ProsecutorCase.contract_rule` becomes **required**: Codex's CaseSuite check enforced it, and both the Prosecutor validator and Kiro's case validation (J02) need the rule to check a case against the contract. A Prosecutor case with a `PT` ID is rejected.
+  3. `RequestMeta.prompt_version` must match `^(detective|defense|prosecutor)/v[0-9]+$`, naming `agents/prompts/<role>/v<n>.md` (ERR-031).
+- **Consequence:**
+  - Codex's C11: drop the `P<n>`→`PT<n>` shim, validate cases against the generated `ProsecutorCase` plus the contract rules, and return `IDEMPOTENCY_KEY_REUSED` as an AgentError.
+  - The prompt version is part of the replay key, so every key changes (together with DEC-032).
+  - `contracts/validate.py`: 38 checks (4 new negatives, 1 new positive).
+- **Affects:** A05, A08, J02, `contracts/agent-io.schema.json`, `contracts/validate.py`, generated clients, `cmd/worker`, C-DEC-003 (superseded once C11 lands), Kiro RQ-9
 
 ## Open decisions added in v3.1
 
