@@ -122,8 +122,12 @@ func TestMeasureReplayTiming(t *testing.T) {
 	cold, coldOut := run()
 	t.Logf("cold: wall %s, phases %s", cold.Round(time.Millisecond), phases(coldOut))
 
-	// Warm without the pool, then with it.
-	for _, pooled := range []bool{false, true} {
+	// Warm without the pool, with it, then with the pool and background teardown (S08b).
+	for mode, pooled := range []bool{false, true, true} {
+		background := mode == 2
+		if background {
+			e.Background = &Background{}
+		}
 		var cp *sandbox.ClonePool
 		if pooled {
 			cp = sandbox.NewClonePool(e.Cloner, 2)
@@ -142,11 +146,16 @@ func TestMeasureReplayTiming(t *testing.T) {
 		}
 		sort.Slice(walls, func(i, j int) bool { return walls[i] < walls[j] })
 		var mean []string
-		for _, name := range []string{"admission", "build", "clone", "start", "snapshot_before", "request", "monitor_stop", "snapshot_after", "observe"} {
+		for _, name := range []string{"admission", "build", "clone", "start", "step:request", "observe"} {
 			mean = append(mean, fmt.Sprintf("%s=%s", name, (sums[name]/time.Duration(n)).Round(time.Millisecond)))
 		}
-		t.Logf("warm pooled=%v n=%d: p50 %s p95 %s min %s max %s; mean phases %v", pooled, n,
-			pct(walls, 50), pct(walls, 95), walls[0].Round(time.Millisecond), walls[n-1].Round(time.Millisecond), mean)
+		if background {
+			if err := e.Background.Wait(); err != nil {
+				t.Fatalf("background teardown: %v", err)
+			}
+			e.Background = nil
+		}
+		t.Logf("warm pooled=%v background=%v n=%d: p50 %s p95 %s min %s max %s; mean phases %v", pooled, background, n, pct(walls, 50), pct(walls, 95), walls[0].Round(time.Millisecond), walls[n-1].Round(time.Millisecond), mean)
 		if cp != nil {
 			if err := cp.Close(context.Background()); err != nil {
 				t.Fatal(err)
@@ -167,4 +176,30 @@ func phases(out Outcome) string {
 		s += fmt.Sprintf("%s=%s ", p.Name, p.Duration.Round(time.Millisecond))
 	}
 	return s
+}
+
+// S08b: background teardown returns early but still removes everything and frees the slot.
+func TestBackgroundTeardownCleansUp(t *testing.T) {
+	e, reg, shas, admin := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	e.Background = &Background{}
+	e.Admission = sandbox.NewAdmission(4, 1)
+	runID := newRunID(t)
+	c := zeroInstallments("req_bg_" + runID)
+	c.Investigation = "inv_bg"
+	out, err := e.Replay(ctx, reg, shas["c1"], nil, runID, 1, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Signature.OutcomeClass != "HTTP_500_RECOVERED" {
+		t.Fatalf("signature = %+v", out.Signature)
+	}
+	if err := e.Background.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	assertNothingLeft(t, e, admin, runID)
+	if g, per := e.Admission.InUse("inv_bg"); g != 0 || per != 0 {
+		t.Fatalf("slot still held after teardown: %d/%d", g, per)
+	}
 }

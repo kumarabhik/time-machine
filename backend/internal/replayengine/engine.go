@@ -38,6 +38,10 @@ type Engine struct {
 	Admission *sandbox.Admission
 	// Pool hands out pre-warmed clones (S08). Nil means each replay clones on demand.
 	Pool *sandbox.ClonePool
+	// Background, when set, runs teardown (containers, network, clone, then the admission slot)
+	// after the outcome is returned (S08b). Nil tears down before returning. Either way the
+	// slot is released only after cleanup, and the reaper is the backstop for a crash.
+	Background *Background
 }
 
 // Prepare must run once before the first replay: it revokes default database access so each
@@ -128,13 +132,33 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 		out.Timings = append(out.Timings, Phase{name, now.Sub(last)})
 		last = now
 	}
+	// Teardown steps run in reverse order of creation, inline or in the background.
+	var teardown []func(context.Context) error
+	defer func() {
+		if len(teardown) == 0 {
+			return
+		}
+		run := func() error {
+			tctx := context.WithoutCancel(ctx)
+			var errs []error
+			for i := len(teardown) - 1; i >= 0; i-- {
+				errs = append(errs, teardown[i](tctx))
+			}
+			return errors.Join(errs...)
+		}
+		if e.Background != nil && err == nil {
+			e.Background.Go(run)
+			return
+		}
+		err = errors.Join(err, run())
+	}()
 	// Admission before any build or per-run resource; released last, after cleanup.
 	if e.Admission != nil {
 		release, err := e.Admission.Acquire(ctx, sc.Investigation)
 		if err != nil {
 			return out, err
 		}
-		defer release()
+		teardown = append(teardown, func(context.Context) error { release(); return nil })
 	}
 	mark("admission")
 	img, err := e.Docker.EnsureImage(ctx, sandbox.BuildSpec{
@@ -165,11 +189,12 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 		return out, err
 	}
 	mark("clone")
-	defer func() {
-		if derr := e.Cloner.Drop(context.WithoutCancel(ctx), clone); derr != nil {
-			err = errors.Join(err, fmt.Errorf("drop clone: %w", derr))
+	teardown = append(teardown, func(tctx context.Context) error {
+		if derr := e.Cloner.Drop(tctx, clone); derr != nil {
+			return fmt.Errorf("drop clone: %w", derr)
 		}
-	}()
+		return nil
+	})
 
 	env := maps.Clone(reg.Env)
 	if env == nil {
@@ -206,11 +231,7 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 	if err != nil {
 		return out, err
 	}
-	defer func() {
-		if cerr := sb.Cleanup(context.WithoutCancel(ctx)); cerr != nil {
-			err = errors.Join(err, cerr)
-		}
-	}()
+	teardown = append(teardown, sb.Cleanup)
 	mark("start")
 
 	sampler, err := e.Docker.StartMonitor(ctx, sb.App)

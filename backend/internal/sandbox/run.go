@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"timemachine/backend/internal/mockrec"
@@ -152,14 +154,6 @@ func (d Docker) Start(ctx context.Context, spec RunSpec) (*Sandbox, error) {
 	runnerArgs = append(runnerArgs, spec.labels("runner")...)
 	runnerArgs = append(runnerArgs, hardening(spec.RunnerLimits)...)
 	runnerArgs = append(runnerArgs, spec.RunnerImage, "serve", "-listen", ":9000", "-mock-listen", ":9001")
-	if _, err := d.Run(ctx, nil, runnerArgs...); err != nil {
-		return fail(err)
-	}
-	if spec.MockPlan != nil {
-		if err := sb.loadMockPlan(ctx, *spec.MockPlan); err != nil {
-			return fail(err)
-		}
-	}
 
 	env := map[string]string{}
 	for k, v := range spec.Env {
@@ -174,7 +168,6 @@ func (d Docker) Start(ctx context.Context, spec RunSpec) (*Sandbox, error) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-
 	appArgs := []string{"run", "-d", "--name", sb.App, "--network", sb.Network, "--network-alias", "app"}
 	appArgs = append(appArgs, spec.labels("app")...)
 	appArgs = append(appArgs, hardening(spec.AppLimits)...)
@@ -182,8 +175,24 @@ func (d Docker) Start(ctx context.Context, spec RunSpec) (*Sandbox, error) {
 		appArgs = append(appArgs, "-e", k+"="+env[k])
 	}
 	appArgs = append(appArgs, spec.AppImage)
-	if _, err := d.Run(ctx, nil, appArgs...); err != nil {
+
+	// The runner and the app start concurrently (S08b): neither needs the other to boot. The app
+	// sends no request before readiness, and readiness is checked only after the mock plan is
+	// loaded, so no request can reach the mock before its plan. A dependency call made during
+	// the app's own startup arrives before the plan and is recorded as unexpected (fail closed).
+	var wg sync.WaitGroup
+	var runnerErr, appErr error
+	wg.Add(2)
+	go func() { defer wg.Done(); _, runnerErr = d.Run(ctx, nil, runnerArgs...) }()
+	go func() { defer wg.Done(); _, appErr = d.Run(ctx, nil, appArgs...) }()
+	wg.Wait()
+	if err := errors.Join(runnerErr, appErr); err != nil {
 		return fail(err)
+	}
+	if spec.MockPlan != nil {
+		if err := sb.loadMockPlan(ctx, *spec.MockPlan); err != nil {
+			return fail(err)
+		}
 	}
 
 	readyURL := fmt.Sprintf("http://app:%d%s", spec.AppPort, spec.ReadinessPath)

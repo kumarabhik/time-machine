@@ -14,7 +14,19 @@
 
 **Work split (DEC-024):** Kiro builds the Judge, trial, agents and courtroom from [docs/KIRO_TASKS.md](docs/KIRO_TASKS.md) in `../time-machine-kiro`. Claude Code builds everything else ([docs/WORK_SPLIT.md](docs/WORK_SPLIT.md)). Kiro's progress is in [docs/KIRO_STATUS.md](docs/KIRO_STATUS.md).
 
-**Claude Code:** the session 5 batch of 10 is done (R02, S04, R03, S07, S08, M04, M05, T04, M06, Q03 → RES-024 to RES-033). Waiting for the user to choose the next batch.
+**Claude Code: batch 2 of session 5** (batch 1 done: RES-024 to RES-033)
+1. S08b faster sandbox start + async cleanup; re-measure
+2. R07 deterministic replay keys (fixed seed IDs, content-keyed evidence hash, fresh-install check)
+3. W1 worker skeleton (`backend/cmd/worker`, `internal/worker`): claim/renew/settle, sweep, reaper
+4. W2 manifest stage → feasibility → WAITING_FOR_CONTEXT or REPRODUCING
+5. W3 reproduce stage → replay results → ANALYZING / INCONCLUSIVE / COMPLETED
+6. W4 cancel finisher + progress events
+7. Q04 GET manifest / feasibility / events
+8. Q05 SSE stream
+9. R03b OOM check through the engine
+10. L08 socket proxy + F08 compose (api, worker, frontend)
+- Blocked, waiting on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM)
+- Current step: 2 (R07). Done: S08b (RES-034)
 
 ## Next up (design §34.10 order)
 

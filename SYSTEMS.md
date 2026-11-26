@@ -556,6 +556,27 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `investigation.Cancel` retries up to 5 times on `ErrConflict`, re-reading the state each time.
   - The worker side (noticing CANCELLING, cleaning up by run ID and generation, then recording CANCELLED) belongs to the worker loop with J05.
 
+### RES-034 — S08b concurrent sandbox start + optional background teardown (measured)
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024).
+- **Outcome:** DONE + MEASURED
+- **Evidence:**
+  - `go test ./internal/replayengine/ ./internal/sandbox/`: all pass. New tests:
+    - `TestBackgroundTeardownCleansUp`: nothing is left after `Wait`, and the admission slot is freed only after cleanup.
+    - `TestBackgroundCollectsErrors`.
+  - `TM_MEASURE=10`: the same payment case as RES-028, same machine.
+
+    | Mode | n | p50 | p95 | min |
+    |---|---|---|---|---|
+    | Cold (image build) | 1 | 12.2 s | — | — |
+    | Warm, no pool | 10 | **6.22 s** (was 7.69) | 6.77 s | 5.61 s |
+    | Warm, pooled | 10 | **5.99 s** (was 6.96) | 6.61 s | 5.78 s |
+    | Pooled + background teardown | 10 | 5.99 s | 7.09 s | 3.45 s |
+- **Notes:**
+  - The runner and app containers now start concurrently. The mock plan still loads before readiness, so no request can reach the mock before its plan.
+  - **Background teardown did not lower p50 under back-to-back load.** Cleanup competes for the Docker daemon with the next replay's start (start rose from 2.4 s to 3.2 s). The 3.45 s minimum shows the gain when the daemon is idle. `Engine.Background` stays opt-in and off by default. The trial (J03) can use it when cases are not back to back.
+  - Remaining F-6 gap: one case about 6 s → a trial of about 50 runs needs about 2.5 minutes on 2 sandboxes. That is inside the 5-minute cap, not the 75 s target.
+  - Reusing one sandbox per case set and swapping only the database (allowed by §33.6 for stateless services) is the next lever.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
