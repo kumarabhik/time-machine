@@ -1944,6 +1944,21 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** `bash tests/security/guard_protected_test.sh` (new) → **15 passed, 0 failed**. The 8 RES-015 cases, the 2 RQ-11 cases (they failed before the fix: exit 2, want 0), unknown and nested key names, and two non-JSON fallback cases. With Python off PATH, the K-ERR-001 payload is blocked (exit 2) by the fallback.
 - **Affects:** F04, F09, `scripts/kiro-hooks/`, `tests/security/guard_protected_test.sh`, K-ERR-001, RQ-11
 
+### DEC-036 — What an app-reported failure event looks like to the Judge
+- **Date / Day:** 2026-11-26 / session 6
+- **Category:** API/Contract / Agents-Judge
+- **Decided by:** agent (Claude Code), answering Kiro's K3 question (K-DEC-005 is provisional until this DEC)
+- **Status:** ACCEPTED
+- **Context:** Kiro's rule R5.8 lets app-reported data add a failure, never a pass (AGENTS.md Rule 5.3, DEC-018). The design never said what an app event is, so K3 used a placeholder `judge.AppEvent{Type string}` where only `"panic"` adds a `no_panic` FAIL.
+- **What exists (verified in code, not invented):** `runnerapi.Observation.AppEvents []json.RawMessage` holds the SDK events the app sent for that request, captured by the trusted runner (RES-022). Each is a `contracts/openapi.yaml` `IngestEvent`: `event_type` is one of `http_request_failed`, `http_request_completed`, `business_assertion_failed`; `response.outcome_class` is an `OutcomeClass`; `error` is a `CapturedError`. The SDK middleware (`sdk/go/middleware.go`) sends `http_request_failed` with `HTTP_500_RECOVERED` for a panic before the response, `PARTIAL_RESPONSE` for a panic after it, and also `http_request_failed` for a 5xx without a panic.
+- **Decision:**
+  1. The Judge reads app events only from `StepOutcome.Observation.AppEvents`, as `IngestEvent` JSON. It parses `event_type` and `response.outcome_class` and ignores every other field.
+  2. An event adds a `no_panic` **FAIL** for its case exactly when `event_type == "http_request_failed"` and `response.outcome_class` is `HTTP_500_RECOVERED` or `PARTIAL_RESPONSE`.
+  3. Every other event, an unknown type, or invalid JSON is ignored: never an error, never a PASS, never fills a MISSING. A 5xx without a panic is already judged from the runner's measured status (allowed status set).
+  4. `business_assertion_failed` adds nothing in v1. Its meaning per route isn't defined in any contract, so using it would be a guess.
+- **Consequence:** Kiro replaces the placeholder `AppEvent{Type}` (only `hasPanicEvent` in `judge/run.go` changes, per K-RES-003) and updates the R5.8 test from `{"type":"panic"}` to a real SDK event shape. That is a test-data change, not a weaker test, and it needs the user's OK under Rule 7.1 (Kiro should say so in its K-RES).
+- **Affects:** J04, K-DEC-005, Kiro's `backend/internal/judge`, R5.8 in `.kiro/specs/patch-court-trial/requirements.md`
+
 ## Open decisions added in v3.1
 
 | ID | Question | Options | Needed by | Status |
