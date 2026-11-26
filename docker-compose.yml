@@ -1,7 +1,8 @@
 # Time Machine — every component with one command (roadmap F08, design doc §30.3).
 #   docker compose up -d
 # Ports avoid common defaults (5432/8080/5173) so Time Machine can run next to other projects.
-# Services are added as they are built; anything commented out is not implemented yet.
+# Prerequisites for replays: bash scripts/build_images.sh, scripts/build_demo_history.py and
+# scripts/build_fixture_template.sh (they build trusted images, demo history and the fixture DB).
 name: time-machine
 
 services:
@@ -41,11 +42,79 @@ services:
       retries: 30
     restart: unless-stopped
 
-  # api:        Go control plane (Day 2–7)      -> 127.0.0.1:18080
-  # worker:     Go worker + Docker control       (Day 4+)
-  # agents:     Python agent service             (Day 5) -> 127.0.0.1:18090
-  # frontend:   React courtroom UI               (Day 2+) -> 127.0.0.1:15173
+  # Go control-plane API. No Docker access of any kind: no socket, no CLI, not on the
+  # docker-control network (review F-12, design §34.5).
+  api:
+    build: { context: ., dockerfile: infrastructure/docker/backend/Dockerfile, target: api }
+    environment:
+      TM_HTTP_ADDR: 0.0.0.0:18080
+      TM_DATABASE_URL: postgres://tm:tm@tm-db:5432/timemachine?sslmode=disable
+      TM_REPO_ROOT: /repo
+      TM_ARTIFACT_DIR: /data/artifacts
+      TM_ENV: ${TM_ENV:-dev}
+      TM_REDACTION_KEY: ${TM_REDACTION_KEY:-}
+      TM_ADMIN_TOKEN: ${TM_ADMIN_TOKEN:-dev-admin-token}
+      TM_INGEST_TOKEN: ${TM_INGEST_TOKEN:-dev-ingest-token}
+      LLM_MODE: ${LLM_MODE:-replay}
+    ports: ["127.0.0.1:18080:18080"]
+    volumes:
+      - ./:/repo:ro
+      - artifacts:/data/artifacts
+    depends_on:
+      tm-db: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Go worker: runs investigation stages. Docker only through the restricted proxy.
+  worker:
+    build: { context: ., dockerfile: infrastructure/docker/backend/Dockerfile, target: worker }
+    environment:
+      DOCKER_HOST: tcp://docker-proxy:2375
+      # Scopes sandbox labels, clone names and the reaper to this instance (ERR-028).
+      TM_INSTANCE: ${TM_INSTANCE:-compose}
+      TM_DATABASE_URL: postgres://tm:tm@tm-db:5432/timemachine?sslmode=disable
+      TM_SANDBOX_DATABASE_URL: postgres://sandbox:sandbox@sandbox-db:5432/sandbox?sslmode=disable
+      TM_INSPECTOR_DATABASE_URL: postgres://inspector:inspector@sandbox-db:5432/sandbox?sslmode=disable
+      TM_SANDBOX_DB_CONTAINER: time-machine-sandbox-db-1
+      TM_REPO_ROOT: /repo
+      TM_ARTIFACT_DIR: /data/artifacts
+      TM_MAX_SANDBOXES_PER_INVESTIGATION: ${TM_MAX_SANDBOXES_PER_INVESTIGATION:-2}
+    volumes:
+      - ./:/repo:ro
+      - artifacts:/data/artifacts
+    networks: [default, docker-control]
+    depends_on:
+      tm-db: { condition: service_healthy }
+      sandbox-db: { condition: service_healthy }
+      docker-proxy: { condition: service_started }
+    restart: unless-stopped
+
+  # The only container with the Docker socket. Forwards an allowlist and re-checks sandbox
+  # hardening on every container create (internal/dockerproxy, roadmap L08).
+  docker-proxy:
+    build: { context: ., dockerfile: infrastructure/docker/backend/Dockerfile, target: dockerproxy }
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [docker-control]
+    restart: unless-stopped
+
+  # React courtroom UI (Vite dev server; proxies /api to the API).
+  frontend:
+    build: { context: ., dockerfile: infrastructure/docker/frontend/Dockerfile }
+    environment:
+      TM_FRONTEND_HOST: 0.0.0.0
+      TM_API_TARGET: http://api:18080
+    ports: ["127.0.0.1:15173:15173"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  # agents:     Python agent service (Kiro, K8) -> 127.0.0.1:18090
+
+networks:
+  # Private: only the worker and the proxy. internal: no route out of it.
+  docker-control:
+    internal: true
 
 volumes:
   tm-db-data:
   sandbox-db-data:
+  artifacts:

@@ -693,6 +693,33 @@ These are the important decisions already made in design doc v3.0. They are the 
   - **Honest limit, measured:** the sampled memory peak (26.7 MB) missed the spike. `docker stats` samples about once a second, and the allocation was killed between samples. The kernel's OOM flag is the authoritative signal, and the Judge must use `OOMKilled` / `RESOURCE_KILLED`, never the sampled peak, for verdicts. The peak is for display only.
   - This also shows the warden passes the child's death through: the container exits 137 instead of hanging with a live PID 1.
 
+### RES-043 — L08 restricted Docker proxy + F08 compose (api, worker, proxy, frontend)
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024, DEC-028).
+- **Outcome:** DONE for L08. F08 is complete except the agents service (Kiro, K8).
+- **Evidence:**
+  - `go test ./internal/dockerproxy/`: pass.
+    - Route allowlist: 22 allowed and 21 refused paths, including `..` tricks and BuildKit tunnels.
+    - 17 kinds of weak container are refused; a hardened container is accepted.
+    - Exec and build checks.
+    - An HTTP filter test against a fake daemon (bodies forwarded intact; refusals return 403 JSON).
+  - `bash tests/deploy/check_isolation.sh`: **15 passed, 0 failed.**
+    - API, frontend and the frontend's `/api` proxy answer.
+    - The API has no socket, no CLI, and can't resolve docker-proxy.
+    - The worker has no socket and reaches daemon 29.2.1 only through the proxy.
+    - The proxy refuses volumes, a privileged container, a host mount, an unhardened container and attach, and allows a hardened container.
+  - `bash tests/deploy/e2e_reproduce.sh`: the **containerized worker replays the demo incident through the proxy**.
+    - States: QUEUED → COLLECTING_EVIDENCE → BUILDING_MANIFEST → feasibility → REPRODUCING → replay_result **MATCHED** → **COMPLETED**.
+    - 0 leftover containers.
+  - Bugs found and fixed on the way:
+    - The API image lacked git (commit import).
+    - The frontend `/app` was root-owned, so Vite failed with EACCES.
+    - The artifacts volume was root-owned, so evidence snapshots failed. The images now pre-create it owned by uid 10001, and the existing volume was fixed with a one-off chown.
+    - ERR-028: a reaper without an owner destroyed other runs.
+  - Full backend suite, with the compose worker running: 21 packages ok. Frontend: typecheck, lint and 23 tests ok.
+- **Notes:**
+  - Prerequisites (documented in docker-compose.yml): `scripts/build_images.sh`, the demo history and the fixture template.
+  - The frontend runs the Vite dev server in compose. A static production build is for L02 hosting.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1022,6 +1049,32 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** `go test ./internal/stages/` (with Docker): 7 pass, including c1 MATCHED → COMPLETED and c0 MISMATCHED → INCONCLUSIVE.
 - **Prevention:** stage fixtures copy observed SDK output; they are never abbreviated. The strictness is a feature: a partial stack can't pass as the same failure.
 
+### ERR-028 — The compose worker's reaper destroyed another instance's sandboxes (test suite runs)
+- **Date / Day:** 2026-11-26 / session 5
+- **Area / Roadmap ID:** Sandbox / S06, W1, L08
+- **Status:** FIXED
+- **Symptom:** with the compose stack running, `go test ./...` failed in `replayengine` and `stages`: networks, containers and clone databases vanished mid-test.
+- **Error output:**
+  ```text
+  inspector: cannot observe database: ... database "run_g2_336f9899_g1" does not exist (SQLSTATE 3D000)
+  docker: Error response from daemon: failed to set up container networking: network tm-net-g2_e598c105-g1 not found
+  cleanup g2_344566b3/g1: docker rm: ... removal of container 51a2abd54ed2 is already in progress
+  cleanup job_d905a3c7024b72eb/g1: docker network: ... network bd10220e60c8 not found
+  ```
+- **Root cause (verified by the pattern):** `Reap` treated every `tm.run`-labelled container and network, and every `run_*` database on the server, as its own. It kept only runs active in **its** job table. The test suite's runs (and any second Time Machine instance on the same daemon or sandbox-db) are unknown to it, so they were reaped while running. That breaks §33.9: cleanup must target exact run IDs and generations, never "everything I don't recognise".
+- **Fix:**
+  - Every container and network now carries `tm.owner=<instance>` (`RunSpec.Owner`, `Engine.Owner`).
+  - Clone databases are named `run_<OwnerTag>_<run>_g<gen>`, and pool clones carry the same tag.
+  - `Reap` now requires an owner. It filters containers and networks by that label and databases by that tag, and refuses to run without one.
+  - The worker's instance is `TM_INSTANCE` (compose: `compose`).
+  - The flaky worker test now waits for the job's actual state instead of 300 ms.
+- **Verification:**
+  - `TestReaperRemovesOnlyInactive` was rewritten. Our inactive run is reaped. Our live run survives, and so does **another owner's inactive run**. An owner-less reap is refused.
+  - The full `go test ./...` (21 packages, both databases, Docker) is **all ok while the compose worker runs alongside**, which is the exact condition that failed.
+  - `tests/deploy/e2e_reproduce.sh` reaches COMPLETED / MATCHED, and 0 compose-owned containers are left.
+- **Prevention:** cleanup is scoped by owner as well as by run and generation. Tests run with no owner, and a production reaper can never see them.
+- **Also seen:** `TestWorkerRunDoesHousekeepingAndStops` failed (`inv=QUEUED job=RUNNING`) under the same load. It assumed a job finishes within 300 ms, a timing assumption in the test.
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
@@ -1341,6 +1394,23 @@ These are the important decisions already made in design doc v3.0. They are the 
   - The same evidence gets the same IDs on every fresh install, so fixtures and recorded responses keyed by them replay anywhere.
   - Replay keys still hash content, never IDs (`internal/agentkey`).
 - **Affects:** R07, I05, T02, I06, A02 (Kiro's agent service consumes `replay_key` from the worker)
+
+### DEC-028 — Restricted Docker proxy of our own; classic builder behind it; owner-scoped cleanup
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Security / Architecture
+- **Decided by:** agent (Claude Code), implementing review F-12 / design §34.4.9, §34.5
+- **Status:** ACCEPTED
+- **Decision:**
+  1. **`cmd/dockerproxy` is a small standard-library Go proxy**, not a third-party image. It is the only container with the Docker socket, and it sits on an `internal` compose network shared only with the worker.
+     - It forwards an allowlist of API routes: build, container create/start/inspect/logs/stats/delete, exec, networks, image inspect, ping, version and info.
+     - **It re-checks every container create** for the S02 hardening: read-only rootfs, cap-drop ALL, no-new-privileges, memory = swap, pids limit, non-root user, no privileged mode, binds, mounts, devices or host namespaces, and tm labels. Exec must be non-root and non-privileged.
+     - Builds must use `--network none` with no build args.
+     - Volumes, swarm, plugins, archive, commit, export, prune, events and attach are refused.
+  2. **The worker builds with the classic builder** (`DOCKER_BUILDKIT=0`). BuildKit's `/session` and `/grpc` tunnel arbitrary builder calls past any build check, so the proxy refuses them. The classic builder is deprecated but still works on Docker 29.2.1 (verified). If a future Docker removes it, the fallback is BuildKit with a builder entitlement check, logged as a new DEC.
+  3. **The API container has no Docker access of any kind**: no socket, no CLI, and not on the proxy network. It runs as non-root uid 10001.
+  4. **Sandbox cleanup is scoped by owner** (ERR-028): the `tm.owner` label plus an owner tag in clone names.
+- **Alternatives:** tecnativa/docker-socket-proxy. Rejected: it filters by path only and can't refuse a privileged container create, and it is one more external image.
+- **Affects:** L08, F08, S01, S06, L02
 
 ## Open decisions added in v3.1
 

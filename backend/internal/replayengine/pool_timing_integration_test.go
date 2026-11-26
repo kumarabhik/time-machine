@@ -49,13 +49,15 @@ func TestClonePoolLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
+	owner := "test-" + newRunID(t)
 	cp := sandbox.NewClonePool(e.Cloner, 2)
+	cp.Tag = sandbox.OwnerTag(owner)
 	cp.Start(ctx)
-	probe := cp.Prefix()
+	probe := cp.Tag + "_" + cp.Prefix()
 	waitPoolReady(t, admin, probe, 2)
 
 	// The reaper with the pool as "active" keeps its clones.
-	if _, err := e.Docker.Reap(ctx, e.Cloner, e.DBContainer, cp.Owns); err != nil {
+	if _, err := e.Docker.Reap(ctx, e.Cloner, e.DBContainer, owner, cp.Owns); err != nil {
 		t.Fatal(err)
 	}
 	if n := countDBs(t, admin, "run_"+probe+"%"); n < 2 {

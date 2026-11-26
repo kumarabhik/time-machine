@@ -2,6 +2,8 @@ package sandbox
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -24,11 +26,19 @@ type ReapReport struct {
 // lease expired, a cleanup failed). active is decided from the job table by the caller, never
 // from the sandbox itself (S06, §33.10). A database named run_<id>_g<gen> is dropped when that
 // generation is inactive.
-func (d Docker) Reap(ctx context.Context, c *Cloner, dbContainer string, active func(RunRef) bool) (ReapReport, error) {
+//
+// Only resources of owner are considered: containers and networks labelled tm.owner=<owner>, and
+// databases named with OwnerTag(owner). Another instance's runs, or a test suite's, sharing the
+// same Docker daemon or database server are never touched (ERR-028).
+func (d Docker) Reap(ctx context.Context, c *Cloner, dbContainer, owner string, active func(RunRef) bool) (ReapReport, error) {
 	var rep ReapReport
+	if owner == "" {
+		return rep, errors.New("sandbox: refusing to reap without an owner")
+	}
+	tag := OwnerTag(owner)
 	seen := map[RunRef]bool{}
 	for _, kind := range [][]string{{"ps", "-a"}, {"network", "ls"}} {
-		args := append(append([]string{}, kind...), "--filter", "label="+LabelRun,
+		args := append(append([]string{}, kind...), "--filter", "label="+LabelRun, "--filter", "label="+LabelOwner+"="+owner,
 			"--format", `{{.Label "`+LabelRun+`"}} {{.Label "`+LabelGeneration+`"}}`)
 		out, err := d.Run(ctx, nil, args...)
 		if err != nil {
@@ -59,7 +69,7 @@ func (d Docker) Reap(ctx context.Context, c *Cloner, dbContainer string, active 
 	}
 
 	if c != nil {
-		rows, err := c.Admin.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE 'run\_%'`)
+		rows, err := c.Admin.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE $1`, "run\\_"+tag+"\\_%")
 		if err != nil {
 			return rep, errors.Join(append(errs, err)...)
 		}
@@ -74,7 +84,7 @@ func (d Docker) Reap(ctx context.Context, c *Cloner, dbContainer string, active 
 		}
 		rows.Close()
 		for _, name := range names {
-			ref, ok := parseCloneName(name)
+			ref, ok := parseCloneName("run_" + strings.TrimPrefix(name, "run_"+tag+"_"))
 			if !ok || active(ref) {
 				continue
 			}
@@ -107,3 +117,13 @@ func parseCloneName(name string) (RunRef, bool) {
 
 // String is used in logs.
 func (r RunRef) String() string { return fmt.Sprintf("%s/g%d", r.RunID, r.Generation) }
+
+// OwnerTag is the short, name-safe form of an owner put in front of clone names:
+// run_<tag>_<runID>_g<gen>. "" for no owner.
+func OwnerTag(owner string) string {
+	if owner == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(owner))
+	return "o" + hex.EncodeToString(sum[:])[:8]
+}

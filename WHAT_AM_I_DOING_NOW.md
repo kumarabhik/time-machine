@@ -14,24 +14,14 @@
 
 **Work split (DEC-024):** Kiro builds the Judge, trial, agents and courtroom from [docs/KIRO_TASKS.md](docs/KIRO_TASKS.md) in `../time-machine-kiro`. Claude Code builds everything else ([docs/WORK_SPLIT.md](docs/WORK_SPLIT.md)). Kiro's progress is in [docs/KIRO_STATUS.md](docs/KIRO_STATUS.md).
 
-**Claude Code: batch 2 of session 5** (batch 1 done: RES-024 to RES-033)
-1. S08b faster sandbox start + async cleanup; re-measure
-2. R07 deterministic replay keys (fixed seed IDs, content-keyed evidence hash, fresh-install check)
-3. W1 worker skeleton (`backend/cmd/worker`, `internal/worker`): claim/renew/settle, sweep, reaper
-4. W2 manifest stage → feasibility → WAITING_FOR_CONTEXT or REPRODUCING
-5. W3 reproduce stage → replay results → ANALYZING / INCONCLUSIVE / COMPLETED
-6. W4 cancel finisher + progress events
-7. Q04 GET manifest / feasibility / events
-8. Q05 SSE stream
-9. R03b OOM check through the engine
-10. L08 socket proxy + F08 compose (api, worker, frontend)
-- Blocked, waiting on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM)
-- Current step: 10 (L08+F08). Done: S08b (RES-034), R07 Go side (RES-035), W1 (RES-036), W2 (RES-037), W3 (RES-038), W4 (RES-039), Q04 part (RES-040), Q05 (RES-041), R03b (RES-042)
+**Claude Code:** session 5 batches 1 and 2 are done (RES-024 to RES-043). The stack runs end to end with `docker compose up -d`: an incident replays through the containerized worker and the restricted Docker proxy.
+- Open: R07 CI check (needs Kiro K8), Q04 trial endpoints (need Kiro's Judge), F08 agents service (Kiro K8).
+- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM).
 
 ## Next up (design §34.10 order)
 
 1. **Kiro:** K1–K10 (J04, J01, J02, J03, J09, A01/A02/A08, U04).
-2. **Claude Code, next batch (proposed):**
+2. **Claude Code, next batch (proposed):** wire Kiro's trial into the worker once K3 to K7 land, then J07 counterfactual, J08 ledger and certificate, L01 regression export, D08 injection trial, I09 ingest measurement. Earlier list (mostly done):
    - R07 fixed seed IDs + content-keyed cache
    - F-6 timing wins: parallel container start, cleanup off the critical path
    - the worker loop: manifest stage, then WAITING_FOR_CONTEXT, the cancel finisher and replay results, with J05 hooks for Kiro
@@ -76,3 +66,5 @@
   - Work split with Kiro (DEC-024; docs/WORK_SPLIT.md, docs/KIRO_TASKS.md; worktree ../time-machine-kiro).
   - Built R02, S04, R03, S07, S08, M04, M05, T04, M06, Q03 (RES-024 to RES-033, DEC-025, DEC-026, ERR-026).
   - Measured warm replay p50 6.96 s (n=10).
+  - Batch 2: S08b, R07 (Go), W1 to W4 worker + stages, Q04 reads, Q05 SSE, R03b OOM, L08 proxy + F08 compose (RES-034 to RES-043, DEC-027, DEC-028, ERR-027, ERR-028).
+  - Compose stack: `docker compose up -d`, then `bash tests/deploy/check_isolation.sh` (15/15) and `bash tests/deploy/e2e_reproduce.sh` (COMPLETED / MATCHED).

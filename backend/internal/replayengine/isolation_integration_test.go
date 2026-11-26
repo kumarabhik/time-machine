@@ -160,32 +160,46 @@ func TestReaperRemovesOnlyInactive(t *testing.T) {
 	e, _, _, pool := g2Engine(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	dead, live := newRunID(t), newRunID(t)
-	for _, run := range []string{dead, live} {
+	owner, other := "test-"+newRunID(t), "other-"+newRunID(t)
+	dead, live, foreign := newRunID(t), newRunID(t), newRunID(t)
+	clone := func(o, run string) string {
+		return "run_" + sandbox.OwnerTag(o) + "_" + run + "_g1"
+	}
+	for _, r := range []struct{ owner, run string }{{owner, dead}, {owner, live}, {other, foreign}} {
 		if _, err := e.Docker.Run(ctx, nil, "network", "create", "--internal",
-			"--label", sandbox.LabelRun+"="+run, "--label", sandbox.LabelGeneration+"=1", "tm-net-"+run+"-g1"); err != nil {
+			"--label", sandbox.LabelRun+"="+r.run, "--label", sandbox.LabelGeneration+"=1",
+			"--label", sandbox.LabelOwner+"="+r.owner, "tm-net-"+r.run+"-g1"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.Cloner.New(ctx, run+"_g1"); err != nil {
+		if _, err := e.Cloner.New(ctx, sandbox.OwnerTag(r.owner)+"_"+r.run+"_g1"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	defer e.Docker.CleanupRun(context.Background(), live, 1, "")
-	defer e.Cloner.Drop(context.Background(), sandbox.Clone{Database: "run_" + live + "_g1", Role: "run_" + live + "_g1"})
+	for _, r := range []struct{ owner, run string }{{owner, live}, {other, foreign}} {
+		defer e.Docker.CleanupRun(context.Background(), r.run, 1, "")
+		defer e.Cloner.Drop(context.Background(), sandbox.Clone{Database: clone(r.owner, r.run), Role: clone(r.owner, r.run)})
+	}
 
-	// Only our two runs are judged; anything else on this host is treated as active.
-	rep, err := e.Docker.Reap(ctx, e.Cloner, e.DBContainer, func(r sandbox.RunRef) bool { return r.RunID != dead })
+	// Our owner's reaper judges only our runs. The foreign run is inactive too, but it belongs
+	// to another instance and must survive (ERR-028).
+	rep, err := e.Docker.Reap(ctx, e.Cloner, e.DBContainer, owner, func(r sandbox.RunRef) bool { return r.RunID == live })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Runs) != 1 || rep.Runs[0].RunID != dead || len(rep.Databases) != 1 || rep.Databases[0] != "run_"+dead+"_g1" {
+	if len(rep.Runs) != 1 || rep.Runs[0].RunID != dead || len(rep.Databases) != 1 || rep.Databases[0] != clone(owner, dead) {
 		t.Fatalf("report %+v", rep)
 	}
-	if e.Docker.Exists(ctx, "network", "tm-net-"+dead+"-g1") || !e.Docker.Exists(ctx, "network", "tm-net-"+live+"-g1") {
+	if e.Docker.Exists(ctx, "network", "tm-net-"+dead+"-g1") || !e.Docker.Exists(ctx, "network", "tm-net-"+live+"-g1") ||
+		!e.Docker.Exists(ctx, "network", "tm-net-"+foreign+"-g1") {
 		t.Fatal("reaper touched the wrong network")
 	}
-	var n int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_database WHERE datname = $1", "run_"+live+"_g1").Scan(&n); err != nil || n != 1 {
-		t.Fatalf("live clone must survive: n=%d err=%v", n, err)
+	for _, name := range []string{clone(owner, live), clone(other, foreign)} {
+		var n int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_database WHERE datname = $1", name).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%s must survive: n=%d err=%v", name, n, err)
+		}
+	}
+	if _, err := e.Docker.Reap(ctx, e.Cloner, e.DBContainer, "", func(sandbox.RunRef) bool { return false }); err == nil {
+		t.Fatal("a reaper without an owner must refuse to run")
 	}
 }

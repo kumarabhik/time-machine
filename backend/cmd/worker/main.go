@@ -61,7 +61,9 @@ func run(log *slog.Logger) error {
 	}
 	defer sandboxPool.Close()
 
-	perInv, _ := strconv.Atoi(env("TM_SANDBOXES_PER_INVESTIGATION", strconv.Itoa(sandbox.DefaultPerInvestigation)))
+	// The instance name scopes labels, clone names and the reaper (ERR-028).
+	owner := env("TM_INSTANCE", "timemachine")
+	perInv, _ := strconv.Atoi(env("TM_MAX_SANDBOXES_PER_INVESTIGATION", strconv.Itoa(sandbox.DefaultPerInvestigation)))
 	global, _ := strconv.Atoi(env("TM_SANDBOXES_GLOBAL", "4"))
 	engine := &replayengine.Engine{
 		Docker:      sandbox.Docker{},
@@ -72,11 +74,13 @@ func run(log *slog.Logger) error {
 		RepoRoot:    root,
 		Inspector:   &inspector.Inspector{BaseURL: env("TM_INSPECTOR_DATABASE_URL", "postgres://inspector:inspector@127.0.0.1:55433/sandbox?sslmode=disable")},
 		Admission:   sandbox.NewAdmission(global, perInv),
+		Owner:       owner,
 	}
 	if err := engine.Prepare(ctx); err != nil {
 		return fmt.Errorf("harden sandbox database: %w", err)
 	}
 	clones := sandbox.NewClonePool(engine.Cloner, 2)
+	clones.Tag = sandbox.OwnerTag(owner)
 	clones.Start(ctx)
 	engine.Pool = clones
 	defer func() {
@@ -112,7 +116,7 @@ func run(log *slog.Logger) error {
 				return err
 			},
 			func(ctx context.Context) error {
-				rep, err := engine.Docker.Reap(ctx, engine.Cloner, engine.DBContainer, func(ref sandbox.RunRef) bool {
+				rep, err := engine.Docker.Reap(ctx, engine.Cloner, engine.DBContainer, owner, func(ref sandbox.RunRef) bool {
 					return clones.Owns(ref) || stages.RunActive(ctx, pool, ref)
 				})
 				if len(rep.Runs) > 0 || len(rep.Databases) > 0 {

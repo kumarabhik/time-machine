@@ -188,15 +188,29 @@ func TestWorkerRunDoesHousekeepingAndStops(t *testing.T) {
 	w := newWorker(pool, advance)
 	w.HousekeepingEvery = 20 * time.Millisecond
 	w.Housekeeping = []func(context.Context) error{func(context.Context) error { sweeps.Add(1); return nil }}
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	if err := w.Run(ctx); err != nil {
-		t.Fatal(err)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- w.Run(ctx) }()
+	// Wait for the outcome itself, not a fixed time (ERR-028: 300 ms was too short under load).
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		inv, js, _ := state(t, pool, job)
+		if inv == "COLLECTING_EVIDENCE" && js == "COMPLETED" && sweeps.Load() >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("after 10s: inv=%s job=%s sweeps=%d", inv, js, sweeps.Load())
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	if inv, js, _ := state(t, pool, job); inv != "COLLECTING_EVIDENCE" || js != "COMPLETED" {
-		t.Fatalf("inv=%s job=%s", inv, js)
-	}
-	if sweeps.Load() < 2 {
-		t.Fatalf("housekeeping ran %d times", sweeps.Load())
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not stop after cancel")
 	}
 }

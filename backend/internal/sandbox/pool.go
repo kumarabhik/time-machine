@@ -17,6 +17,9 @@ import (
 type ClonePool struct {
 	Cloner *Cloner
 	Size   int
+	// Tag is the owner tag (OwnerTag) in front of clone names; set it before Start so the
+	// owner's reaper recognises the clones.
+	Tag string
 
 	id      string // per pool instance; a new worker never claims an old pool's clones
 	ready   chan Clone
@@ -66,7 +69,11 @@ func (p *ClonePool) fill(ctx context.Context) {
 
 // nextName is <pool id>n<seq>; the clone is run_<name>_g0, the shape the reaper parses.
 func (p *ClonePool) nextName() string {
-	return p.Prefix() + strconv.FormatInt(p.seq.Add(1), 10) + "_g0"
+	name := p.Prefix() + strconv.FormatInt(p.seq.Add(1), 10) + "_g0"
+	if p.Tag != "" {
+		name = p.Tag + "_" + name
+	}
+	return name
 }
 
 // Get returns a pre-warmed clone if one is ready (warm == true), otherwise creates one now.

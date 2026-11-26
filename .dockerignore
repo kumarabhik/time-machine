@@ -1,0 +1,7 @@
+**/node_modules
+var/
+.git
+.env
+**/.venv
+warden/build*
+frontend/dist

@@ -63,6 +63,12 @@ All of these are built and tested (SYSTEMS.md RES-022 to RES-033).
 | Lifecycle | `investigation.Start`, `investigation.Cancel`, `(*investigation.Starter).SubmitContext`, `investigation.Transition` | Trial loop (J05) |
 | Manifest | `contracts/manifest.schema.json`, `collector.Build`, `collector.Store` | Trial |
 
+**Where the trial plugs in (W1–W4, RES-036–039):**
+- The worker (`internal/worker`) runs stages from the job queue.
+- After a MATCHED baseline in `reproduce_and_repair` mode, the reproduce stage (`internal/stages/reproduce.go`) moves the investigation to ANALYZING.
+- When Kiro's trial package is ready, Claude Code adds the `trial` job to that transition and registers Kiro's handler in `stages.Deps.Handlers()`. The handler has the `worker.Handler` shape: it returns a `worker.Result` whose `Write` runs inside the completion transaction, uses `investigation.Move` for transitions, and uses `investigation.AppendEvent` for progress.
+- Kiro does not edit `internal/stages` or `internal/worker`.
+
 Errors that mean "infrastructure, no verdict": `sandbox.ErrInfra`, `inspector.ErrInspect`, `inspector.ErrIncomparable`.
 
 - Kiro imports these packages and never edits them. If the Judge needs a field that doesn't exist, Kiro writes a request in `docs/KIRO_STATUS.md` under "Requests to Claude Code".

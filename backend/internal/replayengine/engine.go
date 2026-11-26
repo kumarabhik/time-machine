@@ -42,6 +42,9 @@ type Engine struct {
 	// after the outcome is returned (S08b). Nil tears down before returning. Either way the
 	// slot is released only after cleanup, and the reaper is the backstop for a crash.
 	Background *Background
+	// Owner names this Time Machine instance (label tm.owner, clone-name tag) so its reaper
+	// never touches another instance's runs (ERR-028). "" for tests and tools.
+	Owner string
 }
 
 // Prepare must run once before the first replay: it revokes default database access so each
@@ -183,7 +186,11 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 	if e.Pool != nil {
 		clone, out.WarmClone, err = e.Pool.Get(ctx)
 	} else {
-		clone, err = e.Cloner.New(ctx, runID+"_g"+strconv.Itoa(generation))
+		key := runID + "_g" + strconv.Itoa(generation)
+		if tag := sandbox.OwnerTag(e.Owner); tag != "" {
+			key = tag + "_" + key
+		}
+		clone, err = e.Cloner.New(ctx, key)
 	}
 	if err != nil {
 		return out, err
@@ -227,6 +234,7 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 		ReadinessPath: reg.Runtime.ReadinessPath,
 		Env:           env,
 		MockPlan:      plan,
+		Owner:         e.Owner,
 	})
 	if err != nil {
 		return out, err

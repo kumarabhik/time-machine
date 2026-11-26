@@ -173,7 +173,7 @@ Rules:
 - [ ] L05 Video < 3 min + backup take — Day 8
 - [ ] L06 README, Kiro write-up, draft submission → **G4** Day 8; final → **G5** Day 10
 - [ ] L07 Blog + social `#KiroweenHackathon26` — Day 8
-- [ ] L08 Restricted Docker socket proxy: only the worker reaches Docker; the API container has no socket (review F-12) — Day 7
+- [x] L08 Restricted Docker socket proxy: only the worker reaches Docker; the API container has no socket (review F-12) — Day 7
 
 ---
 

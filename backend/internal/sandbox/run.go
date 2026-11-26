@@ -21,6 +21,9 @@ const (
 	LabelRun        = "tm.run"
 	LabelGeneration = "tm.gen"
 	LabelRole       = "tm.role"
+	// LabelOwner names the Time Machine instance that created a resource; a reaper only ever
+	// touches its own (ERR-028).
+	LabelOwner = "tm.owner"
 )
 
 // Limits are the per-container resource limits (§10.3, S02). They are never relaxed to make
@@ -53,6 +56,9 @@ type RunSpec struct {
 	AppLimits     Limits
 	RunnerLimits  Limits
 	ReadyTimeout  time.Duration
+	// Owner is the Time Machine instance that owns this run (label tm.owner); "" for tools
+	// and tests that clean up after themselves.
+	Owner string
 	// MockPlan, when set, is loaded into the runner's strict mock before the app starts (S04).
 	MockPlan *mockrec.Plan
 }
@@ -75,11 +81,15 @@ type ContainerState struct {
 }
 
 func (s RunSpec) labels(role string) []string {
-	return []string{
+	l := []string{
 		"--label", LabelRun + "=" + s.RunID,
 		"--label", LabelGeneration + "=" + strconv.Itoa(s.Generation),
 		"--label", LabelRole + "=" + role,
 	}
+	if s.Owner != "" {
+		l = append(l, "--label", LabelOwner+"="+s.Owner)
+	}
+	return l
 }
 
 // hardening is the S02 flag set shared by every guest container.
