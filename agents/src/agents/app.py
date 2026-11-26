@@ -3,20 +3,26 @@
 from __future__ import annotations
 
 import os
+import random
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from pydantic import ValidationError
 
+from agents.clock import SystemClock
 from agents.idempotency import IdempotencyConflict, IdempotencyStore
-from agents.provider import FakeProvider
+from agents.provider import create_provider
 from agents.service import AgentService
 
 app = FastAPI(title="Time Machine Agent Service")
 data_dir = Path(os.environ.get("AGENT_DATA_DIR", "var/agents"))
+clock = SystemClock()
+provider = create_provider(os.environ.get("LLM_PROVIDER", "fake"), clock, random.Random())
 service = AgentService(
-    FakeProvider(), idempotency=IdempotencyStore(data_dir / "idempotency.sqlite3")
+    provider,
+    idempotency=IdempotencyStore(data_dir / "idempotency.sqlite3"),
+    clock=clock,
 )
 
 

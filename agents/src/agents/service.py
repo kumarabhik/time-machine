@@ -20,8 +20,13 @@ from agents.contracts_gen.agent_io import (
     ProsecutorRequest,
     ProsecutorResponse,
 )
-from agents.idempotency import IdempotencyStore
-from agents.provider import Provider
+from agents.idempotency import IdempotencyStore, IdempotencyUncertain, OutcomeUncertain
+from agents.provider import (
+    Provider,
+    ProviderOutcomeUnknown,
+    ProviderTransientError,
+    ProviderUnavailableError,
+)
 from agents.replay import RecordingStore, RecordingUnavailable, unavailable_error
 
 REQUEST_MODELS: dict[str, type[BaseModel]] = {
@@ -70,8 +75,16 @@ class AgentService:
             return await self._invoke(request, role, response_model)
 
         if self._idempotency is None:
-            return await execute()
-        return await self._idempotency.run(request.meta.idempotency_key, raw_request, execute)
+            try:
+                return await execute()
+            except OutcomeUncertain:
+                return self._uncertain_error()
+        try:
+            return await self._idempotency.run(request.meta.idempotency_key, raw_request, execute)
+        except IdempotencyUncertain:
+            return self._uncertain_error()
+        except OutcomeUncertain:
+            return self._uncertain_error()
 
     async def _invoke(
         self,
@@ -109,6 +122,25 @@ class AgentService:
                 return response
         except ProviderTimeoutError:
             return self._timeout_error()
+        except ProviderOutcomeUnknown as exc:
+            raise OutcomeUncertain from exc
+        except ProviderTransientError as exc:
+            code = (
+                ErrorCode.PROVIDER_RATE_LIMITED
+                if exc.rate_limited
+                else ErrorCode.PROVIDER_UNAVAILABLE
+            )
+            return AgentError(
+                error_code=code,
+                message=str(exc),
+                retryable=True,
+            ).model_dump(mode="json", exclude_none=True)
+        except ProviderUnavailableError as exc:
+            return AgentError(
+                error_code=ErrorCode.PROVIDER_UNAVAILABLE,
+                message=str(exc),
+                retryable=False,
+            ).model_dump(mode="json", exclude_none=True)
         raise AssertionError("Output validation loop did not return")
 
     async def _within_deadline(self, call: Awaitable[T], deadline: float) -> T:
@@ -135,4 +167,12 @@ class AgentService:
             error_code=ErrorCode.PROVIDER_TIMEOUT,
             message="Provider call exceeded its deadline.",
             retryable=True,
+        ).model_dump(mode="json", exclude_none=True)
+
+    @staticmethod
+    def _uncertain_error() -> dict[str, Any]:
+        return AgentError(
+            error_code=ErrorCode.PROVIDER_UNAVAILABLE,
+            message="Provider call outcome is UNCERTAIN; this idempotency key will not be retried.",
+            retryable=False,
         ).model_dump(mode="json", exclude_none=True)

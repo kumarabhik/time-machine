@@ -5,7 +5,7 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C4 - provider adapter, timeouts, and retries / A07
+- Step: C5 - Detective role / A03
 - Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
@@ -33,6 +33,12 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Outcome:** DONE
 - **Evidence:** `uv run ruff format --check src tests` → 10 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **12 passed**.
 - **Notes:** SQLite stores responses across service restarts, rejects body reuse with a different request, and an injected clock enforces deadlines while cancelling timed-out provider calls. A contract request for a distinct idempotency conflict error is pending with Claude Code.
+
+### C-RES-004 — C4 provider adapter and bounded retries (A07)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** Python 3.12; `uv run ruff format --check src tests` → 11 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **15 passed**.
+- **Notes:** Only the fake provider is configured; other provider names return `PROVIDER_UNAVAILABLE`. Transient failures get three total attempts with exponential full jitter. Ambiguous calls persist as `UNCERTAIN` and are not retried for that idempotency key.
 
 ## Errors (C-ERR-###)
 
@@ -69,6 +75,17 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Verification:** Rerun completed: pytest **12 passed** and strict Mypy passed for 9 source files.
 - **Prevention:** Keep heterogeneous task coordination typed at the common future interface.
 
+### C-ERR-004 — Ruff flagged a provider factory branch
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A07
+- **Status:** FIXED
+- **Symptom:** The first C4 lint check reported one style violation.
+- **Error output:** `SIM108 Use ternary operator ...` in `src/agents/provider.py`; `Found 1 error.`
+- **Root cause:** The provider factory used an if/else assignment Ruff's configured rule disallows.
+- **Fix:** Rewrote the selection as a typed conditional expression.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` all pass; **15 passed**.
+- **Prevention:** Run the configured checks at each step boundary.
+
 ## Decisions (C-DEC-###)
 
 ### C-DEC-001 — Portable replay recording filenames
@@ -78,3 +95,11 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Status:** ACCEPTED
 - **Decision:** Store the validated replay key `sha256:<digest>` using a reversible colon-to-hyphen filename mapping because Windows does not permit `:` in a path component. The response's `meta.replay_key` must exactly equal the worker-supplied key before it is returned.
 - **Affects:** A02, `agents/src/agents/replay.py`
+
+### C-DEC-002 — Bounded provider retry policy
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Category:** Agents/Judge
+- **Decided by:** agent, following the user-provided C4 requirements
+- **Status:** ACCEPTED
+- **Decision:** Retry known transient provider failures for at most three total attempts, using exponential full jitter starting at a 200 ms cap. Temperature stays at 0. Ambiguous outcomes are persisted as `UNCERTAIN` and never silently retried (design §33.9).
+- **Affects:** A07/A08, `agents/src/agents/provider.py`, `agents/src/agents/idempotency.py`
