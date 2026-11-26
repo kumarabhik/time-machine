@@ -30,6 +30,32 @@ class RecordingUnavailable(Exception):
     """The exact requested recording is missing or unusable."""
 
 
+class ReplayCompletenessError(RecordingUnavailable):
+    """A required replay key has no usable recording."""
+
+
+def check_required_recordings(store: RecordingStore, keys_file: Path) -> int:
+    """Load every listed key, stopping at the first missing or invalid recording."""
+    checked = 0
+    for line_number, raw_line in enumerate(keys_file.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 2:
+            raise ValueError(f"Invalid required replay key at {keys_file}:{line_number}.")
+        role, replay_key = parts
+        try:
+            store.load(role, replay_key)
+        except RecordingUnavailable as exc:
+            raise ReplayCompletenessError(
+                f"RECORDED_RESPONSE_UNAVAILABLE for {role} {replay_key} "
+                f"(required-keys line {line_number})."
+            ) from exc
+        checked += 1
+    return checked
+
+
 class RecordingStore:
     def __init__(self, root: Path) -> None:
         self.root = root

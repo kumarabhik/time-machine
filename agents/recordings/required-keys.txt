@@ -1,0 +1,3 @@
+# Claude Code fills this with exact role/key pairs supplied by the Go worker.
+# Format: <role> <sha256:64-lowercase-hex>
+# Do not calculate or guess these keys.

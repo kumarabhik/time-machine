@@ -14,6 +14,25 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 <!-- A contracts/ change, a compose service, a generated-model refresh. One bullet each, with the reason. -->
 - Add `IDEMPOTENCY_KEY_REUSED` to `AgentError.error_code` in `contracts/agent-io.schema.json` and regenerate `agents/src/agents/contracts_gen/agent_io.py`. C3 requires a distinct error when one idempotency key is reused with a different request body; Codex does not own `contracts/` or generated clients.
 - Align Prosecutor case IDs across `contracts/agent-io.schema.json` and `contracts/case-suite.schema.json`: agent output currently requires `P<n>`, while CaseSuite permits only `PT<n>`, `PR<n>`, `H<n>`, or `HR<n>`. C6 validates the common case structure after mapping IDs for that schema check; a contract update would remove this adapter.
+- Add the `agents` service to `docker-compose.yml` with the shared contract schema mounted or built into the image; Claude owns compose. C10 supplies `agents/Dockerfile` with repository-root build context.
+- Fill `agents/recordings/required-keys.txt` and replace placeholder replay filenames/metadata with exact role/key pairs supplied by the Go worker. C10's completeness checker is ready, but Codex must not compute or guess replay keys.
+
+### C-RES-010 — C10 container, checks, and replay completeness (A02, R07)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE (worker-key integration check pending)
+- **Evidence:** `scripts/check.sh` (Git Bash) → Ruff format: 20 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **48 passed, 1 skipped**. `docker build -f agents/Dockerfile -t time-machine-agents .` → exit 0. Started the image and `GET /healthz` returned `{"status":"ok"}`.
+- **Notes:** Added a non-root Docker image with `LLM_MODE=replay`, no credentials, and configurable contract/recording paths; added `scripts/check.sh`, README setup, and exact-key completeness validation that stops on the first unavailable recording. The single skipped integration test requires exact worker keys; `recordings/required-keys.txt` remains empty pending Claude Code. Requested Claude add the compose service and worker keys. Docker build and startup were verified; `docker-compose.yml` is outside Codex ownership.
+
+### C-ERR-009 — C10 initial lint and check invocation
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A02, R07
+- **Status:** FIXED
+- **Symptom:** Initial C10 verification reported Ruff import order/type annotation findings; a later check command ran from the repository root instead of `agents/` and could not locate the package or project tools.
+- **Error output:** Ruff `I001` and `UP037`; the wrong-directory invocation reported `program not found: ruff`, Mypy `Cannot read file 'src'`, and pytest `ModuleNotFoundError: No module named 'agents'`.
+- **Root cause:** Two imports/type annotation needed Ruff fixes, and the check command was launched from the wrong working directory.
+- **Fix:** Applied Ruff's import and annotation fixes; reran every check from `agents/`, the script's target directory.
+- **Verification:** Formatting, lint, strict Mypy, and pytest pass from `agents/`; Docker build and container health check pass from the repository root.
+- **Prevention:** Run Python project checks from `agents/`; the script derives and switches to its own directory.
 
 ## Results (C-RES-###)
 

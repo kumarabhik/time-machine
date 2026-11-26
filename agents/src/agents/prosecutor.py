@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,12 @@ class SemanticOutputError(ValueError):
 class ProsecutorValidator:
     def __init__(self, case_suite_schema_path: Path | None = None) -> None:
         if case_suite_schema_path is None:
-            contracts_dir = Path(__file__).resolve().parents[3] / "contracts"
+            configured_dir = os.environ.get("TM_CONTRACTS_DIR")
+            contracts_dir = (
+                Path(configured_dir)
+                if configured_dir
+                else Path(__file__).resolve().parents[3] / "contracts"
+            )
             case_suite_schema_path = contracts_dir / "case-suite.schema.json"
         try:
             self._case_schema = yaml.safe_load(case_suite_schema_path.read_text(encoding="utf-8"))
