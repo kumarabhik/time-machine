@@ -157,22 +157,38 @@ func (q *Queue) Complete(ctx context.Context, l *Lease, writeResults func(pgx.Tx
 // Fail settles a failed attempt. A retryable failure with attempts left goes back to QUEUED
 // after backoff; otherwise the job is FAILED.
 func (q *Queue) Fail(ctx context.Context, l *Lease, cause error, retryClass string, backoff time.Duration) error {
+	_, err := q.FailWith(ctx, l, cause, retryClass, backoff, nil)
+	return err
+}
+
+// FailWith is Fail plus onFinal: when this attempt leaves the job FAILED (permanent, or no
+// attempts left), onFinal runs in the SAME transaction, so the job and its investigation fail
+// together (review F-5 for the non-crash path). final reports whether the job is now FAILED.
+func (q *Queue) FailWith(ctx context.Context, l *Lease, cause error, retryClass string, backoff time.Duration, onFinal func(pgx.Tx) error) (final bool, err error) {
 	msg := ""
 	if cause != nil {
 		msg = cause.Error()
 	}
-	tag, err := q.Pool.Exec(ctx, `UPDATE jobs SET
-		    status = CASE WHEN $4 = 'transient' AND attempts < max_attempts THEN 'QUEUED' ELSE 'FAILED' END,
-		    next_run_at = clock_timestamp() + $5::interval,
-		    retry_class = $4, last_error = $6, lease_until = NULL, worker_id = NULL, updated_at = clock_timestamp()
-		WHERE `+ownership, l.JobID, l.Token, l.WorkerID, retryClass, interval(backoff), msg)
-	if err != nil {
-		return fmt.Errorf("fail: %w", err)
-	}
-	if tag.RowsAffected() != 1 {
-		return ErrLeaseLost
-	}
-	return nil
+	err = pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
+		var status string
+		err := tx.QueryRow(ctx, `UPDATE jobs SET
+			    status = CASE WHEN $4 = 'transient' AND attempts < max_attempts THEN 'QUEUED' ELSE 'FAILED' END,
+			    next_run_at = clock_timestamp() + $5::interval,
+			    retry_class = $4, last_error = $6, lease_until = NULL, worker_id = NULL, updated_at = clock_timestamp()
+			WHERE `+ownership+` RETURNING status`, l.JobID, l.Token, l.WorkerID, retryClass, interval(backoff), msg).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrLeaseLost
+		}
+		if err != nil {
+			return fmt.Errorf("fail: %w", err)
+		}
+		final = status == "FAILED"
+		if final && onFinal != nil {
+			return onFinal(tx)
+		}
+		return nil
+	})
+	return final, err
 }
 
 // SweepExhausted fails jobs whose lease expired with no attempts left, and in the SAME transaction

@@ -1,0 +1,135 @@
+// Command worker runs investigation stages from the job queue (design doc §14, §33.9). It is
+// the only Time Machine process that talks to Docker (review F-12). Configuration comes from
+// the environment; see .env.example at the repo root.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"timemachine/backend/internal/artifact"
+	"timemachine/backend/internal/inspector"
+	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/queue"
+	"timemachine/backend/internal/replayengine"
+	"timemachine/backend/internal/sandbox"
+	"timemachine/backend/internal/stages"
+	"timemachine/backend/internal/worker"
+)
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log); err != nil {
+		log.Error("worker stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func run(log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	root := env("TM_REPO_ROOT", "..")
+	regs, err := project.LoadRegistrations(root)
+	if err != nil {
+		return fmt.Errorf("load service registrations: %w", err)
+	}
+	pool, err := pgxpool.New(ctx, env("TM_DATABASE_URL", "postgres://tm:tm@127.0.0.1:55432/timemachine?sslmode=disable"))
+	if err != nil {
+		return fmt.Errorf("connect database: %w", err)
+	}
+	defer pool.Close()
+	sandboxPool, err := pgxpool.New(ctx, env("TM_SANDBOX_DATABASE_URL", "postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable"))
+	if err != nil {
+		return fmt.Errorf("connect sandbox database: %w", err)
+	}
+	defer sandboxPool.Close()
+
+	perInv, _ := strconv.Atoi(env("TM_SANDBOXES_PER_INVESTIGATION", strconv.Itoa(sandbox.DefaultPerInvestigation)))
+	global, _ := strconv.Atoi(env("TM_SANDBOXES_GLOBAL", "4"))
+	engine := &replayengine.Engine{
+		Docker:      sandbox.Docker{},
+		Cloner:      &sandbox.Cloner{Admin: sandboxPool, Template: env("TM_FIXTURE_TEMPLATE", "payments_tpl_v1")},
+		DBContainer: env("TM_SANDBOX_DB_CONTAINER", "time-machine-sandbox-db-1"),
+		RunnerImage: env("TM_RUNNER_IMAGE", "tm-runner"),
+		RuntimeImg:  env("TM_RUNTIME_IMAGE", "tm-runtime"),
+		RepoRoot:    root,
+		Inspector:   &inspector.Inspector{BaseURL: env("TM_INSPECTOR_DATABASE_URL", "postgres://inspector:inspector@127.0.0.1:55433/sandbox?sslmode=disable")},
+		Admission:   sandbox.NewAdmission(global, perInv),
+	}
+	if err := engine.Prepare(ctx); err != nil {
+		return fmt.Errorf("harden sandbox database: %w", err)
+	}
+	clones := sandbox.NewClonePool(engine.Cloner, 2)
+	clones.Start(ctx)
+	engine.Pool = clones
+	defer func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := clones.Close(cctx); err != nil {
+			log.Error("close clone pool", "error", err)
+		}
+	}()
+
+	q := &queue.Queue{Pool: pool}
+	deps := &stages.Deps{
+		Pool:      pool,
+		Store:     &artifact.Store{Pool: pool, Dir: env("TM_ARTIFACT_DIR", filepath.Join(root, "var", "artifacts"))},
+		Engine:    engine,
+		Regs:      regs,
+		RepoRoot:  root,
+		Log:       log,
+		Collector: stages.DefaultCollectorEnv(root),
+	}
+	id := env("TM_WORKER_ID", hostname())
+	w := &worker.Worker{
+		Queue:    q,
+		ID:       id,
+		Handlers: deps.Handlers(),
+		Log:      log,
+		Housekeeping: []func(context.Context) error{
+			func(ctx context.Context) error {
+				ids, err := q.SweepExhausted(ctx)
+				if len(ids) > 0 {
+					log.Warn("swept exhausted jobs", "jobs", ids)
+				}
+				return err
+			},
+			func(ctx context.Context) error {
+				rep, err := engine.Docker.Reap(ctx, engine.Cloner, engine.DBContainer, func(ref sandbox.RunRef) bool {
+					return clones.Owns(ref) || stages.RunActive(ctx, pool, ref)
+				})
+				if len(rep.Runs) > 0 || len(rep.Databases) > 0 {
+					log.Warn("reaped sandbox leftovers", "runs", rep.Runs, "databases", rep.Databases)
+				}
+				return err
+			},
+		},
+	}
+	log.Info("worker started", "id", id, "sandboxes_global", global, "sandboxes_per_investigation", perInv)
+	return w.Run(ctx)
+}
+
+func hostname() string {
+	h, err := os.Hostname()
+	if err != nil || h == "" {
+		return "worker"
+	}
+	return h
+}

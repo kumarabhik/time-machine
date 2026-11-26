@@ -26,7 +26,7 @@
 9. R03b OOM check through the engine
 10. L08 socket proxy + F08 compose (api, worker, frontend)
 - Blocked, waiting on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM)
-- Current step: 3 (W1). Done: S08b (RES-034), R07 Go side (RES-035)
+- Current step: 4 (W2). Done: S08b (RES-034), R07 Go side (RES-035), W1 (RES-036)
 
 ## Next up (design §34.10 order)
 

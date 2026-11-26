@@ -1,0 +1,59 @@
+// Package stages holds the investigation stages the worker runs (design doc §14.1, §14.2):
+// evidence and manifest, reproduction, and the cancel finisher. The Patch Court trial stage
+// (J05) is Kiro's and plugs in through the same Handler shape (docs/WORK_SPLIT.md).
+package stages
+
+import (
+	"context"
+	"log/slog"
+	"runtime"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"timemachine/backend/internal/artifact"
+	"timemachine/backend/internal/collector"
+	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/replayengine"
+	"timemachine/backend/internal/sandbox"
+	"timemachine/backend/internal/worker"
+)
+
+// Job types.
+const (
+	JobInvestigate   = "investigate"    // QUEUED -> evidence -> manifest (queued by investigation.Start)
+	JobBuildManifest = "build_manifest" // after context arrives (queued by SubmitContext)
+	JobReproduce     = "reproduce"      // baseline replay
+	JobFinishCancel  = "finish_cancel"  // CANCELLING -> CANCELLED after cleanup
+)
+
+// Deps are what the stages need.
+type Deps struct {
+	Pool      *pgxpool.Pool
+	Store     *artifact.Store
+	Engine    *replayengine.Engine
+	Regs      []project.Registration
+	RepoRoot  string
+	Log       *slog.Logger
+	Collector collector.Env
+}
+
+// Handlers maps every job type this package runs to its stage.
+func (d *Deps) Handlers() map[string]worker.Handler {
+	return map[string]worker.Handler{}
+}
+
+// DefaultCollectorEnv describes this worker's build environment for the manifest. The compiler
+// version is the pinned builder image of the registration recipe, not this process's Go.
+func DefaultCollectorEnv(root string) collector.Env {
+	return collector.Env{RepoRoot: root, CompilerVersion: "golang:1.26-bookworm", OS: "linux", Arch: runtime.GOARCH, RNGSeed: 42}
+}
+
+// RunActive reports whether a sandbox run is still owned: run IDs are job IDs and generations
+// are fencing tokens, so a run is active only while that job is RUNNING with that exact token
+// (§33.9: cleanup targets an exact run and generation, never an investigation).
+func RunActive(ctx context.Context, pool *pgxpool.Pool, ref sandbox.RunRef) bool {
+	var ok bool
+	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE id = $1 AND fencing_token = $2 AND status = 'RUNNING')`,
+		ref.RunID, ref.Generation).Scan(&ok)
+	return err != nil || ok // unsure means active: never reap what might be in use
+}

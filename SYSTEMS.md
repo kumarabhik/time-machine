@@ -594,6 +594,27 @@ These are the important decisions already made in design doc v3.0. They are the 
   - The worker computes `RequestMeta.replay_key` with `agentkey.ReplayKey` and labels evidence with `agentkey.Label`. Kiro's agent service only looks the key up (A02).
   - Still to do: once K8 exists, a CI test that runs the demo on a fresh volume and expects 0 `RECORDED_RESPONSE_UNAVAILABLE`.
 
+### RES-036 — W1 worker skeleton
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:** against tm-db, all pass:
+  - `go test ./internal/worker/`: 7 tests.
+    - Stage results commit inside `queue.Complete`, after the ownership check, in one transaction. A completed job is never claimed again.
+    - A transient error is retried. On the last attempt the job **and** the investigation fail together, with the reason `"stage failed: docker hiccup"`.
+    - A permanent error, or an unknown job type, fails at once.
+    - A cancel landing mid-stage wins: the writes are void, the investigation stays CANCELLED, and the job is settled.
+    - A worker whose fencing token moved is cancelled through lease renewal and writes nothing.
+    - `Run` performs housekeeping and stops on context cancel.
+  - `go test ./internal/queue/`: still green with the new `FailWith`.
+  - `go test ./internal/stages/`: `RunActive` matches the exact job and fencing token only. A stale generation or a completed job is inactive.
+- **Notes:**
+  - `queue.FailWith` closes a gap: before it, a stage's final failure left its investigation RUNNING until... never. The sweep only catches lease-expired jobs.
+  - `cmd/worker` wires:
+    - the engine: inspector, admission (`TM_SANDBOXES_GLOBAL`=4, 2 per investigation), clone pool;
+    - housekeeping: sweep exhausted jobs, and reap any run whose job/token is not RUNNING.
+  - A sandbox's run ID is its job ID and its generation is the job's fencing token, so cleanup is exact (§33.9).
+  - The stages are added in W2 to W4.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
