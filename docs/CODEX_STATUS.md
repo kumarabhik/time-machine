@@ -5,14 +5,76 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: (not started; see docs/CODEX_TASKS.md, step C1)
+- Step: C4 - provider adapter, timeouts, and retries / A07
+- Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
+- Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
 ## Requests to Claude Code
 
 <!-- A contracts/ change, a compose service, a generated-model refresh. One bullet each, with the reason. -->
+- Add `IDEMPOTENCY_KEY_REUSED` to `AgentError.error_code` in `contracts/agent-io.schema.json` and regenerate `agents/src/agents/contracts_gen/agent_io.py`. C3 requires a distinct error when one idempotency key is reused with a different request body; Codex does not own `contracts/` or generated clients.
 
 ## Results (C-RES-###)
 
+### C-RES-001 — C1 service skeleton (A01)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** Python 3.12 via `uv`; `uv run ruff format --check src tests` → 5 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 6 source files; `uv run pytest -q` → **5 passed**.
+- **Notes:** Added FastAPI role endpoints, generated-model request/response validation, one provider repair retry, fake provider interface, and `/healthz`.
+
+### C-RES-002 — C2 exact-key replay mode (A02)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 7 source files; `uv run pytest -q` → **9 passed**.
+- **Notes:** Replay loads only the exact key, validates the role response and provenance metadata, and returns `RECORDED_RESPONSE_UNAVAILABLE` on misses or unusable recordings. It never calls the fake provider in replay mode.
+
+### C-RES-003 — C3 durable idempotency and deadlines (A08)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 10 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **12 passed**.
+- **Notes:** SQLite stores responses across service restarts, rejects body reuse with a different request, and an injected clock enforces deadlines while cancelling timed-out provider calls. A contract request for a distinct idempotency conflict error is pending with Claude Code.
+
 ## Errors (C-ERR-###)
 
+### C-ERR-001 — Initial C1 checks included generated code and async tests without a plugin
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A01
+- **Status:** FIXED
+- **Symptom:** Initial format/type check and pytest run failed.
+- **Error output:** `Found 37 errors in 2 files (checked 6 source files)`; pytest reported `async functions are not natively supported` and `2 failed, 3 passed`.
+- **Root cause:** The generated contract client is not Ruff-formatted and uses Pydantic annotations Mypy does not understand; the test suite had async tests but no pytest async plugin.
+- **Fix:** Excluded only `agents.contracts_gen` from Ruff and suppressed its generated module diagnostics in Mypy; rewrote the async unit tests to call the service through `asyncio.run`.
+- **Verification:** Fixed and reran `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q`; all pass (5 tests).
+- **Prevention:** Keep generated sources owned by contract generation; service tests do not depend on a pytest async plugin.
+
+### C-ERR-002 — SQLite test databases remained open on Windows
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A08
+- **Status:** FIXED
+- **Symptom:** The C3 idempotency tests failed and temporary-directory cleanup could not remove the SQLite file.
+- **Error output:** `PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '...\\agent.sqlite3'`; pytest reported **2 failed, 10 passed**.
+- **Root cause:** SQLite connection context managers commit or roll back but do not close the connection.
+- **Fix:** Wrapped SQLite connections in `contextlib.closing` and kept transactions in nested connection contexts.
+- **Verification:** Rerun completed: pytest **12 passed** and strict Mypy passed for 9 source files.
+- **Prevention:** All idempotency database connections are explicitly closed.
+
+### C-ERR-003 â€” Strict Mypy rejected the mixed provider/timer futures
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A08
+- **Status:** FIXED
+- **Symptom:** The first strict type-check of the deadline race failed.
+- **Error output:** `src\\agents\\service.py:120: error: Value of type variable "_FT" of "wait" cannot be "object" [type-var]`.
+- **Root cause:** The provider future and clock timer have different result types, while `asyncio.wait` expects a homogeneous future set.
+- **Fix:** Cast the task set to `set[asyncio.Future[object]]` at the wait boundary; the service retains the provider's generic return type.
+- **Verification:** Rerun completed: pytest **12 passed** and strict Mypy passed for 9 source files.
+- **Prevention:** Keep heterogeneous task coordination typed at the common future interface.
+
 ## Decisions (C-DEC-###)
+
+### C-DEC-001 — Portable replay recording filenames
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Category:** Technology
+- **Decided by:** agent
+- **Status:** ACCEPTED
+- **Decision:** Store the validated replay key `sha256:<digest>` using a reversible colon-to-hyphen filename mapping because Windows does not permit `:` in a path component. The response's `meta.replay_key` must exactly equal the worker-supplied key before it is returned.
+- **Affects:** A02, `agents/src/agents/replay.py`

@@ -1,0 +1,138 @@
+"""Role request parsing, output validation, and one repair attempt."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable
+from contextlib import suppress
+from typing import Any, TypeVar, cast
+
+from pydantic import BaseModel, ValidationError
+
+from agents.clock import Clock, SystemClock
+from agents.contracts_gen.agent_io import (
+    AgentError,
+    DefenseRequest,
+    DefenseResponse,
+    DetectiveRequest,
+    DetectiveResponse,
+    ErrorCode,
+    ProsecutorRequest,
+    ProsecutorResponse,
+)
+from agents.idempotency import IdempotencyStore
+from agents.provider import Provider
+from agents.replay import RecordingStore, RecordingUnavailable, unavailable_error
+
+REQUEST_MODELS: dict[str, type[BaseModel]] = {
+    "detective": DetectiveRequest,
+    "defense": DefenseRequest,
+    "prosecutor": ProsecutorRequest,
+}
+RESPONSE_MODELS: dict[str, type[BaseModel]] = {
+    "detective": DetectiveResponse,
+    "defense": DefenseResponse,
+    "prosecutor": ProsecutorResponse,
+}
+T = TypeVar("T")
+
+
+class ProviderTimeoutError(Exception):
+    """The provider call or repair exceeded the request deadline."""
+
+
+class AgentService:
+    def __init__(
+        self,
+        provider: Provider,
+        recordings: RecordingStore | None = None,
+        idempotency: IdempotencyStore | None = None,
+        clock: Clock | None = None,
+    ) -> None:
+        self._provider = provider
+        self._recordings = recordings
+        self._idempotency = idempotency
+        self._clock = clock or SystemClock()
+
+    async def invoke(self, role: str, raw_request: dict[str, Any]) -> dict[str, Any]:
+        request_model = REQUEST_MODELS.get(role)
+        response_model = RESPONSE_MODELS.get(role)
+        if request_model is None or response_model is None:
+            return AgentError(
+                error_code=ErrorCode.PROVIDER_UNAVAILABLE,
+                message="Unknown agent role.",
+            ).model_dump(mode="json", exclude_none=True)
+        request = request_model.model_validate(raw_request)
+        if not isinstance(request, (DetectiveRequest, DefenseRequest, ProsecutorRequest)):
+            raise TypeError("Role request model did not produce an agent request")
+
+        async def execute() -> dict[str, Any]:
+            return await self._invoke(request, role, response_model)
+
+        if self._idempotency is None:
+            return await execute()
+        return await self._idempotency.run(request.meta.idempotency_key, raw_request, execute)
+
+    async def _invoke(
+        self,
+        request: DetectiveRequest | DefenseRequest | ProsecutorRequest,
+        role: str,
+        response_model: type[BaseModel],
+    ) -> dict[str, Any]:
+        if request.meta.llm_mode.value == "replay":
+            if self._recordings is None:
+                return unavailable_error(request.meta.replay_key)
+            try:
+                return self._recordings.load(role, request.meta.replay_key)
+            except RecordingUnavailable:
+                return unavailable_error(request.meta.replay_key)
+
+        deadline = self._clock.monotonic() + request.meta.deadline_ms / 1000
+        try:
+            output = await self._within_deadline(self._provider.generate(request), deadline)
+            for retry_used in (False, True):
+                try:
+                    validated = response_model.model_validate(output)
+                except ValidationError as exc:
+                    if retry_used:
+                        return AgentError(
+                            error_code=ErrorCode.SCHEMA_INVALID_AFTER_RETRY,
+                            message="Provider output remained invalid after one repair retry.",
+                            replay_key=request.meta.replay_key,
+                        ).model_dump(mode="json", exclude_none=True)
+                    output = await self._within_deadline(
+                        self._provider.repair(request, output, str(exc)), deadline
+                    )
+                    continue
+                response = validated.model_dump(mode="json", exclude_none=True)
+                response["meta"]["repair_retry_used"] = retry_used
+                return response
+        except ProviderTimeoutError:
+            return self._timeout_error()
+        raise AssertionError("Output validation loop did not return")
+
+    async def _within_deadline(self, call: Awaitable[T], deadline: float) -> T:
+        remaining = deadline - self._clock.monotonic()
+        if remaining <= 0:
+            raise ProviderTimeoutError
+        provider_task: asyncio.Future[T] = asyncio.ensure_future(call)
+        timer_task = asyncio.create_task(self._clock.sleep(remaining))
+        futures = cast(set[asyncio.Future[object]], {provider_task, timer_task})
+        done, _ = await asyncio.wait(futures, return_when=asyncio.FIRST_COMPLETED)
+        if provider_task in done:
+            timer_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await timer_task
+            return await provider_task
+        provider_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await provider_task
+        raise ProviderTimeoutError
+
+    @staticmethod
+    def _timeout_error() -> dict[str, Any]:
+        return AgentError(
+            error_code=ErrorCode.PROVIDER_TIMEOUT,
+            message="Provider call exceeded its deadline.",
+            retryable=True,
+        ).model_dump(mode="json", exclude_none=True)
