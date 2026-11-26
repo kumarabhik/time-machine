@@ -5,7 +5,7 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C9 - hand-authored demo recordings / F-9
+- Step: C10 - container, checks, and replay completeness / A02, R07
 - Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
@@ -64,6 +64,12 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Outcome:** DONE
 - **Evidence:** `uv run ruff format --check src tests` → 18 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 12 source files; `uv run pytest -q` → **45 passed**.
 - **Notes:** Strict generated request models reject holdout-shaped fields; Defense may receive only the exact `holdout failed` marker. Each service request appends role, keys, model, latency, outcome, and input hash to JSONL without storing raw request content.
+
+### C-RES-009 — C9 hand-authored demo recordings (F-9)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 19 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 12 source files; `uv run pytest -q` → **46 passed**.
+- **Notes:** Added Detective, Defense, and Prosecutor JSON recordings labeled `hand-authored`, and a test that loads every recording against its generated Response model and checks all provenance fields. Real replay-key filenames remain in `recordings/KEYS.md` as placeholders.
 
 ### C-ERR-005 — Detective prompt test assumed the phrase was on one line
 - **Date / Day:** 2026-11-26 / calendar Day 2
