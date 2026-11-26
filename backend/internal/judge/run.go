@@ -13,17 +13,28 @@ import (
 	"timemachine/backend/internal/replayengine"
 )
 
-// AppEvent is the only shape the Judge reads from the events an accused app reports. App data
-// can only add a FAIL: it never makes a check PASS and never fills in MISSING evidence
-// (AGENTS.md Rule 5.3, K-DEC-005, provisional). Unknown types are ignored.
+// AppEvent is the part of an SDK IngestEvent the Judge reads (DEC-036, replacing the provisional
+// K-DEC-005 placeholder). App data can only add a FAIL: it never makes a check PASS and never
+// fills in MISSING evidence (AGENTS.md Rule 5.3). Every other field is ignored.
 type AppEvent struct {
-	Type string `json:"type"`
+	EventType string `json:"event_type"`
+	Response  struct {
+		OutcomeClass string `json:"outcome_class"`
+	} `json:"response"`
+}
+
+// isPanic is true exactly for http_request_failed with HTTP_500_RECOVERED (a panic before the
+// response) or PARTIAL_RESPONSE (a panic after it). Everything else, an unknown type and invalid
+// JSON included, is ignored without an error (DEC-036).
+func (e AppEvent) isPanic() bool {
+	return e.EventType == "http_request_failed" &&
+		(e.Response.OutcomeClass == "HTTP_500_RECOVERED" || e.Response.OutcomeClass == "PARTIAL_RESPONSE")
 }
 
 func hasPanicEvent(events []json.RawMessage) bool {
 	for _, raw := range events {
 		var ev AppEvent
-		if json.Unmarshal(raw, &ev) == nil && ev.Type == "panic" {
+		if json.Unmarshal(raw, &ev) == nil && ev.isPanic() {
 			return true
 		}
 	}
@@ -62,6 +73,20 @@ func failure(kind, format string, args ...any) Failure {
 	return Failure{Kind: kind, Detail: fmt.Sprintf(format, args...)}
 }
 
+// earlierStepEnd says how an earlier step of a multi-step case ended when that makes the case
+// ERROR: a panic (DEC-036 event), a transport failure or a timeout. Any other status is "".
+func earlierStepEnd(s replayengine.StepOutcome) string {
+	switch {
+	case s.Observation.Transport == "timeout":
+		return "a timeout"
+	case s.Observation.Transport == "transport_failure":
+		return "a transport failure"
+	case hasPanicEvent(s.Observation.AppEvents):
+		return "a panic"
+	}
+	return ""
+}
+
 func (e *evaluator) evalRun(cs Case, run Run) runEval {
 	o := run.Outcome
 	re := runEval{class: ClassOf(o)}
@@ -93,6 +118,16 @@ func (e *evaluator) evalRun(cs Case, run Run) runEval {
 		return finish()
 	}
 	obs := step.Observation
+	// An earlier step that panicked, got no answer or timed out means the state the last step
+	// ran on was never established: ERROR, never PASS, and nothing else is judged (K-DEC-007).
+	for i, prev := range o.Steps[:len(o.Steps)-1] {
+		if end := earlierStepEnd(prev); end != "" {
+			errs = append(errs, failure("precondition", "step %d (%s) ended in %s, so the state for the last step was not established", i+1, prev.ID, end))
+		}
+	}
+	if len(errs) > 0 {
+		return finish()
+	}
 	if obs.Transport == "timeout" {
 		re.timeout = true // decided per case across the repeats (K-DEC-004)
 		return finish()

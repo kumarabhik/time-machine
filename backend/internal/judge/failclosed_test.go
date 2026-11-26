@@ -515,7 +515,7 @@ func TestRun_NamedInvariantsHoldOnEveryCase(t *testing.T) {
 func TestRun_AppReportedDataMayAddAFailureAndNeverRemoveOne(t *testing.T) {
 	r := evaluateWorld(t, createWorld(t, 422), func(in *Input) {
 		patchRuns(in, inCase("P1"), func(o *O) {
-			last(o).Observation.AppEvents = []json.RawMessage{json.RawMessage(`{"type":"panic","message":"boom"}`)}
+			last(o).Observation.AppEvents = []json.RawMessage{json.RawMessage(sdkEvent("http_request_failed", "HTTP_500_RECOVERED"))}
 		})
 	})
 	wantVerdict(t, r, Guilty)
