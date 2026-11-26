@@ -124,6 +124,12 @@ J13 and J21 are **[P2]** and are not part of this spec. The rules FC-06 to FC-11
 7. THE trial SHALL freeze the case set once per investigation: accepted and rejected cases are stored in `prosecutor_tests` with their reasons, and a later attempt SHALL reuse them and SHALL NOT call the Prosecutor again.
 8. THE trial SHALL compute a hash of the frozen set (canonical JSON of all cases sorted by `case_id`) and SHALL use it as `hashes.test_set_hash` in every verdict.
 9. THE trial SHALL list rejected cases and their reasons in the trial view, and a rejected case SHALL NOT count toward any check.
+10. (DEC-033) THE trial SHALL accept a Prosecutor case only with a case id of the form `P<n>`; an id of the human-suite form (`PT`, `PR`, `H`, `HR`) is rejected. THE trial SHALL validate a human suite (protected or holdout) against `CaseSuite`, where a protected suite holds only `PT` and `PR` ids and a holdout suite only `H` and `HR` ids. A duplicate case id inside one batch is rejected.
+11. THE trial SHALL reject a case whose last step does not target the route of the contract (method and path template).
+12. THE trial SHALL reject a case whose row effects contradict the named rule (`unchanged` needs a rule that changes nothing in that table, `no_insert` a rule that inserts nothing there, `insert_one` a rule that inserts exactly one row; `per_contract` is always consistent), and a case whose `required_fields` are not all response fields the rule names (K-DEC-009).
+13. THE trial SHALL accept at most 8 cases per investigation. A ninth valid case is rejected with the reason "over the case budget". The branch of an accepted case is `valid` when every allowed status of its rule is 2xx, otherwise `invalid` (assumption A-2).
+14. WHEN the case set is frozen, THE trial SHALL write every case of the batch, accepted and rejected, in one transaction or none, and the first freeze for an investigation SHALL win: a later call changes nothing and returns the stored set. THE stored case SHALL carry the trial's own `varies_from_capture` decision, not the agent's claim.
+15. THE trial SHALL load the protected suite and the holdouts from the registered paths only after the SHA-256 of the file equals the digest pinned in the manifest. A mismatch loads nothing and is an error (R5.10). Loaded holdouts SHALL live in a type that does not print, log or marshal its cases (R8.5).
 
 ## Requirement 4: Repeats and isolation (J03, design §33.5, §33.6)
 

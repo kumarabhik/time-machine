@@ -223,12 +223,14 @@ Symlinks (R2.3) need the git entry mode, and `DefenseRequest.editable_files` nee
 `ValidateCases(contract, captured, cases) (accepted, rejected []CaseVerdict, adequacy)`:
 
 - schema: each case against `agent-io.schema.json#/$defs/ProsecutorCase`. `case-suite.schema.json` is not used for Prosecutor cases, because its `case_id` pattern is `^(PT|PR|H|HR)[0-9]+$` and does not admit `P3` (request RQ-9, informational).
-- contract consistency: R3.2 and R3.3 with `judge` helpers (`judge.RuleFor`, `judge.AllowedByRule`).
+- contract consistency: R3.2, R3.3 and R3.10 to R3.13. Two small exported helpers in `judge` serve it: `judge.StatelessConflict(contract, ruleID, request) string` (empty when the request can trigger the named rule: no earlier stateless rule preempts it, and a stateless named rule really matches) and `judge.AdequacyState(judge.Adequacy) CheckState` (the one place that holds the 3-per-branch, 6-in-total, at-most-8, half-varied rule; `Evaluate` uses it too). Stateful rules (closed customer, insufficient funds, idempotency, and so on) cannot be checked without a fixture, so only the contract fields are checked for them.
 - varied: `varies = !(case last-step method, path and canonical body (`manifest.Canonical`) equal the manifest's failing step)`.
 - Accepted and rejected cases are inserted into `prosecutor_tests` (`case_id`, `case_json`, `visibility = visible`, `status`, `reject_reason`, `contract_rule`). `UNIQUE (investigation_id, case_id)` makes the freeze safe against a second writer.
 - `test_set_hash = storage.CanonicalDigest` of all rows sorted by `case_id`.
 
-Sealed holdouts and the protected suite are read from `Registration.Routes[].Holdouts` and `ProtectedSuite`, digest-checked against the manifest (R5.10) and kept in memory. They are not copied to the database (R8.5).
+Sealed holdouts and the protected suite are read from `Registration.Routes[].Holdouts` and `ProtectedSuite`, digest-checked against the manifest (R5.10) and kept in memory. They are not copied to the database (R8.5). The loader returns a `trial.Sealed` value whose cases are reachable only through a method; it prints as "sealed" and refuses to marshal, so a log line or an event cannot carry a holdout by accident.
+
+Freeze is atomic and first-wins: one transaction takes `pg_advisory_xact_lock` on the investigation, returns the stored rows if there are any, and otherwise inserts every row of the batch. The hash is computed from the stored rows (decoded JSON, so key order cannot change it). The stored `case_json` carries the trial's own `varies_from_capture` (R3.14); the branch of a stored case is derived from its rule at load time, so nothing outside `prosecutor_tests` has to be kept.
 
 ### 8.2 Execution (R4)
 
