@@ -29,10 +29,10 @@ Say what you read and stop.
 ```text
 Create the Python agent service in agents/ with uv: Python 3.12, FastAPI, Pydantic v2 using the generated models in agents/src/agents/contracts_gen/agent_io.py.
 - Endpoint POST /agents/{role} for detective, defense and prosecutor, on port 18090. Validate the request against the role's *Request model.
-- Validate every response against the role's *Response model, with exactly one repair retry. If it still fails, return AgentError with code SCHEMA_INVALID.
+- Validate every response against the role's *Response model, with exactly one repair retry. If it still fails, return AgentError with error_code SCHEMA_INVALID_AFTER_RETRY (the codes are fixed by contracts/agent-io.schema.json).
 - Add a /healthz endpoint.
 - Tooling: ruff check, ruff format, mypy --strict on src/, pytest.
-- Tests: a valid request; an invalid request (422); a model output that repairs on retry; one that fails twice (SCHEMA_INVALID).
+- Tests: a valid request; an invalid request (422); a model output that repairs on retry; one that fails twice (SCHEMA_INVALID_AFTER_RETRY).
 Use a fake LLM provider interface for now.
 ```
 
@@ -61,7 +61,7 @@ Tests use an injected clock and a fake provider that counts its calls.
 
 ```text
 Add the provider adapter for LLM_MODE=live:
-- An interface, chosen by LLM_PROVIDER. OD-02 is undecided, so ship only the fake provider; any other provider name fails at startup with "provider not configured".
+- An interface, chosen by LLM_PROVIDER. OD-02 is undecided, so ship only the fake provider; any other provider name fails with error_code PROVIDER_UNAVAILABLE ("provider not configured").
 - Temperature 0.
 - Retries with exponential backoff and jitter on transient errors, within deadline_ms.
 - A call that may have succeeded before a crash is recorded as UNCERTAIN (design §33.9), and never retried silently.

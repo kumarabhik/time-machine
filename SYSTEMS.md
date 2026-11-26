@@ -720,6 +720,21 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Prerequisites (documented in docker-compose.yml): `scripts/build_images.sh`, the demo history and the fixture template.
   - The frontend runs the Vite dev server in compose. A static production build is for L02 hosting.
 
+### RES-044 — M1 Go agent client
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/agentclient/`: 4 tests and 8 cases pass, against a fake service built from the contract's own example.
+  - A valid answer is accepted. Two identical calls send identical replay and idempotency keys, and `deadline_ms` stays within the budget.
+  - Refused answers:
+    - another request's recording (replay key mismatch);
+    - a LIVE answer in replay mode;
+    - the wrong role;
+    - a schema-invalid answer;
+    - a REPLAY answer without `recording` (F-9).
+  - `RECORDED_RESPONSE_UNAVAILABLE` surfaces as a typed error that is never retried.
+  - An invalid request, or a call with no time left, is refused before anything is sent (0 hits).
+- **Notes:** `agentclient.Do` uses `agentkey` for the replay key and validates both directions against `contracts/agent-io.schema.json`. It is the only caller of Codex's service.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
