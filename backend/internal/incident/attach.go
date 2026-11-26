@@ -80,7 +80,7 @@ func Attach(ctx context.Context, tx pgx.Tx, f Failure) (Attached, error) {
 		RETURNING id, (xmax = 0) AS created, status
 		)
 		SELECT up.id, up.created, up.status, COALESCE(prev.status, '') FROM up LEFT JOIN prev ON prev.id = up.id`,
-		storage.NewID("inc"), f.ProjectID, f.ServiceID, f.Environment, fp, FingerprintVersion,
+		storage.StableID("inc", f.ProjectID, f.ServiceID, f.Environment, fp), f.ProjectID, f.ServiceID, f.Environment, fp, FingerprintVersion,
 		NormalizeErrorType(f.ErrorType), f.RouteTemplate, severity, f.OccurredAt, dep, f.ClockSkew,
 	).Scan(&out.IncidentID, &out.Created, &status, &prevStatus)
 	if err != nil {

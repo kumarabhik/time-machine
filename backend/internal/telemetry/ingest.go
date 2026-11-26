@@ -140,7 +140,7 @@ func (s *Service) ingestOne(ctx context.Context, projectID string, e Event, skew
 	}
 
 	serviceID := project.ServiceID(e.Service)
-	id := storage.NewID("evt")
+	id := storage.StableID("evt", projectID, e.ProducerID, e.SourceEventID)
 	var rejection *Rejection
 	var attached *incident.Attached
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {

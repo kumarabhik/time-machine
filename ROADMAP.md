@@ -107,7 +107,7 @@ Rules:
 - [x] R04 Strict replay signature + AMBIGUOUS — Day 4
 - [x] R05 Response normalization ignore-list — Day 4
 - [x] R06 Baseline replay of case 1 reproduces → **G2** — Day 4
-- [ ] R07 Fresh-install replay determinism: fixed seed IDs, content-keyed replay cache, CI check with 0 misses (review F-7) — Day 5
+- [~] R07 Fresh-install replay determinism: fixed seed IDs, content-keyed replay cache, CI check with 0 misses (review F-7) — Day 5
 
 ### H. Python agent service (§12, §32.6, §33.14)
 

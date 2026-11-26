@@ -55,7 +55,7 @@ func (s *Service) Register(ctx context.Context, projectID string, reg Registrati
 			return ErrUnknownService
 		}
 
-		id := storage.NewID("dep")
+		id := storage.StableID("dep", serviceID, reg.ExternalID)
 		tag, err := tx.Exec(ctx, `INSERT INTO deployments
 			(id, project_id, service_id, external_id, commit_sha, commit_id, image_digest, config_ref, environment, deployed_at)
 			VALUES ($1, $2, $3, $4, $5,

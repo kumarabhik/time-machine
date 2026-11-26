@@ -577,6 +577,23 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Remaining F-6 gap: one case about 6 s → a trial of about 50 runs needs about 2.5 minutes on 2 sandboxes. That is inside the 5-minute cap, not the 75 s target.
   - Reusing one sandbox per case set and swapping only the database (allowed by §33.6 for stateless services) is the next lever.
 
+### RES-035 — R07 deterministic replay keys (Go side)
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024, DEC-027).
+- **Outcome:** DONE for the Go side. The "0 cache misses" CI check waits for Kiro's agent service (K8).
+- **Evidence:**
+  - `go test ./internal/agentkey/`, 6 tests:
+    - evidence labels E001… don't depend on collection order;
+    - the set hash changes when one byte of evidence changes;
+    - empty sets, unknown kinds and duplicates are rejected;
+    - two installs with different investigation and run IDs produce the same replay key after `Normalize`;
+    - every §33.14 key field changes the key, and incomplete key inputs are refused.
+  - `go test ./internal/storage/ -run StableID`: stable, correct format, no collisions across prefixes or projects, and `("ab","c")` ≠ `("a","bc")`.
+  - `TestFreshInstallsAgreeOnIDs`: two fresh databases ingest the same deployment and 2 events, and assign identical event, incident, deployment and link IDs.
+  - Full `go test ./...` (tm-db): all ok.
+- **Notes:**
+  - The worker computes `RequestMeta.replay_key` with `agentkey.ReplayKey` and labels evidence with `agentkey.Label`. Kiro's agent service only looks the key up (A02).
+  - Still to do: once K8 exists, a CI test that runs the demo on a fresh volume and expects 0 `RECORDED_RESPONSE_UNAVAILABLE`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1195,6 +1212,22 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `proceed_approximate` sets `allow_approximate`.
   - `GET /investigations/{id}` shows fidelity that hasn't been assessed yet as FORENSIC: the contract requires a value, and FORENSIC is the lowest claim.
 - **Affects:** M06, the collector rebuild path, U09 (feasibility screen)
+
+### DEC-027 — IDs of ingested evidence come from natural keys
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Data
+- **Decided by:** agent (Claude Code), implementing review F-7 / design §34.4.5
+- **Status:** ACCEPTED
+- **Decision:** IDs are derived from each row's natural key with `storage.StableID` (SHA-256, length-prefixed parts, same `prefix_16hex` format):
+  - events: project + producer + source event ID
+  - incidents: project + service + environment + fingerprint
+  - deployments: service + external ID
+
+  Those are exactly the columns of each table's unique constraint, so the deterministic ID can never collide where the database wouldn't. Investigations, jobs and artifacts keep random IDs: they are per-install actions, not evidence.
+- **Consequence:**
+  - The same evidence gets the same IDs on every fresh install, so fixtures and recorded responses keyed by them replay anywhere.
+  - Replay keys still hash content, never IDs (`internal/agentkey`).
+- **Affects:** R07, I05, T02, I06, A02 (Kiro's agent service consumes `replay_key` from the worker)
 
 ## Open decisions added in v3.1
 

@@ -41,3 +41,16 @@ func CanonicalDigest(v any) (string, error) {
 	}
 	return Digest(b), nil
 }
+
+// StableID derives an ID from a row's natural key (review F-7, roadmap R07): the same evidence
+// gets the same ID on every install, so replay keys and fixtures never depend on random IDs.
+// parts must be the columns of a unique constraint; they are length-prefixed so ("ab","c") and
+// ("a","bc") differ. Format matches NewID: prefix + "_" + 16 hex characters.
+func StableID(prefix string, parts ...string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\x00", prefix)
+	for _, p := range parts {
+		fmt.Fprintf(h, "%d:%s\x00", len(p), p)
+	}
+	return prefix + "_" + hex.EncodeToString(h.Sum(nil))[:16]
+}
