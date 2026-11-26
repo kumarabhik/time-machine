@@ -114,7 +114,7 @@ type Model struct {
 	MaxOutputTokens int     `json:"max_output_tokens"`
 }
 
-// KeyInput is every field §33.14 puts in the replay key.
+// KeyInput is every field §33.14 puts in the replay key, plus FieldsHash (DEC-032, RQ-10).
 type KeyInput struct {
 	Role            string `json:"role"` // detective | defense | prosecutor
 	PromptVersion   string `json:"prompt_version"`
@@ -122,6 +122,19 @@ type KeyInput struct {
 	EvidenceSetHash string `json:"evidence_set_hash"`
 	CandidateHash   string `json:"candidate_hash"` // patch tree hash, or "" for roles without a candidate
 	PolicyVersion   string `json:"policy_version"`
+	// FieldsHash covers the role's other request fields (hypotheses, editable files, feedback,
+	// contract, captured request, diff...). Defense and Prosecutor send no evidence, so without
+	// it two different requests of those roles would share one recording.
+	FieldsHash string `json:"fields_hash"`
+}
+
+// FieldsHash is the canonical hash of a request's role fields (everything except role, meta
+// and evidence). Key order and JSON spelling don't matter; nil and empty are the same.
+func FieldsHash(fields map[string]any) (string, error) {
+	if fields == nil {
+		fields = map[string]any{}
+	}
+	return storage.CanonicalDigest(fields)
 }
 
 var roles = map[string]bool{"detective": true, "defense": true, "prosecutor": true}
@@ -131,7 +144,8 @@ func ReplayKey(in KeyInput) (string, error) {
 	if !roles[in.Role] {
 		return "", fmt.Errorf("agentkey: unknown role %q", in.Role)
 	}
-	if in.PromptVersion == "" || in.PolicyVersion == "" || in.Model.Name == "" || !strings.HasPrefix(in.EvidenceSetHash, "sha256:") {
+	if in.PromptVersion == "" || in.PolicyVersion == "" || in.Model.Name == "" ||
+		!strings.HasPrefix(in.EvidenceSetHash, "sha256:") || !strings.HasPrefix(in.FieldsHash, "sha256:") {
 		return "", fmt.Errorf("agentkey: incomplete key input %+v", in)
 	}
 	return storage.CanonicalDigest(in)

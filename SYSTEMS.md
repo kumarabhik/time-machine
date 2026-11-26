@@ -1399,6 +1399,31 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** Formatting, lint, strict Mypy, and pytest pass from `agents/`; Docker build and container health check pass from the repository root.
 - **Prevention:** Run Python project checks from `agents/`; the script derives and switches to its own directory.
 
+### ERR-030 — Defense and Prosecutor replay keys ignored the request fields (Kiro RQ-10)
+- **Date / Day:** 2026-11-26 / session 6
+- **Area / Roadmap ID:** Go agent client / R07, A02 (review F-7, design §33.14)
+- **Status:** FIXED
+- **Symptom:** reported by Kiro as RQ-10. `agentclient.Do` built the replay key from the evidence set only. Defense and Prosecutor requests carry no evidence (`additionalProperties: false`, no `evidence` field), so every Defense call of one investigation asked for the same recording, whatever its hypotheses, files or feedback.
+- **Error output** (the new test, before the fix):
+  ```text
+  --- FAIL: TestReplayKeyCoversRequestFields (0.02s)
+      client_test.go:136: two Defense calls with different feedback share replay key sha256:38b9836f20572fdc39383fd5a8460c304e5ff70d12c0224bf851a974671af9ac
+  ```
+- **Root cause:** §33.14's key list (role, prompt version, model, evidence set, candidate, policy) assumes every role sends evidence. I implemented the list literally in M1 (RES-044) and didn't check it against the Defense and Prosecutor request shapes.
+- **Fix:** `agentkey.KeyInput.FieldsHash`, the canonical hash of the role's request fields, is part of every key and required (`agentkey.FieldsHash`, `agentclient.Do`). Decided in DEC-032.
+- **Verification:** `go test -count=1 ./internal/agentkey/ ./internal/agentclient/`: agentkey 6 tests pass (new `TestFieldsHashIsCanonical`; `TestReplayKeyCoversEveryField` now also changes the fields and refuses a missing fields hash), agentclient 5 tests pass (new `TestReplayKeyCoversRequestFields`: different feedback gives different replay and idempotency keys, identical calls give identical keys). `go test ./internal/stages/ -run 'Analyze|Injection|Obeying'` with both databases: ok.
+- **Prevention:** the key test covers every request field; a key input without a fields hash is refused.
+
+### ERR-031 — Worker and agent service disagree on the prompt version format
+- **Date / Day:** 2026-11-26 / session 6
+- **Area / Roadmap ID:** Agents / M3, A01 (found while reviewing the Codex merge)
+- **Status:** OPEN (fixed in step 3 of this session, with the real replay keys)
+- **Symptom:** `cmd/worker` sends `prompt_version` `detective-v1` (RES-045). Codex's service accepts only `f"{role}/v1"`, for example `detective/v1` (`agents/src/agents/service.py`, `_validate_prompt_version`), and answers anything else with `PROVIDER_UNAVAILABLE` "Prompt version ... is not configured". Every real call from the worker would fail.
+- **Error output:** none yet; found by reading both sides. The unit tests on each side use their own format, so neither failed.
+- **Root cause:** `contracts/agent-io.schema.json` types `prompt_version` as a plain string, so the format was never part of the contract.
+- **Fix (planned):** the worker sends `<role>/v1`, which matches Codex's prompt files `agents/prompts/<role>/v1.md`. The prompt version is in the replay key, so this lands together with the required replay keys.
+- **Prevention (planned):** a contract pattern for `prompt_version`, so a mismatch fails schema validation on both sides.
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
@@ -1805,6 +1830,22 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Status:** ACCEPTED (pending contract alignment request)
 - **Decision:** AgentIO requires dynamic IDs `P<n>` while the static CaseSuite schema only permits `PT<n>`, `PR<n>`, `H<n>`, or `HR<n>`. For CaseSuite structural validation only, adapt `P<n>` to `PT<n>`; preserve the original `P<n>` in the actual AgentIO response. The shared contract change is requested from Claude Code.
 - **Affects:** A05, `agents/src/agents/prosecutor.py`, both shared schemas
+
+### DEC-032 — The replay key also covers the request fields
+- **Date / Day:** 2026-11-26 / session 6
+- **Category:** Agents/Judge (deviation from design §33.14's key list)
+- **Decided by:** agent (Claude Code), fixing Kiro's RQ-10 as the user asked
+- **Status:** ACCEPTED
+- **Context:** §33.14 lists the replay key fields as role, prompt version, model configuration, evidence-set hash, candidate hash and policy version. Defense and Prosecutor requests have no evidence, so with that list alone their keys ignore what they are actually asked (ERR-030). A recording could then answer a different question, which F-7 and §33.14 ("never a near match") forbid.
+- **Options considered:**
+  - A: add a canonical hash of the role's request fields to every key. Simple and covers every role the same way.
+  - B: send Defense and Prosecutor inputs as evidence items. That changes the contract shape of two requests and mixes inputs with evidence.
+- **Decision:** A. `KeyInput.FieldsHash` = canonical JSON hash of every request field except `role`, `meta` and `evidence`. It is required for every role, including the Detective.
+- **Consequence:**
+  - Every replay key changes once. Codex's recordings are still placeholders, so nothing recorded is lost. The real keys are filled in step 3 of this session.
+  - The request fields must hold only install-independent content (labels, redacted values, stable IDs; DEC-027), or a fresh install misses. The Detective's summary already obeys this (RES-045).
+  - The agent service still only looks the key up and never recomputes it (docs/WORK_SPLIT.md).
+- **Affects:** R07, A02, `internal/agentkey`, `internal/agentclient`, Codex recordings
 
 ## Open decisions added in v3.1
 

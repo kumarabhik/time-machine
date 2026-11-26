@@ -82,8 +82,12 @@ func TestNormalizeMakesInstallsAgree(t *testing.T) {
 			t.Fatal(err)
 		}
 		h, _ := SetHash(l)
-		k, err := ReplayKey(KeyInput{Role: "detective", PromptVersion: "detective-v1", Model: Model{Name: "m", MaxOutputTokens: 2000},
-			EvidenceSetHash: h, PolicyVersion: "v3.1"})
+		fh, err := FieldsHash(map[string]any{"incident_summary": "500 on POST /api/payments"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := ReplayKey(KeyInput{Role: "detective", PromptVersion: "detective/v1", Model: Model{Name: "m", MaxOutputTokens: 2000},
+			EvidenceSetHash: h, PolicyVersion: "v3.1", FieldsHash: fh})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,9 +102,33 @@ func TestNormalizeMakesInstallsAgree(t *testing.T) {
 	}
 }
 
+// RQ-10: the fields hash is canonical (key order and JSON spelling don't matter) and changes
+// when any value changes, including nested ones.
+func TestFieldsHashIsCanonical(t *testing.T) {
+	a, err := FieldsHash(map[string]any{"feedback": []any{"case P3 failed"}, "hypotheses": []any{map[string]any{"id": "H1", "evidence": []any{"E001"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := FieldsHash(map[string]any{"hypotheses": []any{map[string]any{"evidence": []any{"E001"}, "id": "H1"}}, "feedback": []any{"case P3 failed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a != b || !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(a) {
+		t.Fatalf("hashes %s %s", a, b)
+	}
+	c, _ := FieldsHash(map[string]any{"feedback": []any{"case P4 failed"}, "hypotheses": []any{map[string]any{"id": "H1", "evidence": []any{"E001"}}}})
+	if c == a {
+		t.Fatal("a changed feedback line did not change the fields hash")
+	}
+	empty, err := FieldsHash(nil)
+	if err != nil || empty == a {
+		t.Fatalf("empty fields: %s %v", empty, err)
+	}
+}
+
 func TestReplayKeyCoversEveryField(t *testing.T) {
 	base := KeyInput{Role: "defense", PromptVersion: "p1", Model: Model{Name: "m", Temperature: 0, MaxOutputTokens: 100},
-		EvidenceSetHash: "sha256:aa", CandidateHash: "sha256:c", PolicyVersion: "v3.1"}
+		EvidenceSetHash: "sha256:aa", CandidateHash: "sha256:c", PolicyVersion: "v3.1", FieldsHash: "sha256:f1"}
 	k0, err := ReplayKey(base)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +141,8 @@ func TestReplayKeyCoversEveryField(t *testing.T) {
 		"evidence":    func(k *KeyInput) { k.EvidenceSetHash = "sha256:bb" },
 		"candidate":   func(k *KeyInput) { k.CandidateHash = "sha256:d" },
 		"policy":      func(k *KeyInput) { k.PolicyVersion = "v4" },
+		// RQ-10: the role's request fields (hypotheses, files, feedback, contract, diff...).
+		"fields": func(k *KeyInput) { k.FieldsHash = "sha256:f2" },
 	}
 	for name, mut := range muts {
 		k := base
@@ -128,6 +158,7 @@ func TestReplayKeyCoversEveryField(t *testing.T) {
 		"no model":    func(k *KeyInput) { k.Model.Name = "" },
 		"no evidence": func(k *KeyInput) { k.EvidenceSetHash = "" },
 		"no policy":   func(k *KeyInput) { k.PolicyVersion = "" },
+		"no fields":   func(k *KeyInput) { k.FieldsHash = "" },
 	} {
 		k := base
 		mut(&k)

@@ -107,16 +107,21 @@ type Response struct {
 const maxDeadline = 120 * time.Second
 
 // Do sends the call and validates the answer. The replay key covers role, prompt version,
-// model, evidence set, candidate and policy (§33.14); the idempotency key is derived from the
+// model, evidence set, candidate, policy (§33.14) and the request fields (DEC-032); the
+// idempotency key is derived from the
 // investigation, role, attempt and replay key, so a retried call is the same call (F-14).
 func (c *Client) Do(ctx context.Context, call Call) (Response, error) {
 	setHash, err := agentkey.SetHash(call.Evidence)
 	if err != nil {
 		return Response{}, err
 	}
+	fieldsHash, err := agentkey.FieldsHash(call.Fields)
+	if err != nil {
+		return Response{}, err
+	}
 	key, err := agentkey.ReplayKey(agentkey.KeyInput{
 		Role: call.Role, PromptVersion: call.PromptVersion, Model: call.Model, EvidenceSetHash: setHash,
-		CandidateHash: call.CandidateHash, PolicyVersion: call.PolicyVersion,
+		CandidateHash: call.CandidateHash, PolicyVersion: call.PolicyVersion, FieldsHash: fieldsHash,
 	})
 	if err != nil {
 		return Response{}, err
