@@ -45,6 +45,11 @@ Requirements: `requirements.md` (R1 to R9, rules FC-01 to FC-14). Design: `desig
   - [ ] 2.9 `Marshal`: the verdict document, all seven dimensions, schema validation with `jsonschema/v6` (FC-11); `Feedback` with `holdout failed` only for holdouts.
   - [ ] 2.10 Make every test of task 1 pass without editing any of them. Run gofmt, vet, staticcheck, `go test ./internal/judge/ -race`. Record the exact result.
 
+- [ ] 2b. Coverage of the Judge paths that the golden suite does not reach (added after K3). Tests only, in `judge/coverage_test.go`. Expected results come only from design §32.10, §33.2, §33.19 and the business contracts; anything the design does not say is a question in `docs/KIRO_STATUS.md`, not a guess.
+  - [ ] 2b.1 Contract rules that read the fixture state: `customer_closed`, `currency_mismatch`, `insufficient_funds`, `entity_missing` (customer, account), `idempotency_replay`, `idempotency_conflict`, plus rule order and the missing-DB case.
+  - [ ] 2b.2 `$saved` resolution and multi-step cases (expectations apply to the last step; an incomplete scenario is MISSING).
+  - [ ] 2b.3 Judge code changes only if a new test exposes a real bug, logged as a K-ERR.
+
 - [ ] 3. J01: patch applier (K4). Requirements: R2
   - [ ] 3.1 Glob matcher with `*` and `**`, table-tested (`payment/*.go`, `**/*_test.go`, `vendor/**`).
   - [ ] 3.2 Path policy: absolute, `..`, backslash, symlink mode, always-blocked before editable (G6, G9, J11 paths).
