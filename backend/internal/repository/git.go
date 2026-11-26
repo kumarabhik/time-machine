@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -112,6 +113,53 @@ func ReadFile(ctx context.Context, dir, sha, path string) ([]byte, error) {
 		return nil, fmt.Errorf("repository: unsafe path %q", path)
 	}
 	return git(ctx, dir, "show", sha+":"+path)
+}
+
+// Entry is one file of a commit's tree, as git records it.
+type Entry struct {
+	Path string // repo-relative, slash-separated, verbatim (never quoted)
+	Mode string // git mode: 100644 file, 100755 executable, 120000 symlink, 160000 submodule
+	Type string // blob, or commit for a submodule
+	Size int64  // bytes; for a symlink, the length of its target; -1 for a submodule
+}
+
+// IsSymlink reports a symbolic link. The patch applier refuses those (design §32.5).
+func (e Entry) IsSymlink() bool { return e.Mode == "120000" }
+
+// IsRegular reports an ordinary file, executable or not.
+func (e Entry) IsRegular() bool { return e.Mode == "100644" || e.Mode == "100755" }
+
+// Tree lists every file of the commit with its mode and size, sorted by path (Kiro RQ-4).
+// It reads git objects only, so a symlink is reported, never followed.
+func Tree(ctx context.Context, dir, sha string) ([]Entry, error) {
+	if !shaRe.MatchString(sha) {
+		return nil, ErrBadRevision
+	}
+	// -z: NUL-terminated records with verbatim paths. Each is "<mode> <type> <object> <size>\t<path>".
+	out, err := git(ctx, dir, "ls-tree", "-r", "-l", "-z", "--full-tree", sha)
+	if err != nil {
+		return nil, err
+	}
+	var entries []Entry
+	for _, rec := range strings.Split(string(out), "\x00") {
+		if rec == "" {
+			continue
+		}
+		meta, path, ok := strings.Cut(rec, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 4 || path == "" {
+			return nil, fmt.Errorf("repository: unexpected ls-tree record %q", rec)
+		}
+		size := int64(-1)
+		if fields[3] != "-" {
+			if _, err := fmt.Sscan(fields[3], &size); err != nil || size < 0 {
+				return nil, fmt.Errorf("repository: bad size in ls-tree record %q", rec)
+			}
+		}
+		entries = append(entries, Entry{Path: path, Mode: fields[0], Type: fields[1], Size: size})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Path < entries[j].Path })
+	return entries, nil
 }
 
 // TreeDigest hashes every file under dir (repo-relative, e.g. "migrations") at a commit: one
