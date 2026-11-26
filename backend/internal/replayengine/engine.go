@@ -33,6 +33,9 @@ type Engine struct {
 	// Inspector reads the clone's declared tables with the read-only inspector role (R02).
 	// Nil means no DB observation: Outcome.DB stays nil and the Judge reports MISSING.
 	Inspector *inspector.Inspector
+	// Admission caps concurrent sandboxes globally and per investigation (S07). Nil disables it
+	// (unit and gate tests); the worker always sets it.
+	Admission *sandbox.Admission
 }
 
 // Prepare must run once before the first replay: it revokes default database access so each
@@ -51,6 +54,8 @@ type Case struct {
 	// taken from here; operations always come from the service registration. Nil means every
 	// dependency is unreachable (fail closed) and Outcome.Mocks stays nil.
 	Mocks *mockrec.Plan
+	// Investigation owns the sandbox for admission control; required when Engine.Admission is set.
+	Investigation string
 }
 
 // Outcome is the result of one replay.
@@ -81,6 +86,14 @@ const UnreachableHost = "http://dependency.invalid:9"
 // request through the trusted runner, derives the signature and always cleans up.
 func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA string, overlay map[string][]byte, runID string, generation int, c Case) (out Outcome, err error) {
 	start := time.Now()
+	// Admission before any build or per-run resource; released last, after cleanup.
+	if e.Admission != nil {
+		release, err := e.Admission.Acquire(ctx, c.Investigation)
+		if err != nil {
+			return out, err
+		}
+		defer release()
+	}
 	img, err := e.Docker.EnsureImage(ctx, sandbox.BuildSpec{
 		RepoDir:   filepath.Join(e.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath)),
 		CommitSHA: commitSHA,

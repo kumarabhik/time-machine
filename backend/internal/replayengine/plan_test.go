@@ -1,10 +1,15 @@
 package replayengine
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"timemachine/backend/internal/mockrec"
 	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/sandbox"
 )
 
 func gatewayRegistration() project.Registration {
@@ -45,5 +50,23 @@ func TestTrustedPlanRefusesUnregisteredDependency(t *testing.T) {
 	in := mockrec.Plan{Dependencies: []mockrec.Dependency{{Name: "email"}}}
 	if _, err := trustedPlan(gatewayRegistration(), in); err == nil {
 		t.Fatal("fixtures for an unregistered dependency accepted")
+	}
+}
+
+// S07: with admission on, a replay without an investigation, or past the cap, starts nothing.
+func TestReplayRequiresAdmission(t *testing.T) {
+	e := &Engine{Docker: sandbox.Docker{Bin: "docker-must-not-be-called"}, Admission: sandbox.NewAdmission(4, 1)}
+	if _, err := e.Replay(context.Background(), project.Registration{}, strings.Repeat("a", 40), nil, "r1", 1, Case{}); !errors.Is(err, sandbox.ErrAdmission) {
+		t.Fatalf("no investigation: err = %v, want ErrAdmission", err)
+	}
+	hold, err := e.Admission.Acquire(context.Background(), "inv1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := e.Replay(ctx, project.Registration{}, strings.Repeat("a", 40), nil, "r2", 1, Case{Investigation: "inv1"}); !errors.Is(err, sandbox.ErrAdmission) {
+		t.Fatalf("over cap: err = %v, want ErrAdmission", err)
 	}
 }

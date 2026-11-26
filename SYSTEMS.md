@@ -433,6 +433,22 @@ These are the important decisions already made in design doc v3.0. They are the 
     - Stop waits up to 3 s for the first frame, which adds about 1 s to a fast replay. The S08 timing work will measure this.
   - OOM and crash classification are still covered by `AppState` and the chaos suite (C1–C6).
 
+### RES-027 — S07 admission control
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:**
+  - `go test ./internal/sandbox/ -run Admission -count=20`: ok. Four tests:
+    - per-investigation cap, with waiters admitted after a release;
+    - global cap;
+    - release is idempotent, and an empty investigation ID is refused;
+    - a 40-goroutine stress test never exceeds either cap.
+  - `TestReplayRequiresAdmission`: with no investigation, or past the cap, `Replay` returns `ErrAdmission` before any build. Its Docker binary is a name that must not be called.
+  - `go test -race` on Linux: ok (ERR-026 was a test bug, fixed).
+- **Notes:**
+  - `sandbox.Admission` is an in-process limiter: a global cap plus 2 per investigation (§33.8, §33.15). One worker in v1 (PD-01).
+  - `Engine.Admission` and `Case.Investigation` take the slot before the build and release it after cleanup.
+  - J09 (Kiro) owns budget accounting. S07 is only the hard concurrency gate at the sandbox layer. `ErrAdmission` is a budget stop, never evidence against the patch.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -730,6 +746,23 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** `sandbox.Cloner.Harden` (called by `replayengine.Engine.Prepare`) revokes PUBLIC CONNECT on every non-run database. `init-roles.sql` does the same on fresh volumes.
 - **Verification:** `TestIsolationRoleOnlyReachesOwnClone` tries the run role against every other database: all refused (permission denied, or `datallowconn=false` for the template). Its own clone is reachable.
 - **Prevention:** isolation is tested by attempting access, not by reading the setup code.
+
+### ERR-026 — Admission stress test reported an investigation peak of 3 with a cap of 2
+- **Date / Day:** 2026-11-26 / session 5
+- **Area / Roadmap ID:** Sandbox / S07
+- **Status:** FIXED
+- **Symptom:** `TestAdmissionNeverExceedsCaps` failed on its first run.
+- **Error output:**
+  ```text
+  --- FAIL: TestAdmissionNeverExceedsCaps (0.02s)
+      admission_test.go:130: caps exceeded: global peak 3, inv peak 3
+  ```
+- **Root cause:** a bug in the test, not in the limiter. The test's own per-investigation counter was decremented in a `defer`, which ran after `release()`. The next goroutine was admitted correctly and incremented the counter before the old holder's decrement, so the test saw a false overlap.
+- **Fix:** the test decrements its counters before calling `release()`. The limiter is unchanged.
+- **Verification:**
+  - `go test ./internal/sandbox/ -run Admission -count=20`: ok.
+  - `go test -race` on Linux (golang:1.26-bookworm): sandbox, mockrec, inspector, replayengine and cmd/runner all ok.
+- **Prevention:** in concurrency tests, the observer's bookkeeping must end before the resource is released.
 
 ## Decisions
 

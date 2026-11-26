@@ -96,8 +96,8 @@ Rules:
 - [x] S04 Strict mock container + recorder — Day 5
 - [x] S05 C++ warden: PID 1, signals, reaping, timeout, `usage.json` (display only) — Day 2–3 → **G1**
 - [x] S06 Cleanup by run ID + generation; reaper — Day 5
-- [~] S07 Admission control: max 2 sandboxes per investigation — Day 5
-- [ ] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
+- [x] S07 Admission control: max 2 sandboxes per investigation — Day 5
+- [~] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
 
 ### G. Replay & trusted observers (§11, §33.4, §33.7)
 
