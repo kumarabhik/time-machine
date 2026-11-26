@@ -130,6 +130,7 @@ J13 and J21 are **[P2]** and are not part of this spec. The rules FC-06 to FC-11
 13. THE trial SHALL accept at most 8 cases per investigation. A ninth valid case is rejected with the reason "over the case budget". The branch of an accepted case is `valid` when every allowed status of its rule is 2xx, otherwise `invalid` (assumption A-2).
 14. WHEN the case set is frozen, THE trial SHALL write every case of the batch, accepted and rejected, in one transaction or none, and the first freeze for an investigation SHALL win: a later call changes nothing and returns the stored set. THE stored case SHALL carry the trial's own `varies_from_capture` decision, not the agent's claim.
 15. THE trial SHALL load the protected suite and the holdouts from the registered paths only after the SHA-256 of the file equals the digest pinned in the manifest. A mismatch loads nothing and is an error (R5.10). Loaded holdouts SHALL live in a type that does not print, log or marshal its cases (R8.5).
+16. WHEN a case states `error_code` or `outbound_calls`, THE value SHALL equal the rule's (R3.2). A case that leaves them out is not rejected for it: the Judge applies the contract's own values to every case, so the omission cannot weaken a check (K-DEC-009).
 
 ## Requirement 4: Repeats and isolation (J03, design §33.5, §33.6)
 
