@@ -5,7 +5,7 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C5 - Detective role / A03
+- Step: C6 - Prosecutor role / A05
 - Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
@@ -39,6 +39,23 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Outcome:** DONE
 - **Evidence:** Python 3.12; `uv run ruff format --check src tests` → 11 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **15 passed**.
 - **Notes:** Only the fake provider is configured; other provider names return `PROVIDER_UNAVAILABLE`. Transient failures get three total attempts with exponential full jitter. Ambiguous calls persist as `UNCERTAIN` and are not retried for that idempotency key.
+
+### C-RES-005 — C5 Detective role (A03)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 12 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **18 passed**.
+- **Notes:** Added the v1 Detective prompt, enforces the prompt version, restricts statuses through the generated model, and rejects evidence IDs absent from the request. Injection-shaped evidence remains data and output cites the supplied ID.
+
+### C-ERR-005 — Detective prompt test assumed the phrase was on one line
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A03
+- **Status:** FIXED
+- **Symptom:** The prompt injection test failed, and Mypy could not narrow the dynamic response model.
+- **Error output:** `AssertionError: assert "do not issue a verdict" in prompt_text.lower()`; pytest reported **1 failed, 17 passed**. Mypy reported `service.py:136: error: "BaseModel" has no attribute "hypotheses"`.
+- **Root cause:** A Markdown line break split the asserted phrase; the response model mapping had the broader `BaseModel` type at the semantic validation point.
+- **Fix:** Normalize prompt whitespace in the test and narrow the validated model to `DetectiveResponse` before checking evidence IDs.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **18 passed**.
+- **Prevention:** Normalize prose whitespace in wording assertions and narrow generated model unions before accessing role-specific fields.
 
 ## Errors (C-ERR-###)
 

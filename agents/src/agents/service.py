@@ -59,6 +59,13 @@ class AgentService:
         self._idempotency = idempotency
         self._clock = clock or SystemClock()
 
+    @staticmethod
+    def _validate_prompt_version(
+        request: DetectiveRequest | DefenseRequest | ProsecutorRequest,
+    ) -> bool:
+        expected = f"{request.role}/v1"
+        return request.meta.prompt_version == expected
+
     async def invoke(self, role: str, raw_request: dict[str, Any]) -> dict[str, Any]:
         request_model = REQUEST_MODELS.get(role)
         response_model = RESPONSE_MODELS.get(role)
@@ -70,6 +77,12 @@ class AgentService:
         request = request_model.model_validate(raw_request)
         if not isinstance(request, (DetectiveRequest, DefenseRequest, ProsecutorRequest)):
             raise TypeError("Role request model did not produce an agent request")
+        if not self._validate_prompt_version(request):
+            return AgentError(
+                error_code=ErrorCode.PROVIDER_UNAVAILABLE,
+                message=f"Prompt version {request.meta.prompt_version!r} is not configured.",
+                retryable=False,
+            ).model_dump(mode="json", exclude_none=True)
 
         async def execute() -> dict[str, Any]:
             return await self._invoke(request, role, response_model)
@@ -118,6 +131,26 @@ class AgentService:
                     )
                     continue
                 response = validated.model_dump(mode="json", exclude_none=True)
+                if isinstance(request, DetectiveRequest) and isinstance(
+                    validated, DetectiveResponse
+                ):
+                    known_ids = {item.id for item in request.evidence}
+                    hypotheses = validated.hypotheses
+                    unknown_ids = {
+                        evidence_id
+                        for hypothesis in hypotheses
+                        for evidence_id in [
+                            *(str(item.root) for item in hypothesis.evidence),
+                            *hypothesis.contradicting_evidence,
+                        ]
+                        if evidence_id not in known_ids
+                    }
+                    if unknown_ids:
+                        return AgentError(
+                            error_code=ErrorCode.UNKNOWN_EVIDENCE_ID,
+                            message="Detective output cites evidence IDs absent from the request.",
+                            replay_key=request.meta.replay_key,
+                        ).model_dump(mode="json", exclude_none=True)
                 response["meta"]["repair_retry_used"] = retry_used
                 return response
         except ProviderTimeoutError:
