@@ -108,7 +108,7 @@ Sources for the model types (hand-written mirrors, DEC-007; each is validated ag
 | `Runs []Run` | the `ScenarioOutcome`s, three per case |
 | `Patch PatchFacts{Violations, LiteralWarnings []string; BuildError string; TreeHash, PatchHash string}` | `patch.Result`; trusted-build error (A-5) |
 | `Hypotheses []string` | `hypotheses.status` values for the investigation (R5.13) |
-| `HumanDecision string`, `InfraFailed bool`, `Retried bool` | `investigations.human_decision`; infra error seen; `queue.Lease.Attempts > 1` |
+| `StopReason string` ("", "BUDGET" or "DEADLINE"; FC-06: `Evaluate` then returns NOT_EVALUATED and never GUILTY), `HumanDecision string`, `InfraFailed bool`, `Retried bool` | `investigations.human_decision`; infra error seen; `queue.Lease.Attempts > 1` |
 | `Hashes{Manifest, Contract, TestSet, ImageDigest}` | `ManifestRow.Hash`; `manifest.Contract.ContractHash`; the frozen set hash (R3.8); `sandbox.Image` of the candidate build (`ScenarioOutcome.Image.Tag`) |
 
 `PatchFacts.BuildError` is only filled once Claude Code provides a typed build error (request RQ-3). Until then it stays empty and the build error surfaces as `sandbox.ErrInfra`.
@@ -176,6 +176,8 @@ A case run is evaluated by `EvaluateRun(contract, case, run) CaseResult`:
 2. Evaluate, in this order, collecting every failure: status in `allowed_status`; `error.code` equals `error_code`; `response_fields`/`required_fields` present; per-table `row_effects` from `DB.Diff`; outbound counts from `Mocks.Counts`; named invariants; `no_panic` (R5.9).
 3. Resolve `$request.<field>` from the resolved request body of the last step, `$path.<name>` from the operation template, `$payment.<column>` from `DB.Before` of the `payments` table, `$saved.<var>` from `StepOutcome.Saved`. Any other `$` expression is ERROR.
 4. `state`: ERROR if a precondition or evidence is unusable; MISSING if evidence is absent; FAIL if any expectation failed; PASS otherwise. App-reported data may only add FAIL (R5.8).
+
+Timeouts are decided per case after all repeats are in (K-DEC-004): every repeat `timeout`, `Host.Running`, not `OOMKilled`, `Host.Samples > 0` and `InfraFailed` false gives FAIL (the patch hangs a request); repeats that disagree make the case nondeterministic (A-3); any infrastructure sign (`InfraFailed`, OOM kill, zero samples, container not running) gives ERROR.
 
 Outcome class of a run (for `CaseResult.outcome_class`) is derived by `judge.ClassOf(run)` from trusted fields only: `timeout` → `TIMEOUT`, OOM → `RESOURCE_KILLED`, not running → `PROCESS_CRASH`, `transport_failure` → `TRANSPORT_FAILURE`, otherwise `HTTP_<status>`. It never uses `AppEvents`, so it may differ from `ScenarioOutcome.Signature.OutcomeClass`, which exists for the baseline (DEC-018).
 
