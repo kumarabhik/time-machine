@@ -31,3 +31,30 @@ func seedDemo(t *testing.T) *pgxpool.Pool {
 	}
 	return pool
 }
+
+// ledgerLines returns "source=result" for every ledger entry of inv_1, in key order.
+func ledgerLines(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT source || '=' || result FROM evidence_ledger
+		WHERE investigation_id = 'inv_1' ORDER BY substring(entry_key from 2)::int`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		_ = rows.Scan(&s)
+		out = append(out, s)
+	}
+	return out
+}
+
+func hasLine(lines []string, want string) bool {
+	for _, l := range lines {
+		if l == want {
+			return true
+		}
+	}
+	return false
+}

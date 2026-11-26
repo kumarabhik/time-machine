@@ -192,7 +192,7 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     detective_request = {
         "role": "detective",
         "meta": {
-            "investigation_id": "inv_001", "prompt_version": "detective-v1", "policy_version": "v1",
+            "investigation_id": "inv_001", "prompt_version": "detective/v1", "policy_version": "v1",
             "llm_mode": "replay", "replay_key": "sha256:" + "a" * 64,
             "idempotency_key": "inv_001:detective:1", "deadline_ms": 20000,
         },
@@ -205,6 +205,9 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     for ex in agent_examples:
         check(f"example {ex['role']} response validates",
               lambda ex=ex: assert_valid(loaded["agent_io"], ex))
+    reused = {"error_code": "IDEMPOTENCY_KEY_REUSED", "message": "same key, different request body"}
+    check("AgentError IDEMPOTENCY_KEY_REUSED validates (DEC-033)",
+          lambda: assert_valid(loaded["agent_io"], reused))
 
     # ---------- 5. Negative tests ----------
     def mutated(doc: Any, fn: Callable[[Any], None]) -> Any:
@@ -249,6 +252,17 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
          mutated(detective_request, lambda d: d["meta"].pop("deadline_ms"))),
         ("request with zero deadline is rejected", loaded["agent_io"],
          mutated(detective_request, lambda d: d["meta"].__setitem__("deadline_ms", 0))),
+        # DEC-033 / ERR-031: prompt versions name the prompt file, <role>/v<n>.
+        ("request with prompt_version 'detective-v1' is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].__setitem__("prompt_version", "detective-v1"))),
+        ("request with a prompt_version for an unknown role is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].__setitem__("prompt_version", "judge/v1"))),
+        # DEC-033: a Prosecutor case names the contract rule it targets (validated against it).
+        ("prosecutor case without contract_rule is rejected", loaded["agent_io"],
+         mutated(agent_examples[2], lambda d: d["cases"][0].pop("contract_rule"))),
+        # DEC-033: Prosecutor ids stay P<n>; human suite ids PT/PR/H/HR are not Prosecutor ids.
+        ("prosecutor case with a protected-suite id is rejected", loaded["agent_io"],
+         mutated(agent_examples[2], lambda d: d["cases"][0].__setitem__("case_id", "PT1"))),
     ]
     for name, schema, doc in negatives:
         check(name, lambda schema=schema, doc=doc: assert_invalid(schema, doc))

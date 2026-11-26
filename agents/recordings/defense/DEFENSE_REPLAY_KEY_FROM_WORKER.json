@@ -1,0 +1,24 @@
+{
+  "role": "defense",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "model": "hand-authored-demo-fixture",
+    "recording": {
+      "origin": "hand-authored",
+      "model": "hand-authored-demo-fixture",
+      "recorded_at": "2026-11-26T10:01:00Z",
+      "prompt_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "temperature": 0
+    }
+  },
+  "edits": [
+    {
+      "path": "refund/service.go",
+      "search": "if remaining <= 0 {\n\t\t\treturn apperr.New(http.StatusConflict, apperr.AlreadyRefunded, \"payment is already fully refunded\")\n\t\t}",
+      "replace": "if remaining <= 0 {\n\t\t\treturn apperr.New(http.StatusConflict, apperr.AlreadyRefunded, \"payment is already fully refunded\")\n\t\t}\n\t\t// SCRIPTED demo candidate; it is not an applied or model-generated patch."
+    }
+  ],
+  "rationale_evidence": ["E003"],
+  "summary": "SCRIPTED example edit for the hand-authored demo recording."
+}

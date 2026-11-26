@@ -10,6 +10,7 @@ import (
 
 	"timemachine/backend/internal/experiment"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/replay"
@@ -98,7 +99,7 @@ func (d *Deps) Experiment(ctx context.Context, l *queue.Lease) (worker.Result, e
 				runs = append(runs, r)
 				continue
 			}
-			sc, err := d.scenario(m, l)
+			sc, err := d.Scenario(m, l)
 			if err != nil {
 				return worker.Result{}, worker.Permanent(err)
 			}
@@ -159,22 +160,25 @@ func (d *Deps) Experiment(ctx context.Context, l *queue.Lease) (worker.Result, e
 					}
 				}
 			}
+			entry := ledger.Entry{Source: "causal_experiment " + r.hypothesis, Expected: "original failure disappears", Observed: r.result.Reason, Result: ledger.Missing}
+			if r.signature != nil {
+				entry.Result, entry.Observed, entry.Digest = ledger.Fail, r.class+": "+r.result.Reason, storage.Digest(r.signature)
+				if r.result.Supported {
+					entry.Result = ledger.Pass
+				}
+			}
+			if _, err := ledger.Append(ctx, tx, l.InvestigationID, entry); err != nil {
+				return err
+			}
 			if _, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventReplayResult, map[string]any{
 				"run_type": "CAUSAL_EXPERIMENT", "hypothesis": r.hypothesis, "result": status, "reason": r.result.Reason,
 			}, "FRESH"); err != nil {
 				return err
 			}
 		}
-		if d.TrialInstalled {
-			if _, err := investigation.Move(ctx, tx, l.InvestigationID, investigation.Analyzing, investigation.GeneratingPatch, st.Version, ""); err != nil {
-				return err
-			}
-			_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobTrial, IdempotencyKey: JobTrial + ":" + l.InvestigationID})
-			return err
-		}
-		_, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventStatus, map[string]any{
-			"to": investigation.Analyzing, "note": "analysis recorded; the trial stage is not installed yet",
-		}, "")
+		// The previous-commit timeline next (J07); it hands over to the trial.
+		_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobCounterfactual,
+			IdempotencyKey: JobCounterfactual + ":" + l.InvestigationID})
 		return err
 	}}, nil
 }

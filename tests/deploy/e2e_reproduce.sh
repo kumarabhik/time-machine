@@ -5,7 +5,7 @@
 # fixture template. Uses the dev tokens from docker-compose.yml.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-API=http://127.0.0.1:18080/api/v1
+API=${TM_API:-http://127.0.0.1:18080/api/v1}
 ADMIN="Authorization: Bearer ${TM_ADMIN_TOKEN:-dev-admin-token}"
 INGEST="Authorization: Bearer ${TM_INGEST_TOKEN:-dev-ingest-token}"
 C1=$(python -c "import json;print(json.load(open('var/repos/payment-service.commits.json'))['c1']['sha'])")

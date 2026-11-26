@@ -84,7 +84,7 @@ func analyzingCase(t *testing.T, agentURL string, trial bool) (*pgxpool.Pool, *s
 		t.Fatal(err)
 	}
 	d.Agents = &stages.AgentConfig{Client: client, LLMMode: "replay", Model: agentkey.Model{Name: "recorded", MaxOutputTokens: 2000},
-		PromptVersions: map[string]string{"detective": "detective-v1"}, PolicyVersion: "v3.1", Deadline: 30 * time.Second}
+		PromptVersions: map[string]string{"detective": "detective/v1"}, PolicyVersion: "v3.1", Deadline: 30 * time.Second}
 	d.TrialInstalled = trial
 	return pool, d
 }
@@ -138,6 +138,14 @@ func TestAnalyzeHandsOverToTrialWhenInstalled(t *testing.T) {
 	}
 	if err := runOne(t, pool, d); err != nil { // experiment (no runnable override: nothing to run)
 		t.Fatal(err)
+	}
+	if err := runOne(t, pool, d); err != nil { // counterfactual (history not imported: unavailable, nothing to run)
+		t.Fatal(err)
+	}
+	var cf string
+	_ = pool.QueryRow(context.Background(), `SELECT payload->>'result' FROM investigation_events WHERE payload->>'run_type' = 'PREVIOUS_COMMIT'`).Scan(&cf)
+	if cf != stages.PreviousUnavailable {
+		t.Fatalf("counterfactual result %q", cf)
 	}
 	if st, _ := status(t, pool); st != "GENERATING_PATCH" || jobs(t, pool, stages.JobTrial) != 1 {
 		t.Fatalf("state %s, trial jobs %d", st, jobs(t, pool, stages.JobTrial))

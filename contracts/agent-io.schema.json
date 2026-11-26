@@ -46,7 +46,7 @@
           "maximum": 120000
         },
         "attempt_number": { "type": "integer", "minimum": 1, "maximum": 3 },
-        "prompt_version": { "type": "string" },
+        "prompt_version": { "description": "Names the prompt file agents/prompts/<role>/v<n>.md (DEC-033)", "type": "string", "pattern": "^(detective|defense|prosecutor)/v[0-9]+$" },
         "policy_version": { "type": "string" },
         "llm_mode": { "enum": ["live", "replay"] },
         "replay_key": {
@@ -140,7 +140,7 @@
     "ProsecutorCase": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["case_id", "intent", "steps", "expect"],
+      "required": ["case_id", "intent", "contract_rule", "steps", "expect"],
       "properties": {
         "case_id": { "type": "string", "pattern": "^P[0-9]+$" },
         "intent": { "type": "string", "minLength": 1 },
@@ -280,7 +280,7 @@
       "required": ["error_code", "message"],
       "properties": {
         "error_code": {
-          "enum": ["RECORDED_RESPONSE_UNAVAILABLE", "SCHEMA_INVALID_AFTER_RETRY", "UNKNOWN_EVIDENCE_ID", "PROVIDER_TIMEOUT", "PROVIDER_RATE_LIMITED", "PROVIDER_UNAVAILABLE", "TOKEN_CAP_REACHED"]
+          "enum": ["RECORDED_RESPONSE_UNAVAILABLE", "SCHEMA_INVALID_AFTER_RETRY", "UNKNOWN_EVIDENCE_ID", "PROVIDER_TIMEOUT", "PROVIDER_RATE_LIMITED", "PROVIDER_UNAVAILABLE", "TOKEN_CAP_REACHED", "IDEMPOTENCY_KEY_REUSED"]
         },
         "message": { "type": "string" },
         "replay_key": { "type": "string" },

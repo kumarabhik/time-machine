@@ -1,0 +1,41 @@
+{
+  "role": "prosecutor",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "model": "hand-authored-demo-fixture",
+    "recording": {
+      "origin": "hand-authored",
+      "model": "hand-authored-demo-fixture",
+      "recorded_at": "2026-11-26T10:02:00Z",
+      "prompt_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "temperature": 0
+    }
+  },
+  "cases": [
+    {
+      "case_id": "P1",
+      "intent": "Reject zero installments without moving money.",
+      "contract_rule": "invalid_installments",
+      "varies_from_capture": false,
+      "steps": [{"request": {"method": "POST", "path": "/api/payments", "body": {"customer_id": "cus_demo", "amount": 1200, "currency": "USD", "installments": 0}}}],
+      "expect": {"allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": {"accounts": "unchanged", "payments": "no_insert"}, "outbound_calls": 0}
+    },
+    {
+      "case_id": "P2",
+      "intent": "Reject a negative installment count.",
+      "contract_rule": "invalid_installments",
+      "varies_from_capture": true,
+      "steps": [{"request": {"method": "POST", "path": "/api/payments", "body": {"customer_id": "cus_demo", "amount": 1200, "currency": "USD", "installments": -2}}}],
+      "expect": {"allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": {"accounts": "unchanged", "payments": "no_insert"}, "outbound_calls": 0}
+    },
+    {
+      "case_id": "P3",
+      "intent": "Reject an installment count above the supported maximum.",
+      "contract_rule": "invalid_installments",
+      "varies_from_capture": true,
+      "steps": [{"request": {"method": "POST", "path": "/api/payments", "body": {"customer_id": "cus_demo", "amount": 1200, "currency": "USD", "installments": 25}}}],
+      "expect": {"allowed_status": [400, 422], "error_code": "INVALID_INSTALLMENTS", "no_panic": true, "row_effects": {"accounts": "unchanged", "payments": "no_insert"}, "outbound_calls": 0}
+    }
+  ]
+}

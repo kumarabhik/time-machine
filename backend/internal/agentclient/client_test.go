@@ -52,7 +52,7 @@ func evidence(t *testing.T) []agentkey.Labeled {
 
 func call(t *testing.T) Call {
 	return Call{
-		Role: "detective", InvestigationID: "inv_1", PromptVersion: "detective-v1", PolicyVersion: "v3.1",
+		Role: "detective", InvestigationID: "inv_1", PromptVersion: "detective/v1", PolicyVersion: "v3.1",
 		Model: agentkey.Model{Name: "recorded", MaxOutputTokens: 2000}, LLMMode: "replay", Deadline: 30 * time.Second,
 		Evidence: evidence(t), Fields: map[string]any{"incident_summary": "500 on POST /api/payments"},
 	}
@@ -103,6 +103,43 @@ func TestDoValidatesAndMatchesTheRequest(t *testing.T) {
 	meta2 := (*reqs)[1]["meta"].(map[string]any)
 	if meta2["replay_key"] != meta["replay_key"] || meta2["idempotency_key"] != meta["idempotency_key"] {
 		t.Fatalf("keys differ between identical calls: %v vs %v", meta, meta2)
+	}
+}
+
+// RQ-10 (Kiro): Defense and Prosecutor requests carry no evidence, so before the fix their
+// replay key ignored the request fields and two different Defense calls asked for the same
+// recording. The key and the idempotency key must change with any request field.
+func TestReplayKeyCoversRequestFields(t *testing.T) {
+	c, _, reqs := fakeService(t, nil)
+	defense := func(feedback string) Call {
+		return Call{
+			Role: "defense", InvestigationID: "inv_1", PromptVersion: "defense/v1", PolicyVersion: "v3.1",
+			Model: agentkey.Model{Name: "recorded", MaxOutputTokens: 2000}, LLMMode: "replay", Deadline: 30 * time.Second,
+			Attempt: 2, CandidateHash: "",
+			Fields: map[string]any{
+				"hypotheses":     detectiveExample(t)["hypotheses"],
+				"editable_files": []any{map[string]any{"path": "payment/installment.go", "content": "package payment\n"}},
+				"feedback":       []any{feedback},
+			},
+		}
+	}
+	// The fake answers with a Detective example, so the calls fail the role check; only the
+	// sent keys matter here.
+	_, _ = c.Do(context.Background(), defense("case P3 failed: status 500 not in [400 422]"))
+	_, _ = c.Do(context.Background(), defense("case P4 failed: accounts changed"))
+	_, _ = c.Do(context.Background(), defense("case P3 failed: status 500 not in [400 422]"))
+	if len(*reqs) != 3 {
+		t.Fatalf("sent %d requests, want 3 (were they refused before sending?)", len(*reqs))
+	}
+	meta := func(i int) map[string]any { return (*reqs)[i]["meta"].(map[string]any) }
+	if meta(0)["replay_key"] == meta(1)["replay_key"] {
+		t.Fatalf("two Defense calls with different feedback share replay key %v", meta(0)["replay_key"])
+	}
+	if meta(0)["idempotency_key"] == meta(1)["idempotency_key"] {
+		t.Fatal("two different Defense calls share an idempotency key")
+	}
+	if meta(0)["replay_key"] != meta(2)["replay_key"] || meta(0)["idempotency_key"] != meta(2)["idempotency_key"] {
+		t.Fatal("identical Defense calls got different keys")
 	}
 }
 

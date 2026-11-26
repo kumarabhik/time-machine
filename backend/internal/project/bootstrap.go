@@ -79,6 +79,8 @@ type Dependency struct {
 	EnvVar string `json:"env_var"`
 	// Operations maps an operation name to "METHOD /path"; the strict mock trusts only these.
 	Operations map[string]string `json:"operations"`
+	// Fixture is the repo-relative strict-mock fixture linked into every manifest (DEC-034).
+	Fixture string `json:"fixture,omitempty"`
 }
 
 // Route binds an operation to its business contract and pinned test sets.

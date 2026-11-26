@@ -45,7 +45,7 @@ Rules:
 - [~] F05 `docs/KIRO_LOG.md` with dated entries — ongoing from Day 1
 - [x] F06 `contracts/`: openapi.yaml, manifest/agent-io/verdict JSON schemas; generated Go/Python/TS clients — Day 1
 - [x] F07 `contracts/business/`: `POST /api/payments` and refund route contracts (§33.3) — Day 1
-- [~] F08 `docker-compose.yml` starting every component — Day 2 → Day 7
+- [x] F08 `docker-compose.yml` starting every component — Day 2 → Day 7
 - [~] F09 Kiro-centred workflow for remaining v1 modules: specs before code, `Kiro-Spec:` commit trailers, hook-blocks-Kiro clip (design §34.3, review K-1; decided DEC-024: Kiro owns patch-court-trial + courtroom-ui, see docs/WORK_SPLIT.md) — Day 4 →
 
 ### B. Demo service & Go SDK (§28.5, §32.2–32.4, §33.8)
@@ -57,7 +57,7 @@ Rules:
 - [x] D05 Fixtures, seed, template Postgres DB per fixture — Day 2
 - [x] D06 `demo/protected-tests/` (read-only) + ≥5 sealed holdouts per route — Day 2–3
 - [x] D07 Editable-path allowlist per demo service — Day 2
-- [ ] D08 Injection payloads in a valid full trial — Day 8
+- [~] D08 Injection payloads in a valid full trial — Day 8
 - [ ] D09 Record Defense patch #1 (the fake fix) from a **real model run** with `recording.origin`; if no model produces it, label it SCRIPTED (review F-9) — Day 6
 
 ### C. Storage & ingestion (§6, §8, §32.9, §33.13, §33.18)
@@ -70,7 +70,7 @@ Rules:
 - [x] I06 Deployment → commit + image digest mapping — Day 2
 - [x] I07 Allowlisted Git repo: commits and diffs — Day 3
 - [x] I08 Local artifact store: hashes, pins, verify-on-read, fail closed — Day 3
-- [ ] I09 Ingest aggregation per fingerprint, only if measurement shows hot-row contention (review F-4) — Day 5
+- [x] I09 Ingest aggregation per fingerprint, only if measurement shows hot-row contention (review F-4) — Day 5
 
 ### D. Timeline & incidents (§7, §33.10)
 
@@ -111,14 +111,14 @@ Rules:
 
 ### H. Python agent service (§12, §32.6, §33.14)
 
-- [ ] A01 FastAPI `POST /agents/{role}`, schema validation, one repair retry — Day 5
-- [ ] A02 `LLM_MODE=live|replay`, canonical key, `RECORDED_RESPONSE_UNAVAILABLE` — Day 5
-- [ ] A03 Detective: hypothesis schema with evidence IDs — Day 5
-- [ ] A04 Defense: search/replace edits, max 3 attempts — Day 5
-- [ ] A05 Prosecutor: declarative cases, ≥50% varied values — Day 6
-- [ ] A06 Information boundaries + tool gateway log — Day 6
-- [ ] A07 Timeouts, backoff with jitter, UNCERTAIN calls — Day 6
-- [ ] A08 Agent service honours `deadline_ms` and `idempotency_key`; sets `recording` on every REPLAY response (review F-14, F-9; contract done) — Day 5
+- [x] A01 FastAPI `POST /agents/{role}`, schema validation, one repair retry — Day 5
+- [x] A02 `LLM_MODE=live|replay`, canonical key, `RECORDED_RESPONSE_UNAVAILABLE` — Day 5
+- [x] A03 Detective: hypothesis schema with evidence IDs — Day 5
+- [x] A04 Defense: search/replace edits, max 3 attempts — Day 5
+- [~] A05 Prosecutor: declarative cases, ≥50% varied values — Day 6
+- [x] A06 Information boundaries + tool gateway log — Day 6
+- [x] A07 Timeouts, backoff with jitter, UNCERTAIN calls — Day 6
+- [~] A08 Agent service honours `deadline_ms` and `idempotency_key`; sets `recording` on every REPLAY response (review F-14, F-9; contract done) — Day 5
 
 ### I. Patch Court & Judge (§28, §33.2–33.5, §33.15–33.17)
 
@@ -128,8 +128,8 @@ Rules:
 - [ ] J04 Fail-closed Judge, status dimensions, MITIGATED — Day 6
 - [ ] J05 Trial loop GUILTY → retry (max 3) → UNRESOLVED — Day 6
 - [x] J06 Causal experiments → EXPERIMENTALLY_SUPPORTED — Day 7
-- [ ] J07 Previous-commit counterfactual — Day 6
-- [ ] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
+- [x] J07 Previous-commit counterfactual — Day 6
+- [x] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
 - [ ] J09 Global budget, atomic reservations — Day 6
 
 ### J. Jobs, API & progress (§14, §15, §33.9)
@@ -150,7 +150,7 @@ Rules:
 - [ ] U06 Verdict + case report + certificate — Day 7
 - [ ] U07 Separate counterfactual 3-timeline screen — Day 7
 - [ ] U08 Gothic theme, a11y, reduced motion, REPLAY/RECORDED/LIVE labels — Day 7
-- [ ] U09 Feasibility analyzer screen — Day 5
+- [x] U09 Feasibility analyzer screen — Day 5
 - [ ] U10 Plain-English verdict + provenance labels wired into courtroom and verdict screens (copy module done, `frontend/src/lib/verdictCopy.ts`) — Day 5–7
 
 ### L. Tests (§22.4, §32.10, §33.19)
@@ -168,7 +168,7 @@ Rules:
 
 - [ ] L01 Go regression test export — Day 7
 - [ ] L02 VM deploy: guest mode, rate limit, spend caps, kill switch, session reset — Day 7
-- [ ] L03 Keyless `docker-compose up` on a fresh x86 and ARM machine — Day 8
+- [~] L03 Keyless `docker-compose up` on a fresh x86 and ARM machine — Day 8
 - [ ] L04 Full demo 3× → **G3** — Day 7
 - [ ] L05 Video < 3 min + backup take — Day 8
 - [ ] L06 README, Kiro write-up, draft submission → **G4** Day 8; final → **G5** Day 10

@@ -68,6 +68,8 @@ routes:
 dependencies:
   - name: payment_gateway
     env_var: GATEWAY_URL
+    # Hand-written strict-mock plan, linked into every manifest as SYNTHETIC input (DEC-034).
+    fixture: demo/fixtures/mocks/payment_gateway-ok-v1.json
     operations:
       charge: POST /v1/charges
       refund: POST /v1/refunds

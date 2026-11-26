@@ -9,6 +9,9 @@ export type TimelineItem = components['schemas']['TimelineItem']
 export type TimelinePage = components['schemas']['TimelinePage']
 export type EvidenceEvent = components['schemas']['EvidenceEvent']
 export type ApiError = components['schemas']['Error']
+export type FeasibilityReport = components['schemas']['FeasibilityReport']
+export type Investigation = components['schemas']['Investigation']
+export type InputStatus = components['schemas']['InputStatus']
 
 export const PROJECT_ID = 'prj_demo'
 

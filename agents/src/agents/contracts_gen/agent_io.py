@@ -6,16 +6,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import (
-    AwareDatetime,
-    BaseModel,
-    ConfigDict,
-    Field,
-    RootModel,
-    confloat,
-    conint,
-    constr,
-)
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
 
 
 class Kind(Enum):
@@ -35,7 +26,7 @@ class EvidenceItem(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    id: constr(pattern=r'^E[0-9]{3,}$')
+    id: str = Field(..., pattern='^E[0-9]{3,}$')
     kind: Kind
     content: str = Field(
         ...,
@@ -54,23 +45,32 @@ class RequestMeta(BaseModel):
         extra='forbid',
     )
     investigation_id: str
-    idempotency_key: constr(min_length=8, max_length=128) = Field(
+    idempotency_key: str = Field(
         ...,
         description='Same key = same call: a retried or duplicated request returns the stored result instead of calling the model again, so cancellation and retries never double-spend tokens (review F-14)',
+        max_length=128,
+        min_length=8,
     )
-    deadline_ms: conint(ge=1, le=120000) = Field(
+    deadline_ms: int = Field(
         ...,
         description='Remaining time budget for this call; the agent service must abort and report PROVIDER_TIMEOUT when it passes (review F-14)',
+        ge=1,
+        le=120000,
     )
-    attempt_number: conint(ge=1, le=3) | None = None
-    prompt_version: str
+    attempt_number: int | None = Field(None, ge=1, le=3)
+    prompt_version: str = Field(
+        ...,
+        description='Names the prompt file agents/prompts/<role>/v<n>.md (DEC-033)',
+        pattern='^(detective|defense|prosecutor)/v[0-9]+$',
+    )
     policy_version: str
     llm_mode: LlmMode
-    replay_key: constr(pattern=r'^sha256:[0-9a-f]{64}$') = Field(
+    replay_key: str = Field(
         ...,
         description='Canonical hash of role, prompt version, model config, evidence-set hash, candidate hash, policy version (§33.14)',
+        pattern='^sha256:[0-9a-f]{64}$',
     )
-    max_output_tokens: conint(ge=1) | None = None
+    max_output_tokens: int | None = Field(None, ge=1)
 
 
 class Provenance(Enum):
@@ -88,14 +88,18 @@ class Recording(BaseModel):
         extra='forbid',
     )
     origin: Origin
-    model: constr(min_length=1)
+    model: str = Field(..., min_length=1)
     recorded_at: AwareDatetime
-    prompt_hash: constr(pattern=r'^sha256:[0-9a-f]{64}$')
-    temperature: confloat(ge=0.0) | None = None
+    prompt_hash: str = Field(..., pattern='^sha256:[0-9a-f]{64}$')
+    temperature: float | None = Field(None, ge=0.0)
 
 
-class EvidenceItem1(RootModel[constr(pattern=r'^E[0-9]{3,}$')]):
-    root: constr(pattern=r'^E[0-9]{3,}$')
+class EvidenceItem1(RootModel[str]):
+    root: str = Field(..., pattern='^E[0-9]{3,}$')
+
+
+class ContradictingEvidenceItem(RootModel[str]):
+    root: str = Field(..., pattern='^E[0-9]{3,}$')
 
 
 class Experiment(BaseModel):
@@ -119,25 +123,25 @@ class Hypothesis(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    id: constr(pattern=r'^H[0-9]+$')
-    hypothesis: constr(min_length=1)
-    observation: constr(min_length=1)
+    id: str = Field(..., pattern='^H[0-9]+$')
+    hypothesis: str = Field(..., min_length=1)
+    observation: str = Field(..., min_length=1)
     evidence: list[EvidenceItem1] = Field(..., min_length=1)
-    contradicting_evidence: list[constr(pattern=r'^E[0-9]{3,}$')]
+    contradicting_evidence: list[ContradictingEvidenceItem]
     experiment: Experiment
     status: Status = Field(
         ...,
         description='Agents may only emit SUSPECTED or SUPPORTED. EXPERIMENTALLY_SUPPORTED is set by the Judge.',
     )
-    rank: conint(ge=1) | None = None
+    rank: int | None = Field(None, ge=1)
 
 
 class Edit(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    path: constr(min_length=1)
-    search: constr(min_length=1)
+    path: str = Field(..., min_length=1)
+    search: str = Field(..., min_length=1)
     replace: str
 
 
@@ -175,8 +179,8 @@ class Step(BaseModel):
     save: dict[str, str] | None = None
 
 
-class AllowedStatu(RootModel[conint(ge=100, le=599)]):
-    root: conint(ge=100, le=599)
+class AllowedStatu(RootModel[int]):
+    root: int = Field(..., ge=100, le=599)
 
 
 class Expect(BaseModel):
@@ -187,7 +191,7 @@ class Expect(BaseModel):
     error_code: str | None = None
     no_panic: Literal[True]
     row_effects: dict[str, RowEffect] | None = None
-    outbound_calls: conint(ge=0) | None = None
+    outbound_calls: int | None = Field(None, ge=0)
     required_fields: list[str] | None = None
 
 
@@ -195,11 +199,9 @@ class ProsecutorCase(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    case_id: constr(pattern=r'^P[0-9]+$')
-    intent: constr(min_length=1)
-    contract_rule: str | None = Field(
-        None, description='Contract rule id this case targets'
-    )
+    case_id: str = Field(..., pattern='^P[0-9]+$')
+    intent: str = Field(..., min_length=1)
+    contract_rule: str = Field(..., description='Contract rule id this case targets')
     varies_from_capture: bool | None = None
     steps: list[Step] = Field(
         ...,
@@ -244,8 +246,8 @@ class DefenseRequest(BaseModel):
     )
 
 
-class RationaleEvidenceItem(RootModel[constr(pattern=r'^E[0-9]{3,}$')]):
-    root: constr(pattern=r'^E[0-9]{3,}$')
+class RationaleEvidenceItem(RootModel[str]):
+    root: str = Field(..., pattern='^E[0-9]{3,}$')
 
 
 class ProsecutorRequest(BaseModel):
@@ -258,7 +260,7 @@ class ProsecutorRequest(BaseModel):
     captured_request: dict[str, Any]
     baseline_summary: str
     candidate_diff: str
-    max_cases: conint(ge=3, le=8) | None = 8
+    max_cases: int | None = Field(8, ge=3, le=8)
 
 
 class ErrorCode(Enum):
@@ -269,6 +271,7 @@ class ErrorCode(Enum):
     PROVIDER_RATE_LIMITED = 'PROVIDER_RATE_LIMITED'
     PROVIDER_UNAVAILABLE = 'PROVIDER_UNAVAILABLE'
     TOKEN_CAP_REACHED = 'TOKEN_CAP_REACHED'
+    IDEMPOTENCY_KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED'
 
 
 class AgentError(BaseModel):
@@ -286,12 +289,12 @@ class ResponseMeta(BaseModel):
         extra='forbid',
     )
     provenance: Provenance
-    replay_key: constr(pattern=r'^sha256:[0-9a-f]{64}$')
+    replay_key: str = Field(..., pattern='^sha256:[0-9a-f]{64}$')
     model: str
-    input_tokens: conint(ge=0) | None = None
-    output_tokens: conint(ge=0) | None = None
+    input_tokens: int | None = Field(None, ge=0)
+    output_tokens: int | None = Field(None, ge=0)
     repair_retry_used: bool | None = None
-    latency_ms: conint(ge=0) | None = None
+    latency_ms: int | None = Field(None, ge=0)
     recording: Recording | None = None
 
 

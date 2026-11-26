@@ -4,7 +4,7 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-26 (session 5) · calendar Day 2 of 10, work at plan Day 4 · Phase: v1 · Design **v3.1** (§34)
+**Last updated:** 2026-11-26 (session 6) · calendar Day 2 of 10, work at plan Day 4 · Phase: v1 · Design **v3.1** (§34)
 **Updated by:** Claude Code
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
@@ -12,23 +12,34 @@
 
 ## Now
 
-**Work split (DEC-024, DEC-029):** three agents; see [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md).
-- **Kiro:** K1 to K5 ([docs/KIRO_TASKS.md](docs/KIRO_TASKS.md)) in `../time-machine-kiro`: spec, golden tests, Judge, patch applier, case validation.
-- **Codex:** C1 to C10 ([docs/CODEX_TASKS.md](docs/CODEX_TASKS.md)) in `../time-machine-codex`: the Python agent service.
+**State at handoff (2026-11-26, end of session 6).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md). Nothing is pushed (push only when the user asks).
+- **Claude Code (main):** session 6 done; nothing in flight. Commits `015eb8a`..HEAD. See RES-053 to RES-055, ERR-030 to ERR-034, DEC-032 to DEC-036.
+- **Codex** (`../time-machine-codex`, `feat/codex-agents`): C1–C10 merged into main. **Waiting for the user to paste the "Claude Code is done" message, then C11:**
+  - drop the `P<n>`→`PT<n>` shim (DEC-033);
+  - return `IDEMPOTENCY_KEY_REUSED`;
+  - rename its detective recording to `sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f`, citing the real evidence IDs (E001 to E005).
+  - Until then `agents/scripts/check.sh` on main is **1 failed, 48 passed** (the completeness check, by design).
+- **Kiro** (`../time-machine-kiro`, `feat/kiro-patch-court-trial`): K2 + K3 done on its branch (Judge, 61/61 tests, commit `a2e048a`), **not merged**. Doing the coverage task (spec task 2b). K4 is unblocked now that RQ-4 is on main, but Kiro must merge `main` into its branch first. **Never touch its worktree.**
 
-**Claude Code: batch 3 (session 5)**
-1. M1 `internal/agentclient`: Go client for `POST /agents/{role}` (replay key, idempotency, deadline, response validation, provenance)
-2. M2 Detective evidence assembler (manifest + baseline replay → labelled, normalized evidence)
-3. M3 ANALYZING stage: call the Detective, store hypotheses, events
-4. M4 J06 causal experiment runner (`internal/experiment`)
-5. M5 J07 previous-commit counterfactual run
-6. M6 J08 evidence ledger + certificate JSON (`internal/ledger`)
-7. M7 U09 feasibility screen (`frontend/src/features/feasibility/`)
-8. M8 D08 injection payloads in demo evidence + observable checks
-9. M9 I09 ingest hot-row measurement (aggregate only if needed)
-10. M10 L03 fresh-volume install check + agents compose service (profile until Codex ships C10)
-- Current step: 5 (M5). Done: M1 (RES-044), M2+M3 (RES-045), M4 J06 (RES-046)
-- Blocked on the user: D09 (OD-02), L02 (OD-03)
+**Session 6 (all committed):**
+- [x] Codex merged after review; check.sh re-run; C- entries copied; A01–A04, A06, A07 ticked; A05, A08 `[~]` until C11 (RES-053).
+- [x] RQ-10: replay key covers the request fields (ERR-030, DEC-032).
+- [x] Contract: `IDEMPOTENCY_KEY_REUSED`, required `contract_rule` on Prosecutor cases, `prompt_version` pattern `<role>/v<n>` (DEC-033). This fixes ERR-031, worker `detective-v1` vs agent `detective/v1`. Codegen now uses `--field-constraints` (ERR-032).
+- [x] Compose `agents` service, repo-root build context, no profile (RES-054). Detective evidence made stable across investigations (ERR-033). Real detective key in `agents/recordings/required-keys.txt`; capture with `bash tests/deploy/capture_replay_keys.sh`.
+- [x] Kiro RQ-4 `repository.Tree`, RQ-1 exported `Deps.Scenario`/`Deps.MockPlan`, RQ-2 gateway fixture linked as SYNTHETIC (DEC-034), RQ-11 guard hook (DEC-035), app-event shape for the Judge (DEC-036, answers K-DEC-005). RES-055.
+- [x] Pre-existing Windows flake in artifact publish fixed (ERR-034).
+- [ ] **RQ-8 blocked:** register `trial.Handler()` under `stages.JobTrial`, set `TrialInstalled`, construct `trial.Deps` in `cmd/worker`. Needs Kiro's `internal/trial` package (spec task 7), which doesn't exist yet.
+
+**Next steps for Claude Code, in order:**
+1. When the user says "merge Kiro": review `main...feat/kiro-patch-court-trial`, run `go test ./internal/judge/`, copy K- entries into SYSTEMS.md, tick X01/J04 only where the Definition of Done is met. Review closely:
+   - the Judge ignores a caller's `Policy.RequiredChecks`;
+   - the idempotency predicates compare customer, amount, currency and installments (check against `contracts/business/`);
+   - `hasPanicEvent` follows DEC-036.
+2. After Codex's C11: re-run `agents/scripts/check.sh` (expect 0 failed) and `capture_replay_keys.sh`. Then the analyze stage should get past the Detective in compose (R07, first 0-miss step).
+3. RQ-8 once Kiro's trial package exists. Then Defense/Prosecutor replay keys into `required-keys.txt`.
+4. R07 fresh-install check: run the agents service and the analyze stage in `tests/deploy/fresh_install.sh`, and expect the same detective key.
+5. Lower priority Kiro requests: RQ-3 (typed compile error from `EnsureImage`), RQ-5, RQ-6, RQ-7.
+- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM), L03 on an ARM machine, and whether a Kiro spec written without `/spec new` is acceptable for F03.
 
 ## Next up (design §34.10 order)
 
@@ -61,7 +72,7 @@
 - **Chaos / G1:** `bash tests/chaos/run_chaos.sh` (6/6)
 - **Images:** `bash scripts/build_images.sh` (tm-warden, tm-runtime, tm-runner; rerun after changing `cmd/runner`)
 - **G2 / sandbox:** `cd backend && TM_SANDBOX_DATABASE_URL="postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable" go test ./internal/replayengine/` (6 Docker tests; ~30 s warm)
-- **Frontend:** `cd frontend && npm run typecheck && npm run lint && npm test` (23 passing)
+- **Frontend:** `npm run typecheck && npm run lint`, then the tests from an uppercase-drive path (ERR-029): PowerShell `Set-Location C:\Users\kumar\Downloads\XOXO\time-machine\frontend; npx vitest run` (29 passing). Never run Prettier (not configured).
 - **Never** pass code with backticks through `bash -c`/`python -c` (ERR-014, ERR-023): use script files or the edit tool.
 
 ## Session handoff notes
@@ -79,4 +90,8 @@
   - Built R02, S04, R03, S07, S08, M04, M05, T04, M06, Q03 (RES-024 to RES-033, DEC-025, DEC-026, ERR-026).
   - Measured warm replay p50 6.96 s (n=10).
   - Batch 2: S08b, R07 (Go), W1 to W4 worker + stages, Q04 reads, Q05 SSE, R03b OOM, L08 proxy + F08 compose (RES-034 to RES-043, DEC-027, DEC-028, ERR-027, ERR-028).
+  - Batch 3: M1 to M10 (RES-044 to RES-052). Fresh install: `bash tests/deploy/fresh_install.sh`.
   - Compose stack: `docker compose up -d`, then `bash tests/deploy/check_isolation.sh` (15/15) and `bash tests/deploy/e2e_reproduce.sh` (COMPLETED / MATCHED).
+- Session 6: Codex merged (RES-053); RQ-10 + contract DEC-033; compose agents + first real replay key (RES-054); Kiro RQ-1/2/4/11 + DEC-036 (RES-055); ERR-030 to ERR-034.
+  - Agents: `bash agents/scripts/check.sh` (from any folder). Replay keys the worker really sends: `bash tests/deploy/capture_replay_keys.sh` (needs the compose stack incl. `agents`).
+  - Guard hook tests: `bash tests/security/guard_protected_test.sh` (15 cases).

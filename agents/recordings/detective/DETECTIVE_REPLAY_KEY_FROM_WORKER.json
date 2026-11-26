@@ -1,0 +1,30 @@
+{
+  "role": "detective",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "model": "hand-authored-demo-fixture",
+    "recording": {
+      "origin": "hand-authored",
+      "model": "hand-authored-demo-fixture",
+      "recorded_at": "2026-11-26T10:00:00Z",
+      "prompt_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "temperature": 0
+    }
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "hypothesis": "The payment path divides by the requested installment count without rejecting zero.",
+      "observation": "The captured failure is an integer divide-by-zero panic in CalculateInstallment.",
+      "evidence": ["E001", "E002"],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Change installments from zero to two.",
+        "predicted_outcome": "The panic should disappear while the payment amount is split across two installments."
+      },
+      "status": "SUPPORTED",
+      "rank": 1
+    }
+  ]
+}
