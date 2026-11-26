@@ -5,8 +5,16 @@ Append only. Use the templates in SYSTEMS.md, with `K-` IDs.
 
 ## Now
 
-- Step: K3 done (2026-11-26): task 2 of the spec, the Judge. `go test ./internal/judge/`: 61 top-level tests, 61 passed. K4 (patch applier) waits for RQ-4 (`repository.Tree`).
-- Last command: `go test -count=1 -json ./internal/judge/`: top-level 61 passed, 0 failed, 0 skipped; subtests 61 passed, 0 failed. Details in K-RES-003.
+- Step: K3 done and task 2b done (2026-11-26). `go test ./internal/judge/`: 70 top-level tests passed (61 golden/fail-closed/property + 9 coverage), 0 failed. K4 (patch applier) waits for RQ-4 (`repository.Tree`).
+- Last command: `go test -count=1 -json ./internal/judge/`: top-level 70 passed, 0 failed, 0 skipped; subtests 142 passed, 0 failed. Details in K-RES-004.
+
+## Questions for the user
+
+Found while writing task 2b. The design does not answer them, so no test asserts an answer.
+
+- **Q-1 Idempotency "same body".** The create contract says replay is "same idempotency_key and same body". The stored payment row has a `request_hash` column, but no document says how it is computed. The Judge compares customer, amount, currency and installments of the request with the stored payment instead. Should the Judge use `request_hash`, and if so, with which hash input?
+- **Q-2 Earlier steps of a multi-step case.** The case schema says expectations apply to the last step. Nothing says what a failed or wrong earlier step means (for example step 1 returns 500 and step 2 still passes). The Judge ignores earlier steps' results, except that a scenario that stopped early is MISSING. Is that right?
+- **Q-3 `$saved` in a real contract.** The contract schema allows `$saved.<var>` in `where` and `values`, but neither shipped contract uses it, so no expected result exists for it. Task 2b tests only the mechanism, with an inline contract.
 
 ## Requests to Claude Code
 
@@ -26,6 +34,18 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **RQ-11** `scripts/kiro-hooks/guard-protected.sh` blocks any write whose payload text contains a protected path, even a comment or a read-only path in a Kiro-owned file (K-ERR-001). Suggested fix: match only the target path field of the tool call. Not blocking; Kiro works around it.
 
 ## Results (K-RES-###)
+
+### K-RES-004 — Coverage of the Judge paths no test reached (spec task 2b)
+- **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4
+- **Outcome:** DONE. 9 new top-level tests (81 subtests) in `backend/internal/judge/coverage_test.go`. No existing test was changed and no Judge code was changed: no new test exposed a bug, so there is no K-ERR.
+- **Evidence** (from `backend/`): `go test -count=1 -json ./internal/judge/`: **70 top-level tests: 70 passed, 0 failed, 0 skipped (61 before + 9 new); 142 subtests: 142 passed, 0 failed (61 before + 81 new).** `gofmt -l` clean, `go vet ./internal/judge/` clean, `go build ./...` clean. `-race` and `staticcheck` were not run (ERR-004; not installed).
+- **What is covered:** the create contract's state rules `customer_closed`, `currency_mismatch`, `insufficient_funds`, `customer_not_found`, `account_not_found`, `idempotency_conflict`, `idempotency_replay`, each with: every allowed status passing; a wrong status, moved money, a gateway charge, a wrong error code and a missing response field each failing; a mislabeled case giving ERROR (never FAIL); a missing DB observation giving MISSING. Also: rule order from the contract file (closed before currency before funds; conflict before replay; field errors before state rules), the refund contract's rule selection (exact remaining, one over, an earlier partial refund, fully refunded, unknown payment), one state rule end to end through `Evaluate` (correct stays PROVEN, a charge on a closed customer is GUILTY), `$saved` and `$path`/`$payment` resolution failing closed, delta signs, a two-step create-then-refund case (last step judged, step 1 rows not charged to step 2, incomplete scenario MISSING, no step MISSING), and `ClassOf`.
+- **Expected results come from:** the business contracts (status sets, error codes, row effects, calls, response fields, rule order) and design §33.2 (MISSING and ERROR never pass). Nothing is taken from outside those sources.
+- **Do the tests bite?** I temporarily broke seven predicates in `rules.go` (negated `currency_mismatch`, `insufficient_funds`, `customer_closed`, `entity_missing` account and customer, the idempotency comparison, and `already_fully_refunded`; and made `$saved` lookups fail), one at a time, and restored the file each time. Each change made tests fail (3 to 30 top-level failures). The negations also trip the golden tests, so only the idempotency and `$saved` changes show the new tests catching something nothing else caught. `git status` after the check showed only the new test file.
+- **First run:** one new test failed (`TestCoverage_StateRuleInsideEvaluate/correct`). The cause was my test, not the Judge: the injected case still carried the old `Expect.AllowedStatus` of 422 while the closed-customer response is 403, and the Judge correctly refused to let a case relax or contradict its own expectation. Fixed in the test.
+- **Questions:** Q-1 to Q-3 above.
+
+## Results (earlier, K-RES-003)
 
 ### K-RES-003 — J04 fail-closed Judge, golden suite green (spec task 2, K3)
 - **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4

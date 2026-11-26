@@ -43,3 +43,9 @@ Entry format:
 - **Drove:** J04, X01 (the suite is now the guard for any later Judge change).
 - **Outcome:** `go test -count=1 ./internal/judge/`: 61 top-level tests passed, 0 failed (61 subtests passed). The tests written first fixed the shape of the API before the logic existed, and the code did not need a test changed. `-race` and `staticcheck` were not run (ERR-004; not installed). The user's answers to the two open questions went in as written: pin mismatch is ERROR and no contract is MISSING (kept), and app events are `AppEvent{Type}` with only `"panic"` counted (K-DEC-005, provisional).
 - **Evidence:** commit with trailer `Kiro-Spec: patch-court-trial/2`; K-RES-003 and K-DEC-005 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 2b: coverage of untested Judge paths, written in the Kiro agent chat
+- **What:** The Kiro agent added task 2b to `.kiro/specs/patch-court-trial/tasks.md` (commit `20536fb`, before the tests), then wrote `backend/internal/judge/coverage_test.go`: the contract rules that read the fixture state, rule order, `$saved`, multi-step cases and `ClassOf`. No existing test and no Judge code was changed. `/spec` commands were not used.
+- **Drove:** X01, J04 (the guard around the Judge now reaches code the golden suite did not).
+- **Outcome:** `go test -count=1 ./internal/judge/`: 70 top-level tests passed, 0 failed (142 subtests passed). A quick mutation check (seven predicates broken one at a time, then restored) showed the tests fail when the code is wrong. Three design questions are open in `docs/KIRO_STATUS.md` (Q-1 to Q-3). `-race` and `staticcheck` were not run.
+- **Evidence:** the commit with trailer `Kiro-Spec: patch-court-trial/2`; K-RES-004 in `docs/KIRO_STATUS.md`.
