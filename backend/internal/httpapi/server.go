@@ -28,6 +28,8 @@ type Server struct {
 	// Investigations starts investigations (M05, T04).
 	Investigations *investigation.Starter
 	LLMMode        string
+	// SSE timing (zero = defaults: poll 500ms, heartbeat 15s, stream max 10min).
+	EventPoll, Heartbeat, StreamMax time.Duration
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

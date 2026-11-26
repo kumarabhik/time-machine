@@ -668,6 +668,19 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `/events?after=N` returns stored events after N, oldest first, at most 500 per page.
 - **Notes:** SSE on the same endpoint is Q05.
 
+### RES-041 — Q05 SSE progress stream
+- **Date / Day:** 2026-11-26 / session 5, batch 2. Built by Claude Code (DEC-024).
+- **Outcome:** DONE (server side; the UI client is Kiro's courtroom, U04)
+- **Evidence:** `go test ./internal/httpapi/ -run SSE` (tm-db): 4 pass.
+  - A live status event arrives as `id: 1 / event: status / data: {...}` while the stream is open. After the investigation turns terminal, the stream sends `event: end` and closes.
+  - `Last-Event-ID: 1` resumes after event 1, with no replay.
+  - An idle stream sends `: heartbeat` comments.
+  - An unknown investigation returns 404.
+- **Notes:**
+  - The same endpoint returns JSON for `?after=N` (the polling fallback, RES-040).
+  - The stream reads stored events every 500 ms (pages of 500; a full page fetches again at once), sends a heartbeat every 15 s, and closes after 10 minutes. `retry: 2000` tells the client to reconnect with Last-Event-ID.
+  - It is fed through a pipe that the generated handler flushes chunk by chunk. A client disconnect closes the pipe and stops the poller. The API server already has no WriteTimeout.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

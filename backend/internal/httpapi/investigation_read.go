@@ -2,7 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
 
 	"timemachine/backend/internal/api/gen"
 	"timemachine/backend/internal/auth"
@@ -69,19 +75,105 @@ func toEvents(rows []investigation.EventRow) []gen.InvestigationEvent {
 	return items
 }
 
-// StreamInvestigationEvents serves progress events: as JSON for polling (?after=N, roadmap Q04).
+// StreamInvestigationEvents serves progress events (§15.2, roadmap Q04/Q05): JSON when polled
+// with ?after=N, otherwise a Server-Sent Events stream resumable with Last-Event-ID.
 func (s *Server) StreamInvestigationEvents(ctx context.Context, req gen.StreamInvestigationEventsRequestObject) (gen.StreamInvestigationEventsResponseObject, error) {
 	p, _ := auth.FromContext(ctx)
-	var after int64
 	if req.Params.After != nil {
-		after = int64(*req.Params.After)
+		rows, err := investigation.Events(ctx, s.Investigations.Pool, p.ProjectID, req.InvestigationId, int64(*req.Params.After))
+		if errors.Is(err, investigation.ErrNotFound) {
+			return gen.StreamInvestigationEvents404JSONResponse{NotFoundJSONResponse: notFound(ctx, "investigation")}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return gen.StreamInvestigationEvents200JSONResponse{Items: toEvents(rows)}, nil
 	}
-	rows, err := investigation.Events(ctx, s.Investigations.Pool, p.ProjectID, req.InvestigationId, after)
-	if errors.Is(err, investigation.ErrNotFound) {
+	if _, err := investigation.Get(ctx, s.Investigations.Pool, p.ProjectID, req.InvestigationId); errors.Is(err, investigation.ErrNotFound) {
 		return gen.StreamInvestigationEvents404JSONResponse{NotFoundJSONResponse: notFound(ctx, "investigation")}, nil
-	}
-	if err != nil {
+	} else if err != nil {
 		return nil, err
 	}
-	return gen.StreamInvestigationEvents200JSONResponse{Items: toEvents(rows)}, nil
+	var cursor int64
+	if req.Params.LastEventID != nil {
+		if n, err := strconv.ParseInt(strings.TrimSpace(*req.Params.LastEventID), 10, 64); err == nil && n > 0 {
+			cursor = n
+		}
+	}
+	return gen.StreamInvestigationEvents200TexteventStreamResponse{Body: s.sse(ctx, p.ProjectID, req.InvestigationId, cursor)}, nil
+}
+
+// SSE timing; tests shorten them.
+const (
+	defaultEventPoll = 500 * time.Millisecond
+	defaultHeartbeat = 15 * time.Second
+	defaultStreamMax = 10 * time.Minute
+)
+
+// sse streams events after cursor until the investigation is terminal and drained, the client
+// goes away, or StreamMax passes (the client then reconnects with Last-Event-ID).
+func (s *Server) sse(ctx context.Context, projectID, id string, cursor int64) io.ReadCloser {
+	poll, hb, limit := s.EventPoll, s.Heartbeat, s.StreamMax
+	if poll == 0 {
+		poll = defaultEventPoll
+	}
+	if hb == 0 {
+		hb = defaultHeartbeat
+	}
+	if limit == 0 {
+		limit = defaultStreamMax
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		defer pw.Close()
+		write := func(format string, args ...any) bool {
+			_, err := fmt.Fprintf(pw, format, args...)
+			return err == nil
+		}
+		if !write("retry: 2000\n\n") {
+			return
+		}
+		lastWrite, deadline := time.Now(), time.Now().Add(limit)
+		for {
+			rows, err := investigation.Events(ctx, s.Investigations.Pool, projectID, id, cursor)
+			if err != nil {
+				if ctx.Err() == nil {
+					write("event: error\ndata: %q\n\n", "event stream interrupted; reconnect with Last-Event-ID")
+				}
+				return
+			}
+			for _, e := range toEvents(rows) {
+				data, err := json.Marshal(e)
+				if err != nil {
+					return
+				}
+				if !write("id: %d\nevent: %s\ndata: %s\n\n", e.Sequence, e.EventType, data) {
+					return
+				}
+				cursor, lastWrite = int64(e.Sequence), time.Now()
+			}
+			if len(rows) == investigation.MaxEventsPerPage {
+				continue // more are waiting
+			}
+			if v, err := investigation.Get(ctx, s.Investigations.Pool, projectID, id); err == nil && investigation.IsTerminal(investigation.State(v.Status)) {
+				write("event: end\ndata: {\"state\":%q}\n\n", v.Status)
+				return
+			}
+			if time.Now().After(deadline) {
+				return
+			}
+			if time.Since(lastWrite) >= hb {
+				if !write(": heartbeat\n\n") {
+					return
+				}
+				lastWrite = time.Now()
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(poll):
+			}
+		}
+	}()
+	return pr
 }

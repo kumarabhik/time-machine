@@ -69,7 +69,8 @@ func newAPI(t *testing.T) *httptest.Server {
 			Now: func() time.Time { return now }, PolicyVersion: "v3.1", LLMMode: "replay",
 			Redactor: telemetry.PseudonymRedactor{Key: []byte("test-key")},
 		},
-		LLMMode: "replay",
+		LLMMode:   "replay",
+		EventPoll: 20 * time.Millisecond, Heartbeat: 150 * time.Millisecond, StreamMax: 5 * time.Second,
 	}
 	h, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
