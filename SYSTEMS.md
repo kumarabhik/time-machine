@@ -1412,6 +1412,20 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Alternatives:** tecnativa/docker-socket-proxy. Rejected: it filters by path only and can't refuse a privileged container create, and it is one more external image.
 - **Affects:** L08, F08, S01, S06, L02
 
+### DEC-029 — Three agents: Codex joins for the Python agent service
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Process / Scope
+- **Decided by:** user ("give me 10 steps I can ask Codex and 5 steps for Kiro that will not cause a conflict; you also do 10")
+- **Status:** ACCEPTED (extends DEC-024)
+- **Decision:**
+  1. **Codex** owns `agents/` (except the generated `contracts_gen/`): A01–A08 and the agent half of R07. It works in the `../time-machine-codex` worktree on branch `feat/codex-agents`. Prompts are in docs/CODEX_TASKS.md; status is in docs/CODEX_STATUS.md (`C-` IDs).
+  2. **Kiro** does 5 steps now (K1–K5): the `patch-court-trial` spec for J01–J05 and J09, the golden tests, the Judge (J04), the patch applier (J01) and case validation (J02). K6–K10 are later.
+  3. **Claude Code** takes:
+     - J06 causal experiments, J07 previous-commit counterfactual and J08 ledger/certificate;
+     - the Go agent client, the ANALYZING stage, U09, D08, I09 and L03.
+  4. Deviation from design §34.3, which listed A01–A07 and J06–J08 under the Kiro spec `patch-court-trial`. The Kiro story keeps the Judge, the trial and the patch applier, the parts the demo shows (§34.8 "the spec behind the Judge"). The README must say which agent built which part.
+- **Affects:** F03, F09, A01–A08, J01–J09, U09, D08, I09, L03; docs/WORK_SPLIT.md, KIRO_TASKS.md, CODEX_TASKS.md
+
 ## Open decisions added in v3.1
 
 | ID | Question | Options | Needed by | Status |

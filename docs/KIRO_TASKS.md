@@ -1,6 +1,6 @@
-# Kiro's 10 steps
+# Kiro's 5 steps
 
-These are the user's prompts for Kiro, in order. Paste each one into `kiro-cli` chat inside `../time-machine-kiro`. Wait for each step to finish green before pasting the next.
+These are the user's prompts for Kiro, in order. Paste each one into `kiro-cli` chat inside `../time-machine-kiro`. Kiro owns only the paths listed for it in [WORK_SPLIT.md](WORK_SPLIT.md). Wait for each step to finish green before pasting the next.
 Ownership and rules: [WORK_SPLIT.md](WORK_SPLIT.md). Kiro works only in the paths it owns there.
 
 ## Before step 1 (once)
@@ -24,10 +24,11 @@ Each step's work is committed by Kiro on branch `feat/kiro-patch-court-trial`, w
 
 ```text
 Read AGENTS.md, docs/WORK_SPLIT.md and design doc sections 28, 32.5, 32.8, 32.10, 33.2-33.5, 33.15 and 34.3 in Time_Machine_Patch_Court_Design_v3.0.md.
-Create the Kiro spec "patch-court-trial" (/spec new) covering J01-J09 and A01-A07.
+Create the Kiro spec "patch-court-trial" (/spec new) covering J01-J05 and J09: patch applier, case validation, repeats, Judge, trial loop, budget.
+Treat the agent service (Codex, agents/), the causal experiments, the counterfactual and the ledger (J06-J08, Claude Code) as external interfaces. Do not specify their internals.
 Write the section 33.2 fail-closed rules as EARS requirements, one per rule, so they become the golden-suite test list.
 design.md must use only the existing Go types listed in docs/WORK_SPLIT.md ("The interface between the two halves") and the JSON schemas in contracts/. Do not invent fields. If something is missing, list it under "Requests to Claude Code" in docs/KIRO_STATUS.md.
-tasks.md: order the tasks X01 golden tests, J04, J01, J02, J03, J09, A01/A02/A08, then the rest.
+tasks.md: order the tasks X01 golden tests, J04, J01, J02, then J03, J09, J05.
 Commit only the spec files, before any code.
 ```
 
@@ -72,54 +73,15 @@ Implement backend/internal/trial case validation (sections 32.8, 33.3 and 33.5).
 Test-first.
 ```
 
-### Step K6: repeats and nondeterminism (J03)
+## Later (not now; after K1-K5 are merged)
 
-```text
-In backend/internal/trial, run each case 3 times, each on a fresh clone. A clone is a new runID or generation passed to the Claude Code replay engine (replayengine.Engine.Replay); never reuse one.
-Any disagreement between repeats is NONDETERMINISTIC, which blocks PROVEN. Report it; never drop it (AGENTS.md Rule 5.7).
-Unit-test the aggregation logic with a fake runner interface. Leave one Docker integration test behind TM_SANDBOX_DATABASE_URL.
-```
+- **K6** repeats and nondeterminism (J03)
+- **K7** global budget (J09)
+- **K8** trial loop (J05), plugged into the worker as described in docs/WORK_SPLIT.md
+- **K9** the `courtroom-ui` spec
+- **K10** courtroom screen (U04, U10)
 
-### Step K7: global budget (J09)
-
-```text
-Implement atomic budget reservations from section 33.15 in backend/internal/trial: 12 agent calls, a 5-minute investigation, 2 sandboxes.
-- Reserve before spending. Release on failure. Exhausted means UNRESOLVED or UNPROVEN per section 33.15, never a silent skip.
-- Use an injected clock. Include a concurrency test under -race.
-```
-
-### Step K8: agent service in replay mode (A01, A02, A08)
-
-```text
-In agents/ (Python, uv, FastAPI), build POST /agents/{role} for detective, defense and prosecutor.
-- Validate input and output against contracts/agent-io.schema.json (Pydantic models generated from it), with one repair retry.
-- LLM_MODE=replay:
-  - canonical content-keyed cache;
-  - a cache miss returns RECORDED_RESPONSE_UNAVAILABLE, never a near match;
-  - every REPLAY response carries recording.origin.
-- Honour deadline_ms and idempotency_key: a repeated key returns the stored result.
-- No live provider yet; that waits for decision OD-02.
-Run ruff check, ruff format --check, mypy --strict src/ and pytest.
-```
-
-### Step K9: spec `courtroom-ui` (F03)
-
-```text
-Read design doc sections 17, 28.6, 34.7 and 34.8 and frontend/src/lib/verdictCopy.ts.
-Create the Kiro spec "courtroom-ui" (/spec new) for U04-U09, using the generated types in frontend/src/api/schema.d.ts only.
-Commit the spec before any code.
-```
-
-### Step K10: courtroom live trial screen (U04, U10)
-
-```text
-Build frontend/src/features/courtroom/ from the courtroom-ui spec.
-- Live trial stages (baseline, attempts, Prosecutor cases, verdict) driven by recorded fixtures, using the existing DataSource pattern in frontend/src/api/.
-- Every agent message shows its REPLAY/RECORDED/LIVE label and its recording origin.
-- Verdict text comes from verdictCopy.ts.
-- Only edit files inside frontend/src/features/courtroom/. For a route or nav link in App.tsx or Layout.tsx, write a request in docs/KIRO_STATUS.md.
-Run npm run typecheck, npm run lint and npm test.
-```
+The old K8 (the agent service) moved to Codex (docs/CODEX_TASKS.md, DEC-029).
 
 ---
 

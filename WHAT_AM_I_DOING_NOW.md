@@ -12,11 +12,23 @@
 
 ## Now
 
-**Work split (DEC-024):** Kiro builds the Judge, trial, agents and courtroom from [docs/KIRO_TASKS.md](docs/KIRO_TASKS.md) in `../time-machine-kiro`. Claude Code builds everything else ([docs/WORK_SPLIT.md](docs/WORK_SPLIT.md)). Kiro's progress is in [docs/KIRO_STATUS.md](docs/KIRO_STATUS.md).
+**Work split (DEC-024, DEC-029):** three agents; see [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md).
+- **Kiro:** K1 to K5 ([docs/KIRO_TASKS.md](docs/KIRO_TASKS.md)) in `../time-machine-kiro`: spec, golden tests, Judge, patch applier, case validation.
+- **Codex:** C1 to C10 ([docs/CODEX_TASKS.md](docs/CODEX_TASKS.md)) in `../time-machine-codex`: the Python agent service.
 
-**Claude Code:** session 5 batches 1 and 2 are done (RES-024 to RES-043). The stack runs end to end with `docker compose up -d`: an incident replays through the containerized worker and the restricted Docker proxy.
-- Open: R07 CI check (needs Kiro K8), Q04 trial endpoints (need Kiro's Judge), F08 agents service (Kiro K8).
-- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM).
+**Claude Code: batch 3 (session 5)**
+1. M1 `internal/agentclient`: Go client for `POST /agents/{role}` (replay key, idempotency, deadline, response validation, provenance)
+2. M2 Detective evidence assembler (manifest + baseline replay → labelled, normalized evidence)
+3. M3 ANALYZING stage: call the Detective, store hypotheses, events
+4. M4 J06 causal experiment runner (`internal/experiment`)
+5. M5 J07 previous-commit counterfactual run
+6. M6 J08 evidence ledger + certificate JSON (`internal/ledger`)
+7. M7 U09 feasibility screen (`frontend/src/features/feasibility/`)
+8. M8 D08 injection payloads in demo evidence + observable checks
+9. M9 I09 ingest hot-row measurement (aggregate only if needed)
+10. M10 L03 fresh-volume install check + agents compose service (profile until Codex ships C10)
+- Current step: 1
+- Blocked on the user: D09 (OD-02), L02 (OD-03)
 
 ## Next up (design §34.10 order)
 

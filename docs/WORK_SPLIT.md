@@ -1,6 +1,10 @@
-# Work split: Kiro and Claude Code
+# Work split: Kiro, Codex and Claude Code
 
-Decided by the user on 2026-11-26 (DEC-024; answers OD-06). Two AI agents build the rest of v1 at the same time. This file says who owns what, so they never edit the same file.
+Decided by the user on 2026-11-26:
+- DEC-024 split the work between Kiro and Claude Code.
+- DEC-029 adds Codex as a third agent.
+
+This file says who owns what, so the three agents never edit the same file.
 
 ## The rule
 
@@ -8,41 +12,50 @@ Decided by the user on 2026-11-26 (DEC-024; answers OD-06). Two AI agents build 
 
 ## Where each agent works
 
-| | Kiro | Claude Code |
-|---|---|---|
-| Folder | `../time-machine-kiro` (a git worktree) | `time-machine/` (the main checkout) |
-| Branch | `feat/kiro-patch-court-trial` | `main` |
-| Merges | Claude Code merges Kiro's branch into `main` when the user asks; Kiro never merges or rebases | — |
+| | Kiro | Codex | Claude Code |
+|---|---|---|---|
+| Folder | `../time-machine-kiro` (git worktree) | `../time-machine-codex` (git worktree) | `time-machine/` (main checkout) |
+| Branch | `feat/kiro-patch-court-trial` | `feat/codex-agents` | `main` |
+| Prompts | [KIRO_TASKS.md](KIRO_TASKS.md) | [CODEX_TASKS.md](CODEX_TASKS.md) | WHAT_AM_I_DOING_NOW.md |
+| Status file | `docs/KIRO_STATUS.md` (`K-` IDs) | `docs/CODEX_STATUS.md` (`C-` IDs) | SYSTEMS.md |
 
-Separate worktrees mean neither agent's `git add` can pick up the other's half-finished files.
+- Claude Code merges the other two branches into `main` when the user asks.
+- Kiro and Codex never merge, rebase or push to `main`.
+- Separate worktrees mean no agent's `git add` can pick up another's half-finished files.
 
 ## Who owns which paths
 
-### Kiro owns (design §34.3: specs `patch-court-trial` and `courtroom-ui`)
+### Kiro owns (design §34.3: spec `patch-court-trial`, the Judge path)
 
 | Path | Roadmap items |
 |---|---|
 | `.kiro/specs/patch-court-trial/`, `.kiro/specs/courtroom-ui/` | F03 |
 | `backend/internal/judge/` (new), including the golden table tests transcribed from design §32.10 and §33.19 | J04, X01 |
 | `backend/internal/patch/` (new) | J01 |
-| `backend/internal/trial/` (new) | J02, J03, J09, then J05 |
-| `agents/` (the Python agent service) | A01, A02, A08, then A03–A07 |
-| `frontend/src/features/courtroom/`, `frontend/src/features/verdict/` (new) | U04, U06, U10 |
+| `backend/internal/trial/` (new) | J02 now; J03, J05, J09 later |
+| `frontend/src/features/courtroom/`, `frontend/src/features/verdict/` (new; scheduled later) | U04, U06, U10 |
 | `docs/KIRO_LOG.md`, `docs/KIRO_STATUS.md` | F05 |
+
+### Codex owns (the Python agent service)
+
+| Path | Roadmap items |
+|---|---|
+| `agents/`, except `agents/src/agents/contracts_gen/` (generated from `contracts/` by Claude Code) | A01–A08, the agent half of R07 |
+| `docs/CODEX_STATUS.md` | — |
 
 ### Claude Code owns everything else, in particular
 
 | Path | Roadmap items |
 |---|---|
-| `backend/internal/sandbox/`, `replayengine/`, `runnerapi/`, `backend/cmd/runner/` | S04, S07, S08, R03 |
-| `backend/internal/inspector/` (new), `backend/internal/mockrec/` (new) | R02, S04 |
-| `backend/internal/collector/`, `manifest/`, `investigation/`, `queue/`, `httpapi/`, `api/`, `timeline/`, `incident/` | M04, M05, M06, T04, Q03–Q05 |
-| `contracts/` (shared interface; see below) | — |
-| `infrastructure/`, `docker-compose.yml`, `scripts/`, `demo/` | F08, L08, D08, D09 |
-| `frontend/` outside the two Kiro folders above (layout, API client, docket, timeline) | — |
-| `ROADMAP.md`, `SYSTEMS.md`, `WHAT_AM_I_DOING_NOW.md`, `README.md`, the design doc | tracking |
+| `backend/internal/sandbox/`, `replayengine/`, `runnerapi/`, `inspector/`, `mockrec/`, `backend/cmd/runner/` | S, R items |
+| `backend/internal/collector/`, `manifest/`, `investigation/`, `queue/`, `worker/`, `stages/`, `httpapi/`, `api/`, `timeline/`, `incident/`, `agentkey/`, `dockerproxy/` | M, Q, W items |
+| `backend/internal/agentclient/`, `experiment/`, `ledger/` (new) | Go side of agents, J06, J07, J08 |
+| `contracts/` (shared interface; see below) and every generated client (`agents/src/agents/contracts_gen/` included) | — |
+| `infrastructure/`, `docker-compose.yml`, `scripts/`, `demo/`, `tests/deploy/` | F08, L03, L08, D08 |
+| `frontend/` outside Kiro's two folders | U09 |
+| `ROADMAP.md`, `SYSTEMS.md`, `WHAT_AM_I_DOING_NOW.md`, `README.md`, the design doc, `docs/WORK_SPLIT.md` | tracking |
 
-`go.mod`, `go.sum` and `frontend/package.json` belong to Claude Code. Kiro asks for a new dependency through its status file. Neither agent may edit protected files (AGENTS.md Rule 5.4, Rule 7.2). `tests/golden/` stays human-owned: Kiro's `protected-guard` hook blocks it.
+`go.mod`, `go.sum` and `frontend/package.json` belong to Claude Code. Kiro asks for a new dependency through its status file. Codex owns `agents/pyproject.toml` and `agents/uv.lock`. No agent may edit protected files (AGENTS.md Rule 5.4, Rule 7.2). `tests/golden/` stays human-owned: Kiro's `protected-guard` hook blocks it.
 
 ## The interface between the two halves
 
@@ -76,7 +89,15 @@ Errors that mean "infrastructure, no verdict": `sandbox.ErrInfra`, `inspector.Er
 
 ## Tracking files
 
-- Kiro does **not** edit `ROADMAP.md`, `SYSTEMS.md` or `WHAT_AM_I_DOING_NOW.md`. On its own branch, two edits to the same append-only sections would conflict on every merge.
+- Kiro and Codex do **not** edit `ROADMAP.md`, `SYSTEMS.md` or `WHAT_AM_I_DOING_NOW.md`. On its own branch, two edits to the same append-only sections would conflict on every merge.
 - Kiro records its progress, errors and decisions in `docs/KIRO_STATUS.md` with IDs `K-ERR-###`, `K-RES-###` and `K-DEC-###`, and its Kiro feature use in `docs/KIRO_LOG.md`.
 - When Claude Code merges Kiro's branch, it copies those entries into `SYSTEMS.md`, keeps the `K-` IDs, and ticks the ROADMAP boxes.
 - Commits for Kiro's spec work carry the trailer `Kiro-Spec: <spec>/<task-n>`. Spec files are committed **before** the code they drive (design §34.3). Claude Code's commits never carry that trailer.
+
+## The agent service boundary (Codex ↔ Claude Code)
+
+- **Contract:** `contracts/agent-io.schema.json`, served as `POST /agents/{role}` on port 18090.
+  - Requests carry `meta.replay_key`, which the worker computes with `internal/agentkey`; the agent service only looks it up, and never recomputes or loosens it.
+  - Requests also carry `idempotency_key` and `deadline_ms`.
+- **Who calls whom:** Claude Code's `internal/agentclient` is the only caller. Codex's tests call the service directly.
+- **Contract changes:** if Codex needs a field, it writes a request in `docs/CODEX_STATUS.md`. Claude Code changes `contracts/`, regenerates `contracts_gen`, and logs a `DEC-###`.
