@@ -150,7 +150,7 @@ Rules:
 - [ ] U06 Verdict + case report + certificate — Day 7
 - [ ] U07 Separate counterfactual 3-timeline screen — Day 7
 - [ ] U08 Gothic theme, a11y, reduced motion, REPLAY/RECORDED/LIVE labels — Day 7
-- [ ] U09 Feasibility analyzer screen — Day 5
+- [x] U09 Feasibility analyzer screen — Day 5
 - [ ] U10 Plain-English verdict + provenance labels wired into courtroom and verdict screens (copy module done, `frontend/src/lib/verdictCopy.ts`) — Day 5–7
 
 ### L. Tests (§22.4, §32.10, §33.19)

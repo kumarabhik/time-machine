@@ -4,6 +4,7 @@ import { DataSourceProvider } from './api/DataSourceContext'
 import type { DataSource } from './api/source'
 import { Layout } from './components/Layout'
 import { DocketPage } from './features/docket/DocketPage'
+import { FeasibilityPage } from './features/feasibility/FeasibilityPage'
 import { TimelinePage } from './features/timeline/TimelinePage'
 
 const routes: RouteObject[] = [
@@ -13,6 +14,7 @@ const routes: RouteObject[] = [
     children: [
       { index: true, element: <DocketPage /> },
       { path: 'timeline', element: <TimelinePage /> },
+      { path: 'investigations/:id/feasibility', element: <FeasibilityPage /> },
     ],
   },
 ]

@@ -795,6 +795,20 @@ These are the important decisions already made in design doc v3.0. They are the 
   - The PDF writer is about 60 lines of standard library (no dependency). It prints ASCII only (other characters become `?`) and paginates at 56 lines.
   - Hash-linked ledger entries with an external anchor are P2-28.
 
+### RES-049 — M7 feasibility screen (U09) + "Put on trial"
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029).
+- **Outcome:** DONE
+- **Evidence:** typecheck and lint clean; vitest **29 passed (29)** (6 new).
+  - `/investigations/:id/feasibility` shows the fidelity badge (icon plus word), the analyzer's message, and every input with its status (icon plus word), whether it is needed, and a note.
+  - "Proceed with approximate replay" calls the API exactly once, then shows "Approved. The replay plan is being rebuilt (BUILDING_MANIFEST)", and the button disappears.
+  - A FORENSIC report offers no approval and explains why.
+  - A missing report shows the error state.
+  - The Docket card's "⚖ Put on trial" button starts an investigation and opens its feasibility screen.
+  - The live client resumes the active investigation on 409 `ACTIVE_INVESTIGATION_EXISTS`, with a fresh Idempotency-Key per click.
+- **Notes:**
+  - `DataSource` gained `startInvestigation`, `getInvestigation`, `getFeasibility` and `proceedApproximate`, with fixture versions. The fixture mirrors the demo's real manifest result (APPROXIMATE, RES-037) and appears only under the "fixtures" badge.
+  - ERR-029: run vitest from an uppercase `C:` path.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1149,6 +1163,22 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `tests/deploy/e2e_reproduce.sh` reaches COMPLETED / MATCHED, and 0 compose-owned containers are left.
 - **Prevention:** cleanup is scoped by owner as well as by run and generation. Tests run with no owner, and a production reaper can never see them.
 - **Also seen:** `TestWorkerRunDoesHousekeepingAndStops` failed (`inv=QUEUED job=RUNNING`) under the same load. It assumed a job finishes within 300 ms, a timing assumption in the test.
+
+### ERR-029 — Every vitest file failed with "Vitest failed to find the current suite" (Windows drive-letter case)
+- **Date / Day:** 2026-11-26 / session 5
+- **Area / Roadmap ID:** Frontend tooling / U09
+- **Status:** FIXED (workaround in how tests are run)
+- **Symptom:** all 5 test files failed to load, including ones nothing had changed (`verdictCopy.test.ts`).
+- **Error output:**
+  ```text
+  FAIL  src/lib/verdictCopy.test.ts
+  Error: Vitest failed to find the current suite. ...
+   ❯ src/test/setup.ts:5:1   afterEach(() => cleanup())
+  ```
+- **Root cause (verified):** the shell's working directory had become `c:\Users\...` (lowercase drive letter), while Vite resolves `C:/Users/...`. On Windows that loads vitest twice, so `setup.ts` registers hooks on a different instance. `npm ls vitest` shows a single copy (5.1.1), and the same command from `C:\Users\...` passes: 29/29.
+- **Fix:** run frontend tests from an uppercase-drive path, e.g. PowerShell `Set-Location C:\Users\kumar\Downloads\XOXO\time-machine\frontend; npx vitest run`.
+- **Also:** while investigating, I ran `npx prettier`. The project has no Prettier installed or configured, so it reformatted 4 existing files in a foreign style (double quotes, semicolons). Those files were restored from git and only the intended edits reapplied. The frontend formatter is ESLint plus the existing style; Prettier must not be run ad hoc.
+- **Prevention:** the handoff run command in WHAT_AM_I_DOING_NOW.md states the uppercase path.
 
 ## Decisions
 

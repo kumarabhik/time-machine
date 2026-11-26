@@ -1,10 +1,30 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+
 import type { Incident } from '../../api/client'
+import { useDataSource } from '../../api/dataSourceCtx'
 import { FidelityBadge, StatusBadge } from '../../components/Badges'
 import { formatUtc, plural, shortSha } from '../../lib/format'
 
 /** One case on the docket (§28.6): error, route, commit, count, fidelity. */
 export function IncidentCard({ incident }: { incident: Incident }) {
   const titleId = `incident-${incident.id}-title`
+  const source = useDataSource()
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function putOnTrial() {
+    setBusy(true)
+    setError(null)
+    try {
+      const id = await source.startInvestigation(incident.id)
+      navigate(`/investigations/${id}/feasibility`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      setBusy(false)
+    }
+  }
   return (
     <article
       aria-labelledby={titleId}
@@ -45,6 +65,22 @@ export function IncidentCard({ incident }: { incident: Incident }) {
           </dd>
         </div>
       </dl>
+
+      <div className="mt-4 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={putOnTrial}
+          disabled={busy}
+          className="rounded border border-candle px-3 py-1 text-sm text-candle hover:bg-candle/10 disabled:opacity-50"
+        >
+          ⚖ Put on trial
+        </button>
+        {error && (
+          <span role="alert" className="text-xs text-seal">
+            {error}
+          </span>
+        )}
+      </div>
 
       {(incident.reopen_count ?? 0) > 0 && (
         <p className="mt-3 text-xs text-seal">↺ Reopened {plural(incident.reopen_count ?? 0, 'time')} after resolution</p>
