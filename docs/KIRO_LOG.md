@@ -49,3 +49,17 @@ Entry format:
 - **Drove:** X01, J04 (the guard around the Judge now reaches code the golden suite did not).
 - **Outcome:** `go test -count=1 ./internal/judge/`: 70 top-level tests passed, 0 failed (142 subtests passed). A quick mutation check (seven predicates broken one at a time, then restored) showed the tests fail when the code is wrong. Three design questions are open in `docs/KIRO_STATUS.md` (Q-1 to Q-3). `-race` and `staticcheck` were not run.
 - **Evidence:** the commit with trailer `Kiro-Spec: patch-court-trial/2`; K-RES-004 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Merge of main, DEC-036 and the Q-2 rule (Judge), written in the Kiro agent chat
+- **What:** The Kiro agent merged `main` into `feat/kiro-patch-court-trial` (commit `243b99b`, no conflicts), read DEC-036, then wrote the new tests first (`events_test.go`: 3 test functions failing) and changed `judge/run.go` until they passed (commit `f91afe9`, trailer `Kiro-Spec: patch-court-trial/2`). The provisional `AppEvent{Type}` is replaced by the SDK event shape. An earlier step of a multi-step case that panics, fails to respond or times out now makes the case ERROR (K-DEC-007). Q-1 became K-DEC-006 (no code change).
+- **Honest note on order:** the spec text (R5.8 and the new R5.14, R5.15 in requirements.md) was updated after the code, in the same later docs commit, not before it. The tests were written before the code, as the testing rules require.
+- **Test data change:** one existing test, `TestRun_AppReportedDataMayAddAFailureAndNeverRemoveOne`, now uses a real SDK event instead of the placeholder. Same assertion. Approved by the user.
+- **Trailer slip from task 2b:** the spec commit `20536fb` that added task 2b carries `Kiro-Spec: patch-court-trial/2b` instead of `patch-court-trial/2`. It is left as it is, by the user's decision.
+- **Outcome:** `go test ./internal/judge/`: 72 top-level tests passed, 0 failed (168 subtests passed). `-race` and `staticcheck` were not run.
+- **Evidence:** commits `243b99b`, `f91afe9`; K-DEC-006, K-DEC-007 and K-RES-005 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 3 (J01, K4): the patch applier, written in the Kiro agent chat
+- **What:** The Kiro agent followed `.kiro/specs/patch-court-trial/tasks.md` task 3. Tests first: commit `4a309ee` has 22 test functions (57 subtests) against a stub, all failing (0 passed). Then `backend/internal/patch/` (`glob.go`, `patch.go`, `goast.go`, `gitfiles.go`, `memfiles.go`). Task 3.8 (the base commit from git, refusing symlinks with `repository.Tree`) was unblocked by Claude Code's RQ-4 and is tested against a real temporary git repository built with plumbing. `/spec` commands were not used.
+- **Drove:** J01, G6, G9, J11, R2.1 to R2.9.
+- **Outcome:** `go test -count=1 ./internal/patch/`: 22 top-level tests passed, 0 failed (63 subtests passed). A mutation check (seven rules broken one at a time, then restored) showed each rule is held by a test. Seven applier rules the design leaves open are recorded as K-DEC-008 for the user to confirm. `-race` and `staticcheck` were not run.
+- **Evidence:** commits `4a309ee` and the K4 green commit; K-RES-005, K-DEC-008 in `docs/KIRO_STATUS.md`.

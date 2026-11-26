@@ -5,18 +5,20 @@ Append only. Use the templates in SYSTEMS.md, with `K-` IDs.
 
 ## Now
 
-- Step: K3 done and task 2b done (2026-11-26). `go test ./internal/judge/`: 70 top-level tests passed (61 golden/fail-closed/property + 9 coverage), 0 failed. K4 (patch applier) waits for RQ-4 (`repository.Tree`).
-- Last command: `go test -count=1 -json ./internal/judge/`: top-level 70 passed, 0 failed, 0 skipped; subtests 142 passed, 0 failed. Details in K-RES-004.
+- Step: K4 done (2026-11-26): task 3, the patch applier (`backend/internal/patch/`). main merged first (RQ-1, RQ-2, RQ-4, RQ-11, DEC-036). `go test ./internal/judge/ ./internal/patch/`: judge 72 top-level passed, patch 22 top-level passed, 0 failed. Next: K5 (case validation, spec task 4) when the user says so.
+- Last command: `go test -count=1 -json ./internal/judge/ ./internal/patch/`: judge top-level 72 passed, subtests 168 passed; patch top-level 22 passed, subtests 63 passed; 0 failed, 0 skipped. Details in K-RES-005.
 
 ## Questions for the user
 
-Found while writing task 2b. The design does not answer them, so no test asserts an answer.
+All answered on 2026-11-26. No open question.
 
-- **Q-1 Idempotency "same body".** The create contract says replay is "same idempotency_key and same body". The stored payment row has a `request_hash` column, but no document says how it is computed. The Judge compares customer, amount, currency and installments of the request with the stored payment instead. Should the Judge use `request_hash`, and if so, with which hash input?
-- **Q-2 Earlier steps of a multi-step case.** The case schema says expectations apply to the last step. Nothing says what a failed or wrong earlier step means (for example step 1 returns 500 and step 2 still passes). The Judge ignores earlier steps' results, except that a scenario that stopped early is MISSING. Is that right?
-- **Q-3 `$saved` in a real contract.** The contract schema allows `$saved.<var>` in `where` and `values`, but neither shipped contract uses it, so no expected result exists for it. Task 2b tests only the mechanism, with an inline contract.
+- **Q-1 Idempotency "same body"** → keep comparing customer_id, amount, currency and installments; never read the stored `request_hash` (K-DEC-006).
+- **Q-2 Earlier steps of a multi-step case** → an earlier step that ends in a panic, a transport failure or a timeout makes the case ERROR; other statuses of earlier steps are ignored (K-DEC-007).
+- **Q-3 `$saved` in a real contract** → no change; the inline-contract test is the coverage until a shipped contract uses it.
 
 ## Requests to Claude Code
+
+**Status after the merge of main (RES-055):** RQ-1, RQ-2, RQ-4 and RQ-11 are DONE. RQ-8 is blocked until Kiro's `internal/trial` exists (spec task 7). RQ-3, RQ-5, RQ-6, RQ-7, RQ-9 and RQ-10 are not done yet. The text below is the original request.
 
 Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 
@@ -34,6 +36,24 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **RQ-11** `scripts/kiro-hooks/guard-protected.sh` blocks any write whose payload text contains a protected path, even a comment or a read-only path in a Kiro-owned file (K-ERR-001). Suggested fix: match only the target path field of the tool call. Not blocking; Kiro works around it.
 
 ## Results (K-RES-###)
+
+### K-RES-005 — DEC-036 app events, Q-2 earlier steps, and K4 the patch applier (spec tasks 2 and 3)
+- **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4
+- **Outcome:** DONE. Three parts, each test first.
+- **Merge:** `git merge main` into `feat/kiro-patch-court-trial` (commit `243b99b`), no conflicts. It brought RQ-1, RQ-2, RQ-4 (`repository.Tree`), RQ-11 and DEC-036.
+- **Part 1, DEC-036 and Q-2 (Judge).** New tests `events_test.go`: 3 top-level (9 subtests failing) were red, then green after the code change. The Judge now reads app events as the SDK `IngestEvent` (`event_type`, `response.outcome_class`) and adds a `no_panic` FAIL only for `http_request_failed` with `HTTP_500_RECOVERED` or `PARTIAL_RESPONSE`; the placeholder `AppEvent{Type}` is gone. K-DEC-005 is superseded. A multi-step case whose earlier step ended in a panic event, a transport failure or a timeout is ERROR (precondition), even if the last step failed too (K-DEC-007).
+  - **Existing test changed, as the user approved:** `TestRun_AppReportedDataMayAddAFailureAndNeverRemoveOne` in `failclosed_test.go` used the placeholder event `{"type":"panic",...}`; its data is now a real SDK event (`sdkEvent("http_request_failed", "HTTP_500_RECOVERED")`). The assertion is the same (the case is GUILTY with a `no_panic` failure). No other existing test was edited. The tests that use `{"type":"HTTP_200"}` and `{"event":"verification",...}` stay as they were: both shapes are ignored under DEC-036.
+- **Part 2, K4 the patch applier.** Test first: commit `4a309ee` has 22 top-level tests (57 subtests failing) written against a stub, 0 passing. Then `glob.go`, `patch.go`, `goast.go`, `gitfiles.go`. Covers R2.1 to R2.9; the base commit is read from a real git repository with `repository.Tree`, so a symlink or a submodule is refused from the real git mode.
+- **Evidence** (from `backend/`): `go test -count=1 -json ./internal/judge/ ./internal/patch/`:
+  - **judge: 72 top-level passed, 0 failed, 0 skipped; 168 subtests passed, 0 failed** (70 before + 2 new test functions; subtests 142 before + 26 new).
+  - **patch: 22 top-level passed, 0 failed, 0 skipped; 63 subtests passed, 0 failed.** (The red run showed 57 failing subtests because 6 subtests never started when their parent stopped on the stub error.)
+  - `gofmt -l` clean, `go vet ./internal/judge/ ./internal/patch/` clean, `go build ./...` clean, `go test ./...` no package failed (database-backed tests did not run: `TM_TEST_DATABASE_URL` is not set). **`-race` was not run** (ERR-004, Windows). `staticcheck` is not installed, so **not run**.
+- **New judge test functions:** `TestDEC036_AppEventsAddOnlyThePanicFailure`, `TestKDEC007_EarlierStepThatPanicsOrFailsToRespondMakesTheCaseError` (2 functions; 61 + 9 + 2 = 72).
+- **Do the applier tests bite?** I broke seven spots one at a time and restored each: the blocked-path check, the symlink check, the exactly-once rule, the comment-only rejection, the import check, the `**/` glob, and the "added line" filter of the literal warning. Each broke at least one test (1 to 2 top-level failures); a no-op control change broke none. `git status` after the check showed no stray change.
+- **Applier rules worth a second look** (K-DEC-008): path policy checks the shape first, then blocked, then existence and file type, then the editable globs; all edits are checked and every bad path is reported; a formatting-only change is rejected like a comment-only one; the standard library is recognised by a fixed list of top-level directories, not by "no dot in the name"; `import "C"` is refused; a colon in a path is refused.
+- **Not done:** `staticcheck`, `-race`, and no tests yet for a file whose base version does not parse (the code treats every import of it as new).
+
+## Results (earlier, K-RES-004)
 
 ### K-RES-004 — Coverage of the Judge paths no test reached (spec task 2b)
 - **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4
@@ -142,8 +162,45 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **Date / Day:** 2026-11-26
 - **Category:** Agents/Judge
 - **Decided by:** the user
-- **Status:** PROVISIONAL, pending Claude Code's DEC that defines the real event shape (Claude Code owns the SDK and ingest)
+- **Status:** SUPERSEDED by DEC-036 (SYSTEMS.md) on 2026-11-26. It was provisional, pending Claude Code's DEC that defines the real event shape.
 - **Context:** `runnerapi.Observation.AppEvents` is `[]json.RawMessage` reported by the accused app. R5.8 and AGENTS.md Rule 5.3 say app data may add a failure and never creates a pass.
 - **Decision:** The Judge reads app events through one type, `judge.AppEvent{Type string}`. Only `Type == "panic"` adds a `no_panic` FAIL to the run. Any other type, and any event that is not valid JSON, is ignored without an error. App data never turns a check to PASS and never fills in MISSING evidence.
 - **Consequence:** Nothing else is built on the event shape. When Claude Code defines the real shape, only `hasPanicEvent` in `backend/internal/judge/run.go` changes.
 - **Affects:** J04, tests `TestRun_AppReportedDataMayAddAFailureAndNeverRemoveOne`, `TestJ_J10_*`
+
+### K-DEC-006 — Idempotency replay and conflict compare four request fields, never the stored request_hash
+- **Date / Day:** 2026-11-26
+- **Category:** Agents/Judge
+- **Decided by:** the user
+- **Status:** ACCEPTED
+- **Context:** The create contract defines replay as "same idempotency_key and same body". The payment row has a `request_hash` column. The demo service computes it as a SHA-256 of `customer_id`, `amount`, `currency` and `installments` (the demo service's `payment/request.go`, `Hash`).
+- **Decision:** The Judge decides replay or conflict by comparing the request's `customer_id`, `amount`, `currency` and `installments` with the stored payment that has the same `idempotency_key`. It never reads the stored `request_hash`: a patch can change how that column is computed.
+- **Consequence:** No code change (this is what K3 already did). The rule matches the service's own.
+- **Affects:** J04, `idempotency` in `backend/internal/judge/rules.go`
+
+### K-DEC-007 — An earlier step that panics, fails to respond or times out makes a multi-step case ERROR
+- **Date / Day:** 2026-11-26
+- **Category:** Agents/Judge
+- **Decided by:** the user (answer to Q-2)
+- **Status:** ACCEPTED
+- **Context:** The case schema says expectations apply to the last step. Nothing said what an earlier step's failure means.
+- **Decision:** If any earlier step of a case ends in a panic (a DEC-036 event: `http_request_failed` with `HTTP_500_RECOVERED` or `PARTIAL_RESPONSE`), a transport failure or a timeout, the case is ERROR (kind `precondition`: the state for the last step was not established). It is never a PASS and it outranks a failure in the last step. Every other status of an earlier step, a plain 500 without a panic event included, is ignored. Expectations apply to the last step only.
+- **Consequence:** The verdict of such a case is UNPROVEN unless another check FAILs. A plain 5xx of an earlier step with no panic event is not caught; that is as decided.
+- **Affects:** J04, `earlierStepEnd` in `backend/internal/judge/run.go`, `events_test.go`
+
+### K-DEC-008 — Patch applier rules the design leaves open
+- **Date / Day:** 2026-11-26
+- **Category:** Agents/Judge, Security
+- **Decided by:** agent (Kiro), within design §32.5 and §33.8. Reviewable: each rule is one place in `backend/internal/patch/`.
+- **Status:** ACCEPTED (proposed), for the user to confirm
+- **Context:** R2 names the checks but not these details.
+- **Decision:**
+  1. A path is checked in this order: unsafe shape (empty, control character, backslash, absolute, colon, `..`, not clean), then always-blocked, then existence and git mode (symlink, submodule), then the editable globs. A blocked path stays blocked even if an editable glob matches.
+  2. All edits are path-checked before any content is read, and every bad path is reported (not only the first), so the Defense gets all the feedback at once. The whole patch is rejected if one edit is bad.
+  3. `search` must occur exactly once, counting overlapping occurrences; an empty `search` is refused. Edits to one file apply in order, each on the result of the last.
+  4. A patch that changes only comments, or only formatting, is rejected ("only comments or formatting changed"). A patch whose edits change nothing is rejected.
+  5. A new import is allowed if it is in the Go standard library (a fixed list of top-level directories), in the service's own module (the `module` line of `go.mod`), or listed in `vendor/modules.txt` at the base commit. `import "C"` is refused. Imports the file already had are not checked.
+  6. The tree hash is `sha256:` over the base SHA and the sorted `(path, sha256 of content)` pairs; the patch hash is `sha256:` plus `sandbox.PatchHash(overlay)` (it does not depend on the commit).
+  7. A literal warning is raised for a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`) on a line the patch added that uses a number or string of the captured request body. `n <= 0` therefore warns when the request had 0. It is never a violation.
+- **Consequence:** `Result.Violations` and `Result.ForbiddenEdits` feed `judge.PatchFacts` in the trial (task 7).
+- **Affects:** J01, G6, G9, J11
