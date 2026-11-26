@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from agents.clock import SystemClock
 from agents.idempotency import IdempotencyConflict, IdempotencyStore
 from agents.provider import create_provider
-from agents.service import AgentService
+from agents.service import AgentRequestError, AgentService
 
 app = FastAPI(title="Time Machine Agent Service")
 data_dir = Path(os.environ.get("AGENT_DATA_DIR", "var/agents"))
@@ -37,5 +37,7 @@ async def invoke_agent(role: str, payload: dict[str, Any]) -> dict[str, Any]:
         return await service.invoke(role, payload)
     except IdempotencyConflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except AgentRequestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=exc.errors()) from exc

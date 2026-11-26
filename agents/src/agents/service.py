@@ -20,6 +20,7 @@ from agents.contracts_gen.agent_io import (
     ProsecutorRequest,
     ProsecutorResponse,
 )
+from agents.defense import UnknownEvidenceCitation, validate_defense_output
 from agents.idempotency import IdempotencyStore, IdempotencyUncertain, OutcomeUncertain
 from agents.prosecutor import ProsecutorValidator, SemanticOutputError
 from agents.provider import (
@@ -45,6 +46,10 @@ T = TypeVar("T")
 
 class ProviderTimeoutError(Exception):
     """The provider call or repair exceeded the request deadline."""
+
+
+class AgentRequestError(ValueError):
+    """A schema-valid request violates a role-specific request rule."""
 
 
 class AgentService:
@@ -80,6 +85,8 @@ class AgentService:
         request = request_model.model_validate(raw_request)
         if not isinstance(request, (DetectiveRequest, DefenseRequest, ProsecutorRequest)):
             raise TypeError("Role request model did not produce an agent request")
+        if isinstance(request, DefenseRequest) and request.meta.attempt_number is None:
+            raise AgentRequestError("Defense request must include meta.attempt_number.")
         if not self._validate_prompt_version(request):
             return AgentError(
                 error_code=ErrorCode.PROVIDER_UNAVAILABLE,
@@ -126,6 +133,17 @@ class AgentService:
                         validated, ProsecutorResponse
                     ):
                         self._prosecutor_validator.validate(request, validated)
+                    if isinstance(request, DefenseRequest) and isinstance(
+                        validated, DefenseResponse
+                    ):
+                        try:
+                            validate_defense_output(request, validated)
+                        except UnknownEvidenceCitation as exc:
+                            return AgentError(
+                                error_code=ErrorCode.UNKNOWN_EVIDENCE_ID,
+                                message=str(exc),
+                                replay_key=request.meta.replay_key,
+                            ).model_dump(mode="json", exclude_none=True)
                 except (ValidationError, SemanticOutputError) as exc:
                     if retry_used:
                         return AgentError(

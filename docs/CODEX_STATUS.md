@@ -5,7 +5,7 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C7 - Defense role / A04
+- Step: C8 - information boundaries and append-only call log / A06
 - Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
@@ -53,6 +53,12 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Evidence:** `uv run ruff format --check src tests` → 14 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 10 source files; `uv run pytest -q` → **24 passed**.
 - **Notes:** Added the versioned prompt and validates cases against the real CaseSuite schema plus contract expectations and computed input variation. The current ID-pattern mismatch is isolated in a temporary schema-check adapter and requested for correction by Claude Code.
 
+### C-RES-007 — C7 Defense role (A04)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 16 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 11 source files; `uv run pytest -q` → **42 passed**.
+- **Notes:** Validates search/replace-only output, exact safe allowlist paths, protected path classes, attempt numbers 1–3, and evidence citations. The actual patch applier remains Kiro-owned.
+
 ### C-ERR-005 — Detective prompt test assumed the phrase was on one line
 - **Date / Day:** 2026-11-26 / calendar Day 2
 - **Area / Roadmap ID:** Agent service / A03
@@ -74,6 +80,17 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Fix:** Added `types-jsonschema`, built the contract rules map with a typed loop, and corrected the assertion.
 - **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **24 passed**.
 - **Prevention:** Declare development typing packages for newly added runtime libraries and match validator error messages exactly.
+
+### C-ERR-007 — C7 fake Defense output used a Pydantic root object
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A04
+- **Status:** FIXED
+- **Symptom:** The initial C7 checks reported one Ruff style finding and the valid fake Defense response exhausted its repair retry.
+- **Error output:** Ruff `SIM103`; pytest **1 failed, 41 passed**, with `SCHEMA_INVALID_AFTER_RETRY` for the nominally valid Defense request.
+- **Root cause:** The fake provider put a generated `EvidenceItem1` RootModel object into a field that requires a string ID.
+- **Fix:** Emit the root's string value and simplify the path-check return expression.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **42 passed**.
+- **Prevention:** Fake provider outputs use JSON primitive values at the service boundary, matching generated response models.
 
 ## Errors (C-ERR-###)
 

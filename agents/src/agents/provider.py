@@ -93,7 +93,7 @@ class FakeProvider:
                     "replace": "placeholder",
                 }
             ]
-            common["rationale_evidence"] = [request.hypotheses[0].evidence[0]]
+            common["rationale_evidence"] = [str(request.hypotheses[0].evidence[0].root)]
         else:
             common["cases"] = [
                 {
