@@ -2,8 +2,17 @@
 // recorded fixtures). The active source is always shown in the UI, so fixture data can never be
 // mistaken for real results (§27.2, AGENTS.md rule 5.10).
 import { fixtureIncidents } from '../fixtures/incidents'
+import { fixtureFeasibility, fixtureInvestigation } from '../fixtures/investigation'
 import { fixtureTimeline } from '../fixtures/timeline'
-import { type ApiClient, type Incident, PROJECT_ID, type TimelinePage, createApiClient } from './client'
+import {
+  type ApiClient,
+  type FeasibilityReport,
+  type Incident,
+  type Investigation,
+  PROJECT_ID,
+  type TimelinePage,
+  createApiClient,
+} from './client'
 
 export type SourceKind = 'fixtures' | 'live'
 
@@ -11,13 +20,27 @@ export interface DataSource {
   kind: SourceKind
   listIncidents(): Promise<Incident[]>
   getTimeline(cursor?: string): Promise<TimelinePage>
+  /** Starts an investigation, or returns the one already active for the incident. */
+  startInvestigation(incidentId: string): Promise<string>
+  getInvestigation(id: string): Promise<Investigation>
+  getFeasibility(id: string): Promise<FeasibilityReport>
+  /** Explicitly accepts an APPROXIMATE replay (POST /context with proceed_approximate). */
+  proceedApproximate(id: string): Promise<Investigation>
 }
 
 export function fixtureSource(): DataSource {
+  let investigation = fixtureInvestigation
   return {
     kind: 'fixtures',
     listIncidents: async () => fixtureIncidents,
     getTimeline: async () => fixtureTimeline,
+    startInvestigation: async () => investigation.id,
+    getInvestigation: async () => investigation,
+    getFeasibility: async () => fixtureFeasibility,
+    proceedApproximate: async () => {
+      investigation = { ...investigation, state: 'BUILDING_MANIFEST', version: investigation.version + 1 }
+      return investigation
+    },
   }
 }
 
@@ -26,6 +49,7 @@ export class ApiRequestError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly existingInvestigationId?: string,
   ) {
     super(message)
     this.name = 'ApiRequestError'
@@ -33,8 +57,13 @@ export class ApiRequestError extends Error {
 }
 
 function fail(status: number, error: unknown): never {
-  const e = (error ?? {}) as { code?: string; message?: string }
-  throw new ApiRequestError(status, e.code ?? 'UNKNOWN', e.message ?? `request failed with HTTP ${status}`)
+  const e = (error ?? {}) as { code?: string; message?: string; existing_investigation_id?: string }
+  throw new ApiRequestError(
+    status,
+    e.code ?? 'UNKNOWN',
+    e.message ?? `request failed with HTTP ${status}`,
+    e.existing_investigation_id,
+  )
 }
 
 export function liveSource(client: ApiClient): DataSource {
@@ -50,6 +79,41 @@ export function liveSource(client: ApiClient): DataSource {
     async getTimeline(cursor) {
       const { data, error, response } = await client.GET('/projects/{projectId}/timeline', {
         params: { path: { projectId: PROJECT_ID }, query: cursor ? { cursor } : {} },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    async startInvestigation(incidentId) {
+      const { data, error, response } = await client.POST('/incidents/{incidentId}/investigations', {
+        params: { path: { incidentId }, header: { 'Idempotency-Key': `ui-${incidentId}-${crypto.randomUUID()}` } },
+        body: { mode: 'reproduce_and_repair', max_patch_attempts: 3, allow_approximate_replay: false },
+      })
+      if (data) return data.investigation_id
+      const e = (error ?? {}) as { code?: string; existing_investigation_id?: string }
+      // One active investigation per incident (T04): resume it instead of failing.
+      if (response.status === 409 && e.code === 'ACTIVE_INVESTIGATION_EXISTS' && e.existing_investigation_id) {
+        return e.existing_investigation_id
+      }
+      fail(response.status, error)
+    },
+    async getInvestigation(id) {
+      const { data, error, response } = await client.GET('/investigations/{investigationId}', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    async getFeasibility(id) {
+      const { data, error, response } = await client.GET('/investigations/{investigationId}/feasibility', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    async proceedApproximate(id) {
+      const { data, error, response } = await client.POST('/investigations/{investigationId}/context', {
+        params: { path: { investigationId: id } },
+        body: { proceed_approximate: true },
       })
       if (!data) fail(response.status, error)
       return data

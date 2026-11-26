@@ -77,6 +77,10 @@ func TestExperimentsOnRealCommit(t *testing.T) {
 	if got["H1"] != "EXPERIMENTALLY_SUPPORTED" || got["H2"] != "SUSPECTED" || runs != 2 {
 		t.Fatalf("hypotheses %v, runs %d", got, runs)
 	}
+	led := ledgerLines(t, pool)
+	if !hasLine(led, "causal_experiment H1=PASS") || !hasLine(led, "causal_experiment H2=FAIL") || !hasLine(led, "detective_hypothesis H1 (REPLAY)=INFO") {
+		t.Fatalf("ledger %v", led)
+	}
 	if st, _ := status(t, pool); st != "ANALYZING" || jobs(t, pool, stages.JobTrial) != 0 {
 		t.Fatalf("state %s", st)
 	}

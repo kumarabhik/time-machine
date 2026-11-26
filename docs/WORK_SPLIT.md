@@ -73,6 +73,10 @@ All of these are built and tested (SYSTEMS.md RES-022 to RES-033).
 | Host monitor | `ScenarioOutcome.Host` (`sandbox.HostReport`: OOM, exit code, peaks, `Samples`). `Samples == 0` means resource checks are MISSING | Judge: infra status |
 | Contract scope | `ScenarioOutcome.Last()` is the step expectations apply to. `Incomplete != ""` means MISSING evidence | Judge |
 | Admission | `sandbox.Admission`. `sandbox.ErrAdmission` is a budget stop, never evidence against a patch | J09 budget |
+| Evidence ledger (J08) | `ledger.Append(ctx, tx, investigationID, ledger.Entry{Source, Expected, Observed, RunID, Digest, Result})` inside the stage's completion transaction. Results are PASS, FAIL, MISSING, ERROR or INFO. The stages already record provenance, baseline, hypotheses, experiments and the counterfactual | Trial: candidate patch, adversarial and holdout checks, final verification |
+| Report / certificate (J08) | `GET /report` and `/certificate.pdf` read `verdicts.document->'certificate'` (verdict.schema.json Certificate) and `->'scope'` | The Judge writes both keys into its verdict document |
+| Causal experiments (J06) | `hypotheses.status = EXPERIMENTALLY_SUPPORTED`, plus CAUSAL_EXPERIMENT sandbox runs (DEC-030) | Judge: causal confidence, MITIGATED vs PROVEN |
+| Counterfactual (J07) | PREVIOUS_COMMIT sandbox run, and a `replay_result` event with `result` set to one of `stages.Previous*` | Judge and UI: the three timelines |
 | Lifecycle | `investigation.Start`, `investigation.Cancel`, `(*investigation.Starter).SubmitContext`, `investigation.Transition` | Trial loop (J05) |
 | Manifest | `contracts/manifest.schema.json`, `collector.Build`, `collector.Store` | Trial |
 

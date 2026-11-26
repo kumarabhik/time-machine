@@ -10,9 +10,11 @@ import (
 
 	"timemachine/backend/internal/collector"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/queue"
+	"timemachine/backend/internal/storage"
 	"timemachine/backend/internal/worker"
 )
 
@@ -100,6 +102,17 @@ func (d *Deps) Manifest(ctx context.Context, l *queue.Lease) (worker.Result, err
 			return move(investigation.Inconclusive, buildErr.Error())
 		}
 		if _, err := collector.Store(ctx, tx, sealed); err != nil {
+			return err
+		}
+		mm := sealed.Manifest
+		scenario, _ := json.Marshal(mm.Scenario)
+		if _, err := ledger.Append(ctx, tx, l.InvestigationID,
+			ledger.Entry{Source: fmt.Sprintf("replay_manifest v%d", mm.ManifestVersion), Observed: sealed.Feasibility.Fidelity, Digest: sealed.ContentHash, Result: ledger.Info},
+			ledger.Entry{Source: "historical_commit", Observed: mm.Source.CommitSHA, Result: ledger.Info},
+			ledger.Entry{Source: "original_request", Observed: mm.Scenario.ScenarioID, Digest: storage.Digest(scenario), Result: ledger.Info},
+			ledger.Entry{Source: "db_fixture", Observed: mm.Database.FixtureRef, Digest: mm.Database.FixtureDigest, Result: ledger.Info},
+			ledger.Entry{Source: "business_contract " + mm.Contract.Route, Observed: fmt.Sprintf("v%d", mm.Contract.ContractVersion), Digest: mm.Contract.ContractHash, Result: ledger.Info},
+		); err != nil {
 			return err
 		}
 		f := sealed.Feasibility

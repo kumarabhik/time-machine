@@ -85,7 +85,8 @@ func (d *Deps) DetectiveEvidence(ctx context.Context, investigationID string, re
 
 	repo := filepath.Join(d.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath))
 	if diff, err := repository.Diff(ctx, repo, m.Source.CommitSHA); err == nil {
-		add("commit_diff", diff)
+		msg, _ := repository.Message(ctx, repo, m.Source.CommitSHA)
+		add("commit_diff", "commit "+m.Source.CommitSHA+"\nmessage:\n"+msg+"\ndiff:\n"+diff)
 	}
 	if sig.Location.File != "" {
 		if src, err := repository.ReadFile(ctx, repo, m.Source.CommitSHA, sig.Location.File); err == nil {

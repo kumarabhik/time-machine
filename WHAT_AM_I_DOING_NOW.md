@@ -12,23 +12,29 @@
 
 ## Now
 
-**Work split (DEC-024, DEC-029):** three agents; see [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md).
-- **Kiro:** K1 to K5 ([docs/KIRO_TASKS.md](docs/KIRO_TASKS.md)) in `../time-machine-kiro`: spec, golden tests, Judge, patch applier, case validation.
-- **Codex:** C1 to C10 ([docs/CODEX_TASKS.md](docs/CODEX_TASKS.md)) in `../time-machine-codex`: the Python agent service.
+**State at handoff (2026-11-26, end of session 5).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md).
+- **Claude Code (main):** batches 1–3 done (RES-024 to RES-052). Nothing in flight. The last 13 local commits on `main` are **not pushed** (push only when the user asks).
+- **Codex** (`../time-machine-codex`, branch `feat/codex-agents`): **C1–C10 done**. 8 commits, clean worktree. `agents/scripts/check.sh` gives 48 passed, 1 skipped; the Docker image builds and `/healthz` answers. **Not merged yet.** Its requests are in `docs/CODEX_STATUS.md` on its branch.
+- **Kiro** (`../time-machine-kiro`, branch `feat/kiro-patch-court-trial`): K1 spec committed (`ea9505f`). The user is giving it the A-1..A-5 answers and starting K2 (golden tests). Kiro's work in progress may be uncommitted: **never touch its worktree.** Its requests RQ-1..RQ-10 are in `docs/KIRO_STATUS.md` on its branch.
+- kiro-cli was reinstalled with the official `install.ps1` (verified identical to cli.kiro.dev). Kiro CLI is now 3.6.2.
 
-**Claude Code: batch 3 (session 5)**
-1. M1 `internal/agentclient`: Go client for `POST /agents/{role}` (replay key, idempotency, deadline, response validation, provenance)
-2. M2 Detective evidence assembler (manifest + baseline replay → labelled, normalized evidence)
-3. M3 ANALYZING stage: call the Detective, store hypotheses, events
-4. M4 J06 causal experiment runner (`internal/experiment`)
-5. M5 J07 previous-commit counterfactual run
-6. M6 J08 evidence ledger + certificate JSON (`internal/ledger`)
-7. M7 U09 feasibility screen (`frontend/src/features/feasibility/`)
-8. M8 D08 injection payloads in demo evidence + observable checks
-9. M9 I09 ingest hot-row measurement (aggregate only if needed)
-10. M10 L03 fresh-volume install check + agents compose service (profile until Codex ships C10)
-- Current step: 5 (M5). Done: M1 (RES-044), M2+M3 (RES-045), M4 J06 (RES-046)
-- Blocked on the user: D09 (OD-02), L02 (OD-03)
+**Next steps for Claude Code, in order:**
+1. **Merge Codex** (`git merge --no-ff feat/codex-agents` on main), after reading its diff. Then copy `C-RES/C-ERR/C-DEC` from `docs/CODEX_STATUS.md` into SYSTEMS.md, keeping the C- IDs, and tick A01–A08 in ROADMAP only where its evidence meets the Definition of Done. Re-run `agents/scripts/check.sh` yourself.
+2. **Fix RQ-10 (my bug, M1):** `agentclient.Do` builds the replay key only from `Call.Evidence`. Defense and Prosecutor send no evidence, so their key ignores the request fields. Fix: include a canonical hash of `Call.Fields` in the key (`agentkey.KeyInput`) for every role. Add a test that two Defense calls with different fields get different keys.
+3. **Codex requests:**
+   - add `IDEMPOTENCY_KEY_REUSED` to the `AgentError.error_code` enum in `contracts/agent-io.schema.json`, then regenerate with `bash scripts/gen-contracts.sh` (logged as a DEC);
+   - align Prosecutor case IDs (agent output `P<n>` vs case-suite `PT|PR|H|HR`; this is also Kiro's RQ-9). Decide it in one DEC.
+   - fix the `agents` compose service: Codex's `agents/Dockerfile` needs **build context = repo root** (`build: {context: ., dockerfile: agents/Dockerfile}`); drop the profile once it builds;
+   - fill `agents/recordings/required-keys.txt` with real worker replay keys (after the RQ-10 fix, because the keys change).
+4. **Kiro requests:**
+   - RQ-1: export `stages.Deps.scenario` and `mockPlan`, or move them to a package.
+   - RQ-2: link `demo/fixtures/mocks/payment_gateway-ok-v1.json` into `manifest.Dependencies` in the collector.
+   - RQ-4: `repository.Tree` returning path, mode and size.
+   - RQ-8: register `trial.Handler()` under `stages.JobTrial` and set `TrialInstalled`, once Kiro's trial package exists.
+   - RQ-3: a typed compile error from `EnsureImage` (optional).
+   - RQ-5, RQ-6, RQ-7: lower priority.
+5. Then: run the full checks (backend `go test ./...` with both DB URLs; frontend from an uppercase `C:` path per ERR-029; `tests/deploy/check_isolation.sh`; `tests/deploy/e2e_reproduce.sh`), commit each step, and update this file.
+- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM), L03 on an ARM machine, and the decision on whether a Kiro spec written without `/spec new` is acceptable for F03.
 
 ## Next up (design §34.10 order)
 
@@ -61,7 +67,7 @@
 - **Chaos / G1:** `bash tests/chaos/run_chaos.sh` (6/6)
 - **Images:** `bash scripts/build_images.sh` (tm-warden, tm-runtime, tm-runner; rerun after changing `cmd/runner`)
 - **G2 / sandbox:** `cd backend && TM_SANDBOX_DATABASE_URL="postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable" go test ./internal/replayengine/` (6 Docker tests; ~30 s warm)
-- **Frontend:** `cd frontend && npm run typecheck && npm run lint && npm test` (23 passing)
+- **Frontend:** `npm run typecheck && npm run lint`, then the tests from an uppercase-drive path (ERR-029): PowerShell `Set-Location C:\Users\kumar\Downloads\XOXO\time-machine\frontend; npx vitest run` (29 passing). Never run Prettier (not configured).
 - **Never** pass code with backticks through `bash -c`/`python -c` (ERR-014, ERR-023): use script files or the edit tool.
 
 ## Session handoff notes
@@ -79,4 +85,5 @@
   - Built R02, S04, R03, S07, S08, M04, M05, T04, M06, Q03 (RES-024 to RES-033, DEC-025, DEC-026, ERR-026).
   - Measured warm replay p50 6.96 s (n=10).
   - Batch 2: S08b, R07 (Go), W1 to W4 worker + stages, Q04 reads, Q05 SSE, R03b OOM, L08 proxy + F08 compose (RES-034 to RES-043, DEC-027, DEC-028, ERR-027, ERR-028).
+  - Batch 3: M1 to M10 (RES-044 to RES-052). Fresh install: `bash tests/deploy/fresh_install.sh`.
   - Compose stack: `docker compose up -d`, then `bash tests/deploy/check_isolation.sh` (15/15) and `bash tests/deploy/e2e_reproduce.sh` (COMPLETED / MATCHED).

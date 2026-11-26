@@ -12,6 +12,7 @@ import (
 	"timemachine/backend/internal/agentclient"
 	"timemachine/backend/internal/agentkey"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/storage"
@@ -121,6 +122,14 @@ func (d *Deps) Analyze(ctx context.Context, l *queue.Lease) (worker.Result, erro
 				resp.Provenance); err != nil {
 				return fmt.Errorf("store hypothesis %s: %w", h.ID, err)
 			}
+		}
+		var hyps []ledger.Entry
+		for _, h := range out.Hypotheses {
+			hyps = append(hyps, ledger.Entry{Source: "detective_hypothesis " + h.ID + " (" + resp.Provenance + ")", Observed: h.Hypothesis,
+				Expected: h.Observation, Digest: resp.ReplayKey, Result: ledger.Info})
+		}
+		if _, err := ledger.Append(ctx, tx, l.InvestigationID, hyps...); err != nil {
+			return err
 		}
 		var recording any
 		if len(resp.Recording) > 0 {

@@ -1,0 +1,15 @@
+# Overrides for tests/deploy/fresh_install.sh: a second, isolated stack (project tm-fresh) with
+# brand-new volumes, next to the developer's own. No host ports except the API on 28080.
+services:
+  tm-db:
+    ports: !reset []
+  sandbox-db:
+    ports: !reset []
+  api:
+    ports: !override ["127.0.0.1:28080:18080"]
+  worker:
+    environment:
+      TM_SANDBOX_DB_CONTAINER: tm-fresh-sandbox-db-1
+      TM_INSTANCE: fresh
+  frontend:
+    ports: !reset []
