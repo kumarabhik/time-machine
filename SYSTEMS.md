@@ -1928,6 +1928,22 @@ These are the important decisions already made in design doc v3.0. They are the 
   - The registration hash changes, and so does the manifest's `configuration.version` (`registration:<hash>`). The Detective evidence doesn't contain it.
 - **Affects:** RQ-2, M01, J06, J05 (trial), `contracts/service.schema.json`, `demo/services/payment-service.yaml`, `internal/collector`, `internal/project`
 
+### DEC-035 — The protected-guard hook checks single-line tool_input values, not the whole payload
+- **Date / Day:** 2026-11-26 / session 6
+- **Category:** Security / Process
+- **Decided by:** agent (Claude Code), fixing Kiro's RQ-11 (K-ERR-001) as the user asked
+- **Status:** ACCEPTED
+- **Context:** the guard grepped the whole PreToolUse payload, so a Go comment that named `contracts/business/` blocked a write to a Kiro-owned file (K-ERR-001). RQ-11 asked to match the target path field only. Kiro's docs (kiro.dev/docs/hooks/types, /docs/hooks/actions, /docs/tools, read 2026-11-26) document the payload's top-level fields (`hook_event_name`, `cwd`, `session_id`, `tool_name`, `tool_input`) and that any non-zero exit blocks a PreToolUse call. They do **not** document the `tool_input` field names of `fs_write`, `str_replace` or `write`. Matching one named field would be a guess (AGENTS.md Rule 1.3), and a wrong guess silently disables the block.
+- **Options considered:** A: match a guessed `path` field (not verified; a miss means no protection). B: every single-line string in `tool_input`, whatever its key (a path is always one line; file content usually isn't). C: keep the whole-payload check (the false positive stays).
+- **Decision:** B, with C as the fallback. `scripts/kiro-hooks/tool_input_paths.py` prints every single-line string of `tool_input`, including nested ones. `guard-protected.sh` checks those. If the payload isn't a JSON object, or no working Python is on PATH, it checks the whole payload as before.
+- **Consequence:**
+  - The K-ERR-001 case is allowed: a protected path inside multi-line content.
+  - Kept false positive (accepted, fail safe): single-line content that names a protected path is still blocked.
+  - Kiro gets the fix when its branch takes `main`; its worktree runs its own copy of the script.
+  - Once a real Kiro write payload is captured, the check can narrow to the documented field (a new DEC).
+- **Verification:** `bash tests/security/guard_protected_test.sh` (new) → **15 passed, 0 failed**. The 8 RES-015 cases, the 2 RQ-11 cases (they failed before the fix: exit 2, want 0), unknown and nested key names, and two non-JSON fallback cases. With Python off PATH, the K-ERR-001 payload is blocked (exit 2) by the fallback.
+- **Affects:** F04, F09, `scripts/kiro-hooks/`, `tests/security/guard_protected_test.sh`, K-ERR-001, RQ-11
+
 ## Open decisions added in v3.1
 
 | ID | Question | Options | Needed by | Status |
