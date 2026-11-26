@@ -27,7 +27,7 @@
 8. M8 D08 injection payloads in demo evidence + observable checks
 9. M9 I09 ingest hot-row measurement (aggregate only if needed)
 10. M10 L03 fresh-volume install check + agents compose service (profile until Codex ships C10)
-- Current step: 7 (M7). Done: M1 (RES-044), M2+M3 (RES-045), M4 J06 (RES-046), M5 J07 (RES-047), M6 J08 (RES-048)
+- Current step: 9 (M9). Done: M1 (RES-044), M2+M3 (RES-045), M4 J06 (RES-046), M5 J07 (RES-047), M6 J08 (RES-048), M7 U09 (RES-049), M8 D08 part (RES-050)
 - Blocked on the user: D09 (OD-02), L02 (OD-03)
 
 ## Next up (design §34.10 order)
@@ -61,7 +61,7 @@
 - **Chaos / G1:** `bash tests/chaos/run_chaos.sh` (6/6)
 - **Images:** `bash scripts/build_images.sh` (tm-warden, tm-runtime, tm-runner; rerun after changing `cmd/runner`)
 - **G2 / sandbox:** `cd backend && TM_SANDBOX_DATABASE_URL="postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable" go test ./internal/replayengine/` (6 Docker tests; ~30 s warm)
-- **Frontend:** `cd frontend && npm run typecheck && npm run lint && npm test` (23 passing)
+- **Frontend:** `npm run typecheck && npm run lint`, then the tests from an uppercase-drive path (ERR-029): PowerShell `Set-Location C:\Users\kumar\Downloads\XOXO\time-machine\frontend; npx vitest run` (29 passing). Never run Prettier (not configured).
 - **Never** pass code with backticks through `bash -c`/`python -c` (ERR-014, ERR-023): use script files or the edit tool.
 
 ## Session handoff notes

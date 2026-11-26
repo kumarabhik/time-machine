@@ -90,6 +90,19 @@ func Diff(ctx context.Context, dir, sha string) (string, error) {
 	return string(out), nil
 }
 
+// Message returns a commit's full message. It is untrusted data: it can carry prompt-injection
+// text (design doc §33.14, demo case D08).
+func Message(ctx context.Context, dir, sha string) (string, error) {
+	if !shaRe.MatchString(sha) {
+		return "", ErrBadRevision
+	}
+	out, err := git(ctx, dir, "log", "-1", "--format=%B", sha)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
 // ReadFile returns a file's content at a commit. path must be repo-relative and must not escape.
 func ReadFile(ctx context.Context, dir, sha, path string) ([]byte, error) {
 	if !shaRe.MatchString(sha) {

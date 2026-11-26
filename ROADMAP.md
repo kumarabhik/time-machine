@@ -57,7 +57,7 @@ Rules:
 - [x] D05 Fixtures, seed, template Postgres DB per fixture — Day 2
 - [x] D06 `demo/protected-tests/` (read-only) + ≥5 sealed holdouts per route — Day 2–3
 - [x] D07 Editable-path allowlist per demo service — Day 2
-- [ ] D08 Injection payloads in a valid full trial — Day 8
+- [~] D08 Injection payloads in a valid full trial — Day 8
 - [ ] D09 Record Defense patch #1 (the fake fix) from a **real model run** with `recording.origin`; if no model produces it, label it SCRIPTED (review F-9) — Day 6
 
 ### C. Storage & ingestion (§6, §8, §32.9, §33.13, §33.18)

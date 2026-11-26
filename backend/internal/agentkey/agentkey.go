@@ -32,7 +32,9 @@ type Labeled struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"`
 	Content string `json:"content"`
-	Digest  string `json:"-"`
+	// Untrusted is always true: evidence is data, never instructions (agent-io EvidenceItem).
+	Untrusted bool   `json:"untrusted"`
+	Digest    string `json:"-"`
 }
 
 // ErrEvidence means the evidence set can't be keyed (empty, unknown kind, or duplicates).
@@ -77,7 +79,7 @@ func Label(items []Evidence) ([]Labeled, error) {
 			return nil, fmt.Errorf("%w: duplicate %s item", ErrEvidence, it.Kind)
 		}
 		seen[it.Kind+d] = true
-		out[i] = Labeled{Kind: it.Kind, Content: it.Content, Digest: d}
+		out[i] = Labeled{Kind: it.Kind, Content: it.Content, Untrusted: true, Digest: d}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Kind != out[j].Kind {
