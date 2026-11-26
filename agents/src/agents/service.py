@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Awaitable
 from contextlib import suppress
+from pathlib import Path
 from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel, ValidationError
@@ -21,6 +23,7 @@ from agents.contracts_gen.agent_io import (
     ProsecutorResponse,
 )
 from agents.defense import UnknownEvidenceCitation, validate_defense_output
+from agents.gateway_log import GatewayLogger
 from agents.idempotency import IdempotencyStore, IdempotencyUncertain, OutcomeUncertain
 from agents.prosecutor import ProsecutorValidator, SemanticOutputError
 from agents.provider import (
@@ -60,12 +63,15 @@ class AgentService:
         idempotency: IdempotencyStore | None = None,
         clock: Clock | None = None,
         prosecutor_validator: ProsecutorValidator | None = None,
+        gateway_logger: GatewayLogger | None = None,
     ) -> None:
         self._provider = provider
         self._recordings = recordings
         self._idempotency = idempotency
         self._clock = clock or SystemClock()
         self._prosecutor_validator = prosecutor_validator or ProsecutorValidator()
+        data_dir = Path(os.environ.get("AGENT_DATA_DIR", "var/agents"))
+        self._gateway_logger = gateway_logger or GatewayLogger(data_dir / "calls.jsonl")
 
     @staticmethod
     def _validate_prompt_version(
@@ -75,6 +81,41 @@ class AgentService:
         return request.meta.prompt_version == expected
 
     async def invoke(self, role: str, raw_request: dict[str, Any]) -> dict[str, Any]:
+        started = self._clock.monotonic()
+        meta = raw_request.get("meta")
+        meta_dict = meta if isinstance(meta, dict) else {}
+        replay_key = meta_dict.get("replay_key")
+        idempotency_key = meta_dict.get("idempotency_key")
+        input_hash = GatewayLogger.input_hash(raw_request)
+        model: str | None = None
+        outcome = "ERROR"
+        try:
+            response = await self._invoke_request(role, raw_request)
+            response_meta = response.get("meta")
+            if isinstance(response_meta, dict) and isinstance(response_meta.get("model"), str):
+                model = response_meta["model"]
+            error_code = response.get("error_code")
+            outcome = str(error_code) if isinstance(error_code, str) else "RESPONSE"
+            return response
+        except asyncio.CancelledError:
+            outcome = "CANCELLED"
+            raise
+        except Exception as exc:
+            outcome = f"ERROR:{type(exc).__name__}"
+            raise
+        finally:
+            latency_ms = max(0, round((self._clock.monotonic() - started) * 1000))
+            self._gateway_logger.append(
+                role=role,
+                replay_key=replay_key if isinstance(replay_key, str) else None,
+                idempotency_key=(idempotency_key if isinstance(idempotency_key, str) else None),
+                model=model,
+                latency_ms=latency_ms,
+                outcome=outcome,
+                input_hash=input_hash,
+            )
+
+    async def _invoke_request(self, role: str, raw_request: dict[str, Any]) -> dict[str, Any]:
         request_model = REQUEST_MODELS.get(role)
         response_model = RESPONSE_MODELS.get(role)
         if request_model is None or response_model is None:
@@ -87,6 +128,13 @@ class AgentService:
             raise TypeError("Role request model did not produce an agent request")
         if isinstance(request, DefenseRequest) and request.meta.attempt_number is None:
             raise AgentRequestError("Defense request must include meta.attempt_number.")
+        if isinstance(request, DefenseRequest) and any(
+            "holdout" in feedback.lower() and feedback.strip().lower() != "holdout failed"
+            for feedback in request.feedback
+        ):
+            raise AgentRequestError(
+                "Defense feedback may reveal only the exact marker 'holdout failed'."
+            )
         if not self._validate_prompt_version(request):
             return AgentError(
                 error_code=ErrorCode.PROVIDER_UNAVAILABLE,

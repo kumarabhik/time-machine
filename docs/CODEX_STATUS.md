@@ -5,7 +5,7 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C8 - information boundaries and append-only call log / A06
+- Step: C9 - hand-authored demo recordings / F-9
 - Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
@@ -59,6 +59,12 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Evidence:** `uv run ruff format --check src tests` → 16 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 11 source files; `uv run pytest -q` → **42 passed**.
 - **Notes:** Validates search/replace-only output, exact safe allowlist paths, protected path classes, attempt numbers 1–3, and evidence citations. The actual patch applier remains Kiro-owned.
 
+### C-RES-008 — C8 role boundaries and append-only gateway log (A06)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 18 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 12 source files; `uv run pytest -q` → **45 passed**.
+- **Notes:** Strict generated request models reject holdout-shaped fields; Defense may receive only the exact `holdout failed` marker. Each service request appends role, keys, model, latency, outcome, and input hash to JSONL without storing raw request content.
+
 ### C-ERR-005 — Detective prompt test assumed the phrase was on one line
 - **Date / Day:** 2026-11-26 / calendar Day 2
 - **Area / Roadmap ID:** Agent service / A03
@@ -91,6 +97,17 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Fix:** Emit the root's string value and simplify the path-check return expression.
 - **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **42 passed**.
 - **Prevention:** Fake provider outputs use JSON primitive values at the service boundary, matching generated response models.
+
+### C-ERR-008 — C8 Ruff rejected import order
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A06
+- **Status:** FIXED
+- **Symptom:** The first C8 check run found an import ordering issue in `service.py`.
+- **Error output:** Ruff `I001 Import block is un-sorted or un-formatted`; pytest **45 passed**; strict Mypy passed for 12 source files.
+- **Root cause:** `os` was placed after `collections.abc` and `contextlib`.
+- **Fix:** Moved the standard-library import into alphabetical order.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **45 passed**.
+- **Prevention:** Rerun Ruff after import changes.
 
 ## Errors (C-ERR-###)
 
