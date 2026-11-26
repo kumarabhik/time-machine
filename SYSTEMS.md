@@ -133,7 +133,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 | ID | Question | Options | Needed by | Status |
 |---|---|---|---|---|
 | OD-01 | Open-source license | MIT · Apache-2.0 | Day 1, Block A (F01) | Pending |
-| OD-02 | LLM provider for `LLM_MODE=live` | Bedrock · Anthropic API · other tool-calling LLM (§4.2) | Day 5, Block A (A02) | Pending |
+| OD-02 | LLM provider for `LLM_MODE=live` | Bedrock · Anthropic API · other tool-calling LLM (§4.2) | Day 5, Block A (A02) | Decided → DEC-037 |
 | OD-03 | Hosting VM for the judge demo | Any VM with Docker (x86); provider of the user's choice | Day 7, Block C (L02) | Pending |
 | OD-04 | Warden at G1: keep the C++ warden or use the documented fallback | Decided by the C1–C6 result | Day 3, 11:00 (G1) | Pending |
 | OD-05 | Git hosting / public repo name | GitHub (required for public URL) | Day 1 (F01) | Pending |
@@ -2021,6 +2021,25 @@ These are the important decisions already made in design doc v3.0. They are the 
   4. `business_assertion_failed` adds nothing in v1. Its meaning per route isn't defined in any contract, so using it would be a guess.
 - **Consequence:** Kiro replaces the placeholder `AppEvent{Type}` (only `hasPanicEvent` in `judge/run.go` changes, per K-RES-003) and updates the R5.8 test from `{"type":"panic"}` to a real SDK event shape. That is a test-data change, not a weaker test, and it needs the user's OK under Rule 7.1 (Kiro should say so in its K-RES).
 - **Affects:** J04, K-DEC-005, Kiro's `backend/internal/judge`, R5.8 in `.kiro/specs/patch-court-trial/requirements.md`
+
+### DEC-037 — Groq is the LLM provider for live mode (OD-02)
+- **Date / Day:** 2026-11-27 / session 6
+- **Category:** Technology
+- **Decided by:** user ("Groq?", then "make the env file, I will write the Groq key in it")
+- **Status:** ACCEPTED
+- **Context:** OD-02 was open. The user's Kiro credits pay for Kiro, the development tool, not a model API the agent service can call (design §12.3 keeps the two apart; not verified against Kiro's current terms).
+- **Options considered:** Anthropic API (pay per use), AWS Bedrock (named in §4.2; needs AWS billing), Groq (OpenAI-compatible API, free tier), replay only (keyless; D09 shown as SCRIPTED).
+- **Decision:** Groq for `LLM_MODE=live`, temperature 0. Replay stays the default and the demo mode.
+  - The key is `GROQ_API_KEY` in the gitignored `.env`. Compose passes it only to the agents service; the worker never sees it.
+  - `.env` holds only the agent settings. Copying all of `.env.example` would override compose's dev tokens (`TM_ADMIN_TOKEN`, `TM_INGEST_TOKEN`) that the deploy scripts use.
+  - `.env.example` replaces the unused `LLM_API_KEY` with `GROQ_API_KEY`.
+- **Consequence:**
+  - Codex C12: a Groq provider adapter in `agents/`. Its tests use a fake HTTP server, never the real API.
+  - Not verified yet, and to check against Groq's docs before C12: the model to use, free-tier limits, JSON mode and `seed` support.
+  - D09 can come from a real Groq run, labelled `live-recorded` with the exact model in `recording.model`. The README must name the model and sample size for any measured number (PD-36).
+  - Until C12 lands, live mode answers `PROVIDER_UNAVAILABLE` ("provider not configured"), so it fails closed.
+- **Verification:** `git check-ignore -v .env` → ignored by `.gitignore:2`. `docker compose config`: agents gets `LLM_PROVIDER: groq` and `GROQ_API_KEY`, and `TM_ADMIN_TOKEN` stays `dev-admin-token`. In the running containers the agents service shows provider `groq`, mode `replay`, no key yet; the worker has no `GROQ` variable.
+- **Affects:** OD-02, A07, D09, X07, `.env.example`, `docker-compose.yml`, Codex C12
 
 ## Open decisions added in v3.1
 
