@@ -67,6 +67,7 @@ func newAPI(t *testing.T) *httptest.Server {
 		Investigations: &investigation.Starter{
 			Pool: pool, Store: &artifact.Store{Pool: pool, Dir: t.TempDir()},
 			Now: func() time.Time { return now }, PolicyVersion: "v3.1", LLMMode: "replay",
+			Redactor: telemetry.PseudonymRedactor{Key: []byte("test-key")},
 		},
 		LLMMode: "replay",
 	}

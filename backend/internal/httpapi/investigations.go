@@ -59,3 +59,78 @@ func (s *Server) StartInvestigation(ctx context.Context, req gen.StartInvestigat
 		EventsUrl:       base + "/events",
 	}, nil
 }
+
+// toInvestigation converts the stored view. Fidelity not yet assessed is shown as FORENSIC, the
+// lowest claim, because the contract requires a value (§33.2 fail closed).
+func toInvestigation(v investigation.View) gen.Investigation {
+	fid := gen.Fidelity("FORENSIC")
+	if v.ReplayFidelity != nil {
+		fid = gen.Fidelity(*v.ReplayFidelity)
+	}
+	mode, llm := gen.InvestigationMode(v.Mode), gen.InvestigationLlmMode(v.LLMMode)
+	return gen.Investigation{
+		Id: v.ID, IncidentId: v.IncidentID, State: gen.InvestigationState(v.Status), Version: v.Version,
+		Mode: &mode, LlmMode: &llm, PinnedOccurrenceId: optStr(v.PinnedOccurrenceID), PolicyVersion: optStr(v.PolicyVersion),
+		CreatedAt: v.CreatedAt, StartedAt: v.StartedAt, CompletedAt: v.CompletedAt, FailureReason: v.FailureReason,
+		Dimensions: gen.StatusDimensions{
+			InvestigationStatus:  gen.StatusDimensionsInvestigationStatus(investigation.InvestigationStatus(investigation.State(v.Status))),
+			ReproductionStatus:   gen.StatusDimensionsReproductionStatus(v.ReproductionStatus),
+			ReplayFidelity:       fid,
+			CandidateVerdict:     gen.Verdict(v.CandidateVerdict),
+			CausalConfidence:     gen.StatusDimensionsCausalConfidence(v.CausalConfidence),
+			InfrastructureStatus: gen.StatusDimensionsInfrastructureStatus(v.InfrastructureStatus),
+			HumanDecision:        gen.StatusDimensionsHumanDecision(v.HumanDecision),
+		},
+	}
+}
+
+// GetInvestigation returns one investigation's state and status dimensions.
+func (s *Server) GetInvestigation(ctx context.Context, req gen.GetInvestigationRequestObject) (gen.GetInvestigationResponseObject, error) {
+	p, _ := auth.FromContext(ctx)
+	v, err := investigation.Get(ctx, s.Investigations.Pool, p.ProjectID, req.InvestigationId)
+	if errors.Is(err, investigation.ErrNotFound) {
+		return gen.GetInvestigation404JSONResponse{NotFoundJSONResponse: notFound(ctx, "investigation")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetInvestigation200JSONResponse(toInvestigation(v)), nil
+}
+
+// SubmitContext answers WAITING_FOR_CONTEXT with missing inputs or an explicit approval of an
+// approximate replay (design doc §14.2, §33.11, roadmap M06).
+func (s *Server) SubmitContext(ctx context.Context, req gen.SubmitContextRequestObject) (gen.SubmitContextResponseObject, error) {
+	p, _ := auth.FromContext(ctx)
+	sub := investigation.ContextSubmission{ProjectID: p.ProjectID, InvestigationID: req.InvestigationId, SubmittedBy: p.UserID}
+	if req.Body.Inputs != nil {
+		for _, in := range *req.Body.Inputs {
+			sub.Inputs = append(sub.Inputs, investigation.ContextInput{Name: in.Name, Value: in.Value})
+		}
+	}
+	if req.Body.ProceedApproximate != nil {
+		sub.ProceedApproximate = *req.Body.ProceedApproximate
+	}
+	err := s.Investigations.SubmitContext(ctx, sub)
+	conflict := func(code string) gen.SubmitContext409JSONResponse {
+		return gen.SubmitContext409JSONResponse{ConflictJSONResponse: gen.ConflictJSONResponse(errBody(ctx, code, err.Error()))}
+	}
+	switch {
+	case errors.Is(err, investigation.ErrNotFound):
+		return gen.SubmitContext404JSONResponse{NotFoundJSONResponse: notFound(ctx, "investigation")}, nil
+	case errors.Is(err, investigation.ErrNotWaiting), errors.Is(err, investigation.ErrConflict):
+		return conflict("NOT_WAITING_FOR_CONTEXT"), nil
+	case errors.Is(err, investigation.ErrNoManifest):
+		return conflict("NO_MANIFEST"), nil
+	case errors.Is(err, investigation.ErrInputNotAccepted), errors.Is(err, investigation.ErrDuplicateInputName):
+		return conflict("CONTEXT_INPUT_NOT_ACCEPTED"), nil
+	case errors.Is(err, investigation.ErrEmptySubmission):
+		return conflict("EMPTY_CONTEXT"), nil
+	case err != nil:
+		return nil, err
+	}
+	v, err := investigation.Get(ctx, s.Investigations.Pool, p.ProjectID, req.InvestigationId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SubmitContext202JSONResponse(toInvestigation(v)), nil
+}

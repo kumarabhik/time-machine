@@ -522,6 +522,22 @@ These are the important decisions already made in design doc v3.0. They are the 
   - I first wrote those last two expectations as 400, which was a wrong guess. The API's established convention (I03) is 422 for body-schema violations, so the test now expects that.
   - `httpapi.Server.Investigations` (an `investigation.Starter`) is wired in `cmd/api` with `TM_ARTIFACT_DIR` (default `<repo>/var/artifacts`) and policy version `v3.1`.
 
+### RES-032 — M06 context submission + WAITING_FOR_CONTEXT
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024, DEC-026).
+- **Outcome:** DONE
+- **Evidence:**
+  - `go test ./internal/investigation/ -run SubmitContext`: 11 pass.
+    - Context resumes the manifest build: WAITING_FOR_CONTEXT → BUILDING_MANIFEST at version 2. The context is stored redacted, with `redacted_fields`, sequence 1 and manifest version 1. A `build_manifest` job is queued with its payload.
+    - `proceed_approximate` sets `allow_approximate`.
+    - 8 rejections, each leaving state and the context table untouched: not waiting, captured input, redacted input, unknown input, duplicate, empty, no manifest, other project.
+  - `go test ./internal/httpapi/ -run Investigation`:
+    - `GET /investigations/{id}` returns 200 with status dimensions, or 404.
+    - `POST /context` returns 409 `NOT_WAITING_FOR_CONTEXT` while QUEUED, 202 `BUILDING_MANIFEST` while waiting, and 409 on a second submission.
+  - Full `go test ./...` with both databases: all 17 packages ok.
+- **Notes:**
+  - Nothing moves an investigation *into* WAITING_FOR_CONTEXT yet. That transition belongs to the worker's manifest stage, which runs the feasibility analyzer (M03) on the M01 manifest. It is wired with the trial loop (J05, together with Kiro).
+  - `GET /investigations/{id}` (part of Q04) was built because the 202 response needs the same view.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1126,6 +1142,20 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Fixtures match only the parameters they list. Other parameters are recorded, because generated IDs differ between the original run and a patched run.
 - **Alternatives:** a separate mock container (rejected: one more container per case slows S08 timing and adds no trust boundary, since both images are ours).
 - **Affects:** S04, S08, J02/J04 (outbound_calls comes from `mockrec.Recording.Counts`)
+
+### DEC-026 — Human-supplied context is stored separately, redacted, and never counts as captured
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Data / Security
+- **Decided by:** agent (Claude Code), within design §14.2, §33.11 and §33.13
+- **Status:** ACCEPTED
+- **Decision:**
+  - A context submission goes into a new append-only table, `investigation_context` (migration 0002), with a sequence number, the manifest version it answers, and the submitter.
+  - Values are redacted before storage.
+  - A person may answer only inputs the latest manifest marks MISSING, INFERRED or SYNTHETIC. CAPTURED and REDACTED production evidence can't be overwritten.
+  - The manifest rebuild (worker, later) must give such inputs a non-CAPTURED status, so a person can never upgrade fidelity to HIGH by typing values.
+  - `proceed_approximate` sets `allow_approximate`.
+  - `GET /investigations/{id}` shows fidelity that hasn't been assessed yet as FORENSIC: the contract requires a value, and FORENSIC is the lowest claim.
+- **Affects:** M06, the collector rebuild path, U09 (feasibility screen)
 
 ## Open decisions added in v3.1
 

@@ -96,3 +96,43 @@ func TestStartInvestigation_Rejections(t *testing.T) {
 		})
 	}
 }
+
+// M06 through the API: GET shows the state; context resumes a waiting investigation once.
+func TestInvestigation_GetAndSubmitContext(t *testing.T) {
+	ts := newAPI(t)
+	call(t, ts, http.MethodPost, "/api/v1/ingest/deployments", ingestToken, deploymentBody("deploy_102", "4f4f358406dea39b48cf50bb4fd7799c871a3ee4"))
+	call(t, ts, http.MethodPost, "/api/v1/ingest/events", ingestToken, batch(event("a1", nil)))
+	items, _ := call(t, ts, http.MethodGet, "/api/v1/projects/prj_demo/incidents", adminToken, nil).body["items"].([]any)
+	inc := items[0].(map[string]any)["id"].(string)
+	id := startInvestigation(t, ts, inc, "k1", adminToken, `{"mode":"reproduce_only"}`).body["investigation_id"].(string)
+
+	g := call(t, ts, http.MethodGet, "/api/v1/investigations/"+id, adminToken, nil)
+	dims, _ := g.body["dimensions"].(map[string]any)
+	if g.status != 200 || g.body["state"] != "QUEUED" || dims["replay_fidelity"] != "FORENSIC" || dims["candidate_verdict"] != "NOT_EVALUATED" {
+		t.Fatalf("get = %d %v", g.status, g.body)
+	}
+	if r := call(t, ts, http.MethodGet, "/api/v1/investigations/inv_nope", adminToken, nil); r.status != 404 {
+		t.Fatalf("unknown = %d", r.status)
+	}
+
+	ctxBody := []byte(`{"inputs":[{"name":"auth_context","value":{"role":"customer"}}]}`)
+	if r := call(t, ts, http.MethodPost, "/api/v1/investigations/"+id+"/context", adminToken, ctxBody); r.status != 409 || r.code() != "NOT_WAITING_FOR_CONTEXT" {
+		t.Fatalf("context while queued = %d %v", r.status, r.body)
+	}
+
+	pool := poolFor(t, ts)
+	if _, err := pool.Exec(t.Context(), `UPDATE investigations SET status = 'WAITING_FOR_CONTEXT' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO replay_manifests (id, investigation_id, manifest_version, content, content_hash, fidelity, input_status_json)
+		VALUES ('man_h', $1, 1, '{}', 'sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'APPROXIMATE', '{"auth_context":{"status":"MISSING"}}')`, id); err != nil {
+		t.Fatal(err)
+	}
+	r := call(t, ts, http.MethodPost, "/api/v1/investigations/"+id+"/context", adminToken, ctxBody)
+	if r.status != 202 || r.body["state"] != "BUILDING_MANIFEST" {
+		t.Fatalf("context = %d %v", r.status, r.body)
+	}
+	if again := call(t, ts, http.MethodPost, "/api/v1/investigations/"+id+"/context", adminToken, ctxBody); again.status != 409 {
+		t.Fatalf("second submission = %d %v", again.status, again.body)
+	}
+}

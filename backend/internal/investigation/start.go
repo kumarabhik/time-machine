@@ -249,6 +249,10 @@ type Starter struct {
 	Now           func() time.Time
 	PolicyVersion string // e.g. "v3.1"
 	LLMMode       string // live | replay
+	// Redactor cleans human-supplied context before it is stored (§33.13).
+	Redactor interface {
+		Redact(payload map[string]any) (map[string]any, []string)
+	}
 }
 
 // Start fills the server-side fields and starts the investigation.

@@ -86,7 +86,7 @@ Rules:
 - [x] M03 Feasibility analyzer — Day 4
 - [x] M04 Sequential scenario (duplicate refund) — Day 6
 - [x] M05 Pinned occurrence + evidence snapshot — Day 4
-- [~] M06 `POST /investigations/{id}/context` + WaitingForContext — Day 7
+- [x] M06 `POST /investigations/{id}/context` + WaitingForContext — Day 7
 
 ### F. Sandbox & C++ warden (§10, §30, §32.4, §33.6, §33.8)
 
@@ -136,7 +136,7 @@ Rules:
 
 - [x] Q01 Jobs table, lease, fencing, lease predicate on every write — Day 3
 - [x] Q02 Investigation state machine — Day 4
-- [ ] Q03 Cancel vs complete race — Day 7
+- [~] Q03 Cancel vs complete race — Day 7
 - [ ] Q04 API endpoints §15 + `/trial` + `/export?format=go` — Day 4–7
 - [ ] Q05 SSE with Last-Event-ID, heartbeat, polling fallback — Day 7
 

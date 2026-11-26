@@ -26,7 +26,7 @@
 9. M06 `POST /investigations/{id}/context` + WaitingForContext
 10. Q03 cancel vs complete race
 
-- Current step: 9 (M06). Done: R02 (RES-024), S04 (RES-025), R03 (RES-026), S07 (RES-027), S08 (RES-028), M04 (RES-029), M05 (RES-030), T04 (RES-031)
+- Current step: 10 (Q03). Done: R02 (RES-024), S04 (RES-025), R03 (RES-026), S07 (RES-027), S08 (RES-028), M04 (RES-029), M05 (RES-030), T04 (RES-031), M06 (RES-032)
 
 ## Next up (design §34.10 order)
 

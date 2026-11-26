@@ -110,6 +110,7 @@ func run(log *slog.Logger) error {
 			Store:         &artifact.Store{Pool: pool, Dir: env("TM_ARTIFACT_DIR", filepath.Join(root, "var", "artifacts"))},
 			PolicyVersion: "v3.1",
 			LLMMode:       env("LLM_MODE", "replay"),
+			Redactor:      telemetry.PseudonymRedactor{Key: key},
 		},
 		LLMMode: env("LLM_MODE", "replay"),
 	}
