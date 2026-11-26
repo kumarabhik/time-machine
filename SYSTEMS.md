@@ -938,6 +938,23 @@ These are the important decisions already made in design doc v3.0. They are the 
   - With the agents service in the stack: `tests/deploy/check_isolation.sh` **15 passed, 0 failed**; `tests/deploy/e2e_reproduce.sh` → COMPLETED / MATCHED.
 - **Notes:** Codex's hand-authored Detective recording must cite evidence IDs that exist in the real request (E001 to E005), or the analyze stage refuses it (RES-045).
 
+### RES-055 — Kiro's requests RQ-1, RQ-2, RQ-4, RQ-11 done; app-event shape decided; F08 complete
+- **Date / Day:** 2026-11-26 / session 6. Built by Claude Code (Kiro's requests from `docs/KIRO_STATUS.md` on its branch).
+- **Outcome:** DONE for RQ-1, RQ-2, RQ-4 and RQ-11, plus DEC-036 for K-DEC-005. **RQ-8 is blocked:** Kiro's `internal/trial` package doesn't exist yet (its spec task 7). RQ-3, RQ-5, RQ-6 and RQ-7 are not started (lower priority). F08 is `[x]`: every v1 component (tm-db, sandbox-db, api, worker, docker-proxy, frontend, agents) starts from `docker-compose.yml`.
+- **Evidence (all test first, each failing before its fix):**
+  - RQ-4 `repository.Tree` (`031dee5`): `go test ./internal/repository/` 6 pass. New: modes and sizes for a regular file, an executable, a symlink and a non-ASCII name (fixture built with git plumbing); symbolic revisions refused; demo c0 sizes equal `ReadFile`.
+  - RQ-1 `Deps.Scenario` / `Deps.MockPlan` exported (`184a618`): 2 new tests (exported API; digest mismatch, wrong name and missing file fail closed).
+  - RQ-2 gateway fixture linked (`d5c1d0c`, DEC-034): `go test ./internal/collector/` 7 pass (SYNTHETIC status, dependency pinned with digest; no fixture → MISSING; unsafe or missing path → error). Full `./internal/stages/` ok. The H1 experiment now answers HTTP_201, not 502.
+  - RQ-11 guard hook (`ae50365`, DEC-035): `bash tests/security/guard_protected_test.sh` 15 passed, 0 failed.
+  - ERR-034 artifact publish flake fixed (`8264c38`).
+- **Full checks run this session (after all changes except where noted):**
+  - Backend `go vet ./...` clean. `go test ./...` with both databases: run 1, all 24 packages with tests ok. Run 2, 23 ok and `investigation` failed (ERR-034, then fixed). After the fix: `artifact` ok, `investigation -run TestStartOneActivePerIncident -count=5` ok. The full suite was not re-run a third time.
+  - Frontend from `C:\...\frontend`: `npm run typecheck` ok, `npm run lint` ok, vitest **29 passed (29)**.
+  - `bash scripts/gen-contracts.sh`: 38 passed, 0 failed.
+  - `bash agents/scripts/check.sh`: 1 failed, 48 passed (the expected completeness failure until Codex C11; RES-054).
+  - Compose rebuilt with every change: `check_isolation.sh` 15 passed, 0 failed; `e2e_reproduce.sh` COMPLETED / MATCHED; `capture_replay_keys.sh` gives the same detective key as before RQ-2.
+- **Notes:** Kiro gets RQ-1, RQ-2, RQ-4 and RQ-11 by merging `main` into its branch. K4 (patch applier) can use `repository.Tree` now.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

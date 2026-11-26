@@ -45,7 +45,7 @@ Rules:
 - [~] F05 `docs/KIRO_LOG.md` with dated entries — ongoing from Day 1
 - [x] F06 `contracts/`: openapi.yaml, manifest/agent-io/verdict JSON schemas; generated Go/Python/TS clients — Day 1
 - [x] F07 `contracts/business/`: `POST /api/payments` and refund route contracts (§33.3) — Day 1
-- [~] F08 `docker-compose.yml` starting every component — Day 2 → Day 7
+- [x] F08 `docker-compose.yml` starting every component — Day 2 → Day 7
 - [~] F09 Kiro-centred workflow for remaining v1 modules: specs before code, `Kiro-Spec:` commit trailers, hook-blocks-Kiro clip (design §34.3, review K-1; decided DEC-024: Kiro owns patch-court-trial + courtroom-ui, see docs/WORK_SPLIT.md) — Day 4 →
 
 ### B. Demo service & Go SDK (§28.5, §32.2–32.4, §33.8)

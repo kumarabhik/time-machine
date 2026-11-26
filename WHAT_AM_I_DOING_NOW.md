@@ -4,7 +4,7 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-26 (session 5) · calendar Day 2 of 10, work at plan Day 4 · Phase: v1 · Design **v3.1** (§34)
+**Last updated:** 2026-11-26 (session 6) · calendar Day 2 of 10, work at plan Day 4 · Phase: v1 · Design **v3.1** (§34)
 **Updated by:** Claude Code
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
@@ -12,35 +12,34 @@
 
 ## Now
 
-**State at handoff (2026-11-26, end of session 5).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md).
-- **Claude Code (main):** batches 1–3 done (RES-024 to RES-052). Nothing in flight. The last 13 local commits on `main` are **not pushed** (push only when the user asks).
-- **Codex** (`../time-machine-codex`, branch `feat/codex-agents`): **C1–C10 done**. 8 commits, clean worktree. `agents/scripts/check.sh` gives 48 passed, 1 skipped; the Docker image builds and `/healthz` answers. **Not merged yet.** Its requests are in `docs/CODEX_STATUS.md` on its branch.
-- **Kiro** (`../time-machine-kiro`, branch `feat/kiro-patch-court-trial`): K1 spec committed (`ea9505f`). The user is giving it the A-1..A-5 answers and starting K2 (golden tests). Kiro's work in progress may be uncommitted: **never touch its worktree.** Its requests RQ-1..RQ-10 are in `docs/KIRO_STATUS.md` on its branch.
-- kiro-cli was reinstalled with the official `install.ps1` (verified identical to cli.kiro.dev). Kiro CLI is now 3.6.2.
+**State at handoff (2026-11-26, end of session 6).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md). Nothing is pushed (push only when the user asks).
+- **Claude Code (main):** session 6 done; nothing in flight. Commits `015eb8a`..HEAD. See RES-053 to RES-055, ERR-030 to ERR-034, DEC-032 to DEC-036.
+- **Codex** (`../time-machine-codex`, `feat/codex-agents`): C1–C10 merged into main. **Waiting for the user to paste the "Claude Code is done" message, then C11:**
+  - drop the `P<n>`→`PT<n>` shim (DEC-033);
+  - return `IDEMPOTENCY_KEY_REUSED`;
+  - rename its detective recording to `sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f`, citing the real evidence IDs (E001 to E005).
+  - Until then `agents/scripts/check.sh` on main is **1 failed, 48 passed** (the completeness check, by design).
+- **Kiro** (`../time-machine-kiro`, `feat/kiro-patch-court-trial`): K2 + K3 done on its branch (Judge, 61/61 tests, commit `a2e048a`), **not merged**. Doing the coverage task (spec task 2b). K4 is unblocked now that RQ-4 is on main, but Kiro must merge `main` into its branch first. **Never touch its worktree.**
 
-**Session 6 progress (2026-11-26, Claude Code):** Rule 0 read done. Kiro finished K2 + K3 (Judge, 61/61 tests) on its branch, not merged. Codex is waiting for the "Claude Code is done" message before C11.
-- [x] Step 1: Codex merged (`015eb8a`), check.sh 48 passed 1 skipped, C- entries copied, RES-053.
-- [x] Step 2: RQ-10 fixed (ERR-030, DEC-032). ERR-031 found: prompt version format mismatch, fixed in step 3.
-- [x] Step 3: DEC-033 contract change (ERR-031, ERR-032), compose agents service, detective replay key (ERR-033, RES-054). agents check.sh is 1 failed until Codex C11 renames the recording.
-- [ ] Step 4: Kiro RQ-4, RQ-1, RQ-2, RQ-11, then RQ-8 when the trial package exists. Also a DEC for the app-event shape (Kiro K-DEC-005 is provisional).
+**Session 6 (all committed):**
+- [x] Codex merged after review; check.sh re-run; C- entries copied; A01–A04, A06, A07 ticked; A05, A08 `[~]` until C11 (RES-053).
+- [x] RQ-10: replay key covers the request fields (ERR-030, DEC-032).
+- [x] Contract: `IDEMPOTENCY_KEY_REUSED`, required `contract_rule` on Prosecutor cases, `prompt_version` pattern `<role>/v<n>` (DEC-033). This fixes ERR-031, worker `detective-v1` vs agent `detective/v1`. Codegen now uses `--field-constraints` (ERR-032).
+- [x] Compose `agents` service, repo-root build context, no profile (RES-054). Detective evidence made stable across investigations (ERR-033). Real detective key in `agents/recordings/required-keys.txt`; capture with `bash tests/deploy/capture_replay_keys.sh`.
+- [x] Kiro RQ-4 `repository.Tree`, RQ-1 exported `Deps.Scenario`/`Deps.MockPlan`, RQ-2 gateway fixture linked as SYNTHETIC (DEC-034), RQ-11 guard hook (DEC-035), app-event shape for the Judge (DEC-036, answers K-DEC-005). RES-055.
+- [x] Pre-existing Windows flake in artifact publish fixed (ERR-034).
+- [ ] **RQ-8 blocked:** register `trial.Handler()` under `stages.JobTrial`, set `TrialInstalled`, construct `trial.Deps` in `cmd/worker`. Needs Kiro's `internal/trial` package (spec task 7), which doesn't exist yet.
 
-**Next steps for Claude Code, in order (written at the end of session 5):**
-1. **Merge Codex** (`git merge --no-ff feat/codex-agents` on main), after reading its diff. Then copy `C-RES/C-ERR/C-DEC` from `docs/CODEX_STATUS.md` into SYSTEMS.md, keeping the C- IDs, and tick A01–A08 in ROADMAP only where its evidence meets the Definition of Done. Re-run `agents/scripts/check.sh` yourself.
-2. **Fix RQ-10 (my bug, M1):** `agentclient.Do` builds the replay key only from `Call.Evidence`. Defense and Prosecutor send no evidence, so their key ignores the request fields. Fix: include a canonical hash of `Call.Fields` in the key (`agentkey.KeyInput`) for every role. Add a test that two Defense calls with different fields get different keys.
-3. **Codex requests:**
-   - add `IDEMPOTENCY_KEY_REUSED` to the `AgentError.error_code` enum in `contracts/agent-io.schema.json`, then regenerate with `bash scripts/gen-contracts.sh` (logged as a DEC);
-   - align Prosecutor case IDs (agent output `P<n>` vs case-suite `PT|PR|H|HR`; this is also Kiro's RQ-9). Decide it in one DEC.
-   - fix the `agents` compose service: Codex's `agents/Dockerfile` needs **build context = repo root** (`build: {context: ., dockerfile: agents/Dockerfile}`); drop the profile once it builds;
-   - fill `agents/recordings/required-keys.txt` with real worker replay keys (after the RQ-10 fix, because the keys change).
-4. **Kiro requests:**
-   - RQ-1: export `stages.Deps.scenario` and `mockPlan`, or move them to a package.
-   - RQ-2: link `demo/fixtures/mocks/payment_gateway-ok-v1.json` into `manifest.Dependencies` in the collector.
-   - RQ-4: `repository.Tree` returning path, mode and size.
-   - RQ-8: register `trial.Handler()` under `stages.JobTrial` and set `TrialInstalled`, once Kiro's trial package exists.
-   - RQ-3: a typed compile error from `EnsureImage` (optional).
-   - RQ-5, RQ-6, RQ-7: lower priority.
-5. Then: run the full checks (backend `go test ./...` with both DB URLs; frontend from an uppercase `C:` path per ERR-029; `tests/deploy/check_isolation.sh`; `tests/deploy/e2e_reproduce.sh`), commit each step, and update this file.
-- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM), L03 on an ARM machine, and the decision on whether a Kiro spec written without `/spec new` is acceptable for F03.
+**Next steps for Claude Code, in order:**
+1. When the user says "merge Kiro": review `main...feat/kiro-patch-court-trial`, run `go test ./internal/judge/`, copy K- entries into SYSTEMS.md, tick X01/J04 only where the Definition of Done is met. Review closely:
+   - the Judge ignores a caller's `Policy.RequiredChecks`;
+   - the idempotency predicates compare customer, amount, currency and installments (check against `contracts/business/`);
+   - `hasPanicEvent` follows DEC-036.
+2. After Codex's C11: re-run `agents/scripts/check.sh` (expect 0 failed) and `capture_replay_keys.sh`. Then the analyze stage should get past the Detective in compose (R07, first 0-miss step).
+3. RQ-8 once Kiro's trial package exists. Then Defense/Prosecutor replay keys into `required-keys.txt`.
+4. R07 fresh-install check: run the agents service and the analyze stage in `tests/deploy/fresh_install.sh`, and expect the same detective key.
+5. Lower priority Kiro requests: RQ-3 (typed compile error from `EnsureImage`), RQ-5, RQ-6, RQ-7.
+- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM), L03 on an ARM machine, and whether a Kiro spec written without `/spec new` is acceptable for F03.
 
 ## Next up (design §34.10 order)
 
@@ -93,3 +92,6 @@
   - Batch 2: S08b, R07 (Go), W1 to W4 worker + stages, Q04 reads, Q05 SSE, R03b OOM, L08 proxy + F08 compose (RES-034 to RES-043, DEC-027, DEC-028, ERR-027, ERR-028).
   - Batch 3: M1 to M10 (RES-044 to RES-052). Fresh install: `bash tests/deploy/fresh_install.sh`.
   - Compose stack: `docker compose up -d`, then `bash tests/deploy/check_isolation.sh` (15/15) and `bash tests/deploy/e2e_reproduce.sh` (COMPLETED / MATCHED).
+- Session 6: Codex merged (RES-053); RQ-10 + contract DEC-033; compose agents + first real replay key (RES-054); Kiro RQ-1/2/4/11 + DEC-036 (RES-055); ERR-030 to ERR-034.
+  - Agents: `bash agents/scripts/check.sh` (from any folder). Replay keys the worker really sends: `bash tests/deploy/capture_replay_keys.sh` (needs the compose stack incl. `agents`).
+  - Guard hook tests: `bash tests/security/guard_protected_test.sh` (15 cases).
