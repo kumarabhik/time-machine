@@ -14,24 +14,19 @@
 
 **Work split (DEC-024):** Kiro builds the Judge, trial, agents and courtroom from [docs/KIRO_TASKS.md](docs/KIRO_TASKS.md) in `../time-machine-kiro`. Claude Code builds everything else ([docs/WORK_SPLIT.md](docs/WORK_SPLIT.md)). Kiro's progress is in [docs/KIRO_STATUS.md](docs/KIRO_STATUS.md).
 
-**Claude Code: next 10 steps (session 5)**
-1. R02 DB row inspector (`backend/internal/inspector/`), row diff by PK and column
-2. S04 strict mock container + recorder (`backend/internal/mockrec/`)
-3. R03 host monitor (`sandbox.HostReport` from `docker inspect`)
-4. S07 admission control: max 2 sandboxes per investigation
-5. S08 pre-warmed clone pool + timing (p50/p95 cold and warm)
-6. M04 sequential scenario (duplicate refund)
-7. M05 pinned occurrence + evidence snapshot
-8. T04 one active investigation per incident (409 + existing ID)
-9. M06 `POST /investigations/{id}/context` + WaitingForContext
-10. Q03 cancel vs complete race
-
-- Current step: 10 (Q03). Done: R02 (RES-024), S04 (RES-025), R03 (RES-026), S07 (RES-027), S08 (RES-028), M04 (RES-029), M05 (RES-030), T04 (RES-031), M06 (RES-032)
+**Claude Code:** the session 5 batch of 10 is done (R02, S04, R03, S07, S08, M04, M05, T04, M06, Q03 → RES-024 to RES-033). Waiting for the user to choose the next batch.
 
 ## Next up (design §34.10 order)
 
 1. **Kiro:** K1–K10 (J04, J01, J02, J03, J09, A01/A02/A08, U04).
-2. **Claude Code, after the 10 above:** R07 fixed seed IDs + content-keyed cache key, J05 integration with M04 + R02 (with Kiro), D09, J07, J08, L08 + L02, fresh-install test, G3, video.
+2. **Claude Code, next batch (proposed):**
+   - R07 fixed seed IDs + content-keyed cache
+   - F-6 timing wins: parallel container start, cleanup off the critical path
+   - the worker loop: manifest stage, then WAITING_FOR_CONTEXT, the cancel finisher and replay results, with J05 hooks for Kiro
+   - D09
+   - L08 socket proxy + L02 hosting
+   - R03 OOM chaos check, Q04/Q05 remaining API + SSE, D08 injection trial
+3. **Merge Kiro** when the user says so (docs/WORK_SPLIT.md).
 
 ## Blockers / waiting on the user
 
@@ -43,7 +38,9 @@
 ## How to run things (handoff)
 
 - **Databases:** `docker compose up -d --wait tm-db sandbox-db` (55432 / 55433). After any Docker restart, check that each port reaches the right server (ERR-016). Never touch docviewer (5432/8080/5173).
-- **All backend tests:** `cd backend && TM_TEST_DATABASE_URL="postgres://tm:tm@127.0.0.1:55432/timemachine?sslmode=disable" go test ./...` (109 passing)
+- **All backend tests:** `cd backend && TM_TEST_DATABASE_URL="postgres://tm:tm@127.0.0.1:55432/timemachine?sslmode=disable" TM_SANDBOX_DATABASE_URL="postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable" go test ./...` (17 packages)
+- **Timing measurement:** add `TM_MEASURE=10` to the replayengine test command with `-run MeasureReplayTiming -timeout 30m`
+- **Race detector (Linux):** see RES-027 (golang:1.26-bookworm container, mod cache mounted, `GOPROXY=off`)
 - **Contracts:** `bash scripts/gen-contracts.sh` (33 checks + regenerate Go/TS/Python)
 - **Demo history:** `uv run --no-project python -I scripts/build_demo_history.py --verify`, then `uv run --no-project python -I scripts/sync_fixture_shas.py` (SHAs change whenever demo code or the vendored SDK changes). Current: c0 08aef5c · c1 f7f87e9 · c2 13503dd · c3 6416d3f
 - **Template DB:** `bash scripts/build_fixture_template.sh`
@@ -62,4 +59,8 @@
   - Docker recovered; ports were cross-wired, fixed by recreating the containers (ERR-016).
   - All DB suites pass; **G1 passed**.
   - Applied the review: F-1, F-2, F-3, F-5, F-11 fixed with tests; F-9/F-14 contract changes; plain-English copy; design v3.1 §34; README pitch; 9 new roadmap items.
-- Session 4: S01 S02 S03 S06 R01 R06 → **G2 passed** (RES-022, ERR-024, ERR-025, DEC-023). M01 done (RES-023). Next: J04.
+- Session 4: S01 S02 S03 S06 R01 R06 → **G2 passed** (RES-022, ERR-024, ERR-025, DEC-023). M01 done (RES-023).
+- Session 5:
+  - Work split with Kiro (DEC-024; docs/WORK_SPLIT.md, docs/KIRO_TASKS.md; worktree ../time-machine-kiro).
+  - Built R02, S04, R03, S07, S08, M04, M05, T04, M06, Q03 (RES-024 to RES-033, DEC-025, DEC-026, ERR-026).
+  - Measured warm replay p50 6.96 s (n=10).

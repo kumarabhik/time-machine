@@ -48,14 +48,22 @@ Separate worktrees mean neither agent's `git add` can pick up the other's half-f
 
 The Judge (Kiro) reads what the trusted observers (Claude Code) measure. The two halves only meet through these Go types and the files in `contracts/`:
 
-| Producer (Claude Code) | Type | Consumer (Kiro) |
+All of these are built and tested (SYSTEMS.md RES-022 to RES-033).
+
+| Producer (Claude Code) | Go API | Consumer (Kiro) |
 |---|---|---|
-| HTTP runner | `runnerapi.Observation` (exists) | Judge: outcome class, status, body |
-| Replay engine | `replayengine.Outcome`, `replay.Match` (exist) | Judge: reproduction status |
-| DB row inspector | `inspector.Diff` (R02, built this session) | Judge: contract `db` rules, double credit |
-| Mock recorder | `mockrec.Recording` (S04, built this session) | Judge: unexpected or unconsumed calls |
-| Host monitor | `sandbox.HostReport` (R03, built this session) | Judge: infra status (OOM, timeout) |
-| Manifest | `contracts/manifest.schema.json`, `collector.Evidence` (exist) | Trial |
+| Replay engine | `(*replayengine.Engine).ReplayScenario(...) → ScenarioOutcome`, and `Replay(...) → Outcome` for one request. Pass `Scenario.Investigation` for admission, and `Scenario.Mocks` for strict mocks | Trial (J03, J05) |
+| Strict signature | `ScenarioOutcome.Signature` (taken at the failing step); `replay.Match(expected, observed)` returns MATCHED, MISMATCHED or AMBIGUOUS | Judge: reproduction status |
+| HTTP runner | `StepOutcome.Observation` (`runnerapi.Observation`: transport, status, body, latency) | Judge: allowed status, error code, no panic |
+| DB row inspector | `StepOutcome.DB` (`*replayengine.DBObservation{Before, After inspector.Snapshot; Diff inspector.Diff}`). Use `Diff.Table(name).Unchanged()`, `.Inserted/.Updated/.Deleted`, `ColumnChange.IntDelta()` | Judge: `row_effects`, invariants (ledger balanced, no negative balance) |
+| Mock recorder | `StepOutcome.Mocks` (this step) and `ScenarioOutcome.Mocks` (the whole scenario), both `*mockrec.Recording`. `Counts["payment_gateway.refund"]`, `OK()` (no unexpected or unconsumed call) | Judge: `outbound_calls` |
+| Host monitor | `ScenarioOutcome.Host` (`sandbox.HostReport`: OOM, exit code, peaks, `Samples`). `Samples == 0` means resource checks are MISSING | Judge: infra status |
+| Contract scope | `ScenarioOutcome.Last()` is the step expectations apply to. `Incomplete != ""` means MISSING evidence | Judge |
+| Admission | `sandbox.Admission`. `sandbox.ErrAdmission` is a budget stop, never evidence against a patch | J09 budget |
+| Lifecycle | `investigation.Start`, `investigation.Cancel`, `(*investigation.Starter).SubmitContext`, `investigation.Transition` | Trial loop (J05) |
+| Manifest | `contracts/manifest.schema.json`, `collector.Build`, `collector.Store` | Trial |
+
+Errors that mean "infrastructure, no verdict": `sandbox.ErrInfra`, `inspector.ErrInspect`, `inspector.ErrIncomparable`.
 
 - Kiro imports these packages and never edits them. If the Judge needs a field that doesn't exist, Kiro writes a request in `docs/KIRO_STATUS.md` under "Requests to Claude Code".
 - **`contracts/` changes:** only Claude Code edits `contracts/`. Each change is logged as a `DEC-###` and both sides regenerate their clients.
