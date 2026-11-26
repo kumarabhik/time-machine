@@ -538,6 +538,24 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Nothing moves an investigation *into* WAITING_FOR_CONTEXT yet. That transition belongs to the worker's manifest stage, which runs the feasibility analyzer (M03) on the M01 manifest. It is wired with the trial loop (J05, together with Kiro).
   - `GET /investigations/{id}` (part of Q04) was built because the 202 response needs the same view.
 
+### RES-033 — Q03 cancel vs complete race
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/investigation/ ./internal/httpapi/` against tm-db: all pass.
+  - `TestCancelIsIdempotentPerState` covers 7 states, cancelling twice each:
+    - QUEUED and WAITING_FOR_CONTEXT become CANCELLED, and their queued job is CANCELLED.
+    - VALIDATING and REPRODUCING become CANCELLING.
+    - CANCELLING, COMPLETED and FAILED are returned unchanged, without error.
+  - `TestCancelRacesWorkerCompletion` runs 20 races. A worker's `queue.Complete` (ownership check, Validating→Completed transition and result write in one transaction) races `Cancel`. The invariants hold every time:
+    - when completion wins: investigation, job and results are all written;
+    - when cancel wins: CANCELLING, the job is still RUNNING, no results are written, and the completion returns `ErrConflict`.
+  - **Honest note:** cancel won all 20 of those races, so the completion-first branch is proven by two deterministic ordering tests instead (`TestCompletionBeforeCancel`, `TestCancelBeforeCompletion`). No timing-dependent asserts were added (Rule 7.6).
+  - API: `POST /investigations/{id}/cancel` returns 202 twice with state CANCELLED, or 404 for an unknown investigation. A cancelled investigation frees the incident for a new start.
+  - Full `go test ./...`: 17 packages ok. Frontend typecheck ok, 23 tests passed.
+- **Notes:**
+  - `investigation.Cancel` retries up to 5 times on `ErrConflict`, re-reading the state each time.
+  - The worker side (noticing CANCELLING, cleaning up by run ID and generation, then recording CANCELLED) belongs to the worker loop with J05.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

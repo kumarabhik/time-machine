@@ -136,7 +136,7 @@ Rules:
 
 - [x] Q01 Jobs table, lease, fencing, lease predicate on every write — Day 3
 - [x] Q02 Investigation state machine — Day 4
-- [~] Q03 Cancel vs complete race — Day 7
+- [x] Q03 Cancel vs complete race — Day 7
 - [ ] Q04 API endpoints §15 + `/trial` + `/export?format=go` — Day 4–7
 - [ ] Q05 SSE with Last-Event-ID, heartbeat, polling fallback — Day 7
 

@@ -136,3 +136,27 @@ func TestInvestigation_GetAndSubmitContext(t *testing.T) {
 		t.Fatalf("second submission = %d %v", again.status, again.body)
 	}
 }
+
+// Q03 through the API: cancel is idempotent and 404s unknown investigations.
+func TestInvestigation_Cancel(t *testing.T) {
+	ts := newAPI(t)
+	call(t, ts, http.MethodPost, "/api/v1/ingest/deployments", ingestToken, deploymentBody("deploy_102", "4f4f358406dea39b48cf50bb4fd7799c871a3ee4"))
+	call(t, ts, http.MethodPost, "/api/v1/ingest/events", ingestToken, batch(event("a1", nil)))
+	items, _ := call(t, ts, http.MethodGet, "/api/v1/projects/prj_demo/incidents", adminToken, nil).body["items"].([]any)
+	inc := items[0].(map[string]any)["id"].(string)
+	id := startInvestigation(t, ts, inc, "k1", adminToken, `{"mode":"reproduce_only"}`).body["investigation_id"].(string)
+
+	for i := range 2 {
+		r := call(t, ts, http.MethodPost, "/api/v1/investigations/"+id+"/cancel", adminToken, nil)
+		if r.status != 202 || r.body["state"] != "CANCELLED" {
+			t.Fatalf("cancel %d = %d %v", i+1, r.status, r.body)
+		}
+	}
+	if r := call(t, ts, http.MethodPost, "/api/v1/investigations/inv_nope/cancel", adminToken, nil); r.status != 404 {
+		t.Fatalf("unknown = %d", r.status)
+	}
+	// A cancelled investigation is no longer active: a new one may start.
+	if r := startInvestigation(t, ts, inc, "k2", adminToken, `{"mode":"reproduce_only"}`); r.status != 202 {
+		t.Fatalf("start after cancel = %d %v", r.status, r.body)
+	}
+}

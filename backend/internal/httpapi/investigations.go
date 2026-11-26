@@ -134,3 +134,17 @@ func (s *Server) SubmitContext(ctx context.Context, req gen.SubmitContextRequest
 	}
 	return gen.SubmitContext202JSONResponse(toInvestigation(v)), nil
 }
+
+// CancelInvestigation requests cancellation; idempotent, and it races completion through the
+// versioned state update (design doc §33.9, roadmap Q03). The response state shows who won.
+func (s *Server) CancelInvestigation(ctx context.Context, req gen.CancelInvestigationRequestObject) (gen.CancelInvestigationResponseObject, error) {
+	p, _ := auth.FromContext(ctx)
+	v, err := investigation.Cancel(ctx, s.Investigations.Pool, p.ProjectID, req.InvestigationId)
+	if errors.Is(err, investigation.ErrNotFound) {
+		return gen.CancelInvestigation404JSONResponse{NotFoundJSONResponse: notFound(ctx, "investigation")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.CancelInvestigation202JSONResponse(toInvestigation(v)), nil
+}
