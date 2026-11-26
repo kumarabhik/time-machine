@@ -955,6 +955,24 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Compose rebuilt with every change: `check_isolation.sh` 15 passed, 0 failed; `e2e_reproduce.sh` COMPLETED / MATCHED; `capture_replay_keys.sh` gives the same detective key as before RQ-2.
 - **Notes:** Kiro gets RQ-1, RQ-2, RQ-4 and RQ-11 by merging `main` into its branch. K4 (patch applier) can use `repository.Tree` now.
 
+<!-- Codex C11: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-RES-011 — C11 updated contracts and Detective replay (A05, A08, R07)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 20 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **51 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-c11 .` → exit 0.
+- **Notes:** Prosecutor cases now rely on the generated `ProsecutorCase` schema (`P<n>` and required `contract_rule`) plus contract-rule validation; removed CaseSuite schema loading, dependency, and Docker copy. Idempotency body conflicts return contract `AgentError` `IDEMPOTENCY_KEY_REUSED`; the HTTP route test verifies HTTP 200 with that error body. Prompt version validation follows `<role>/v<n>` and only accepts versions with a prompt file. Renamed the Detective recording to the worker's exact key, updated `meta.replay_key`, and verified citations use only E001–E005. Defense and Prosecutor recordings remain placeholders for Kiro's trial. DEC-033 supersedes the temporary C-DEC-003 adapter decision.
+
+### RES-056 — Codex C11 merged; the Detective is served from a recording in the compose stack (A05, A08, R07)
+- **Date / Day:** 2026-11-27 / session 6. Merged by Claude Code; built by Codex.
+- **Outcome:** DONE for A05 and A08 (now `[x]`). R07 stays `[~]`: the Detective key replays with 0 misses on this install. Still open: Defense/Prosecutor keys (they come with Kiro's trial, RQ-8) and the check on a second fresh install.
+- **Evidence:**
+  - Review of `main...feat/codex-agents` (1 commit, `85ece63`): only `agents/` and `docs/CODEX_STATUS.md` changed. The `P<n>`→`PT<n>` shim, the CaseSuite schema loading and the `jsonschema` dependency are removed. A reused idempotency key returns the `IDEMPOTENCY_KEY_REUSED` AgentError. The detective recording is renamed to the worker's key. Merge `ad43606`.
+  - Re-run on main: `bash agents/scripts/check.sh` → `mypy --strict` no issues in 12 source files, pytest **51 passed** (0 failed, 0 skipped: the replay-completeness test now runs against the real key and passes).
+  - Compose, agents image rebuilt, `tests/deploy/capture_replay_keys.sh` → `detective sha256:3ee4eb29... # RESPONSE` (it was `RECORDED_RESPONSE_UNAVAILABLE`). Investigation `inv_611adbad4c07bc48` events: COLLECTING_EVIDENCE → BUILDING_MANIFEST → feasibility → REPRODUCING → replay_result MATCHED → ANALYZING → agent_message (recording origin `hand-authored`) → replay_result PREVIOUS_COMMIT_PASSES → ANALYZING. It rests in ANALYZING because no trial stage is installed (RQ-8), as designed (RES-045). I cancelled it (CANCELLING → CANCELLED) to free the incident.
+  - `tests/deploy/e2e_reproduce.sh` afterwards: COMPLETED.
+- **Notes:** C-DEC-003 is superseded by DEC-033, as Codex's C-RES-011 notes. The Detective's answer is hand-authored and labelled so all the way to the event (F-9); D09, a real model recording, still needs OD-02.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1500,6 +1518,19 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** `writeAtomic` retries the rename up to 20 times with a growing sleep (about 1 s in total). It succeeds as soon as the rename works or the destination holds exactly our bytes (`publishedMatches`); different bytes are never accepted.
 - **Verification:** the new test passed 5 runs out of 5. `TestPublishedMatches` (different bytes refused, missing file refused) passes. `go test ./internal/artifact/` ok. `go test -count=5 ./internal/investigation/ -run TestStartOneActivePerIncident` ok.
 - **Prevention:** the concurrency test runs without a database, so it runs everywhere.
+
+<!-- Codex C11: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-ERR-010 — C11 initial check-script findings
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A05, A08, R07
+- **Status:** FIXED
+- **Symptom:** The first C11 check found an unformatted prompt path; the next lint run found `HTTPException` was still used for request validation after removing only the 409 conflict handler.
+- **Error output:** Ruff reported `service.py:89:23 File would be reformatted`; then Ruff reported `F821 Undefined name HTTPException` at `app.py:44` and `app.py:46`.
+- **Root cause:** The new prompt path expression needed Ruff's layout, and `HTTPException` remains required for 422 errors.
+- **Fix:** Formatted the path and restored the `HTTPException` import while keeping the idempotency 409 handler removed.
+- **Verification:** `bash agents/scripts/check.sh` → 20 files formatted, lint passed, strict Mypy passed for 12 files, pytest **51 passed, 0 failed**.
+- **Prevention:** Preserve the 422 validation handler when replacing only idempotency-conflict handling.
 
 ## Decisions
 

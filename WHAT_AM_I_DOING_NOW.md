@@ -14,11 +14,11 @@
 
 **State at handoff (2026-11-26, end of session 6).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md). Nothing is pushed (push only when the user asks).
 - **Claude Code (main):** session 6 done; nothing in flight. Commits `015eb8a`..HEAD. See RES-053 to RES-055, ERR-030 to ERR-034, DEC-032 to DEC-036.
-- **Codex** (`../time-machine-codex`, `feat/codex-agents`): C1–C10 merged into main. **Waiting for the user to paste the "Claude Code is done" message, then C11:**
+- **Codex** (`../time-machine-codex`, `feat/codex-agents`): C1–C11 merged into main (RES-053, RES-056). Idle. check.sh 51 passed. Its done list from session 6:
   - drop the `P<n>`→`PT<n>` shim (DEC-033);
   - return `IDEMPOTENCY_KEY_REUSED`;
   - rename its detective recording to `sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f`, citing the real evidence IDs (E001 to E005).
-  - Until then `agents/scripts/check.sh` on main is **1 failed, 48 passed** (the completeness check, by design).
+  - All three done in C11; the detective is now served from its recording in compose (RES-056).
 - **Kiro** (`../time-machine-kiro`, `feat/kiro-patch-court-trial`): K2 + K3 done on its branch (Judge, 61/61 tests, commit `a2e048a`), **not merged**. Doing the coverage task (spec task 2b). K4 is unblocked now that RQ-4 is on main, but Kiro must merge `main` into its branch first. **Never touch its worktree.**
 
 **Session 6 (all committed):**
@@ -35,7 +35,7 @@
    - the Judge ignores a caller's `Policy.RequiredChecks`;
    - the idempotency predicates compare customer, amount, currency and installments (check against `contracts/business/`);
    - `hasPanicEvent` follows DEC-036.
-2. After Codex's C11: re-run `agents/scripts/check.sh` (expect 0 failed) and `capture_replay_keys.sh`. Then the analyze stage should get past the Detective in compose (R07, first 0-miss step).
+2. (Done 2026-11-27, RES-056: C11 merged, detective replays in compose.) Next for Codex: nothing until the trial makes Defense/Prosecutor calls, or D09 once OD-02 is decided.
 3. RQ-8 once Kiro's trial package exists. Then Defense/Prosecutor replay keys into `required-keys.txt`.
 4. R07 fresh-install check: run the agents service and the analyze stage in `tests/deploy/fresh_install.sh`, and expect the same detective key.
 5. Lower priority Kiro requests: RQ-3 (typed compile error from `EnsureImage`), RQ-5, RQ-6, RQ-7.

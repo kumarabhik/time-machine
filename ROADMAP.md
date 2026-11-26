@@ -115,10 +115,10 @@ Rules:
 - [x] A02 `LLM_MODE=live|replay`, canonical key, `RECORDED_RESPONSE_UNAVAILABLE` — Day 5
 - [x] A03 Detective: hypothesis schema with evidence IDs — Day 5
 - [x] A04 Defense: search/replace edits, max 3 attempts — Day 5
-- [~] A05 Prosecutor: declarative cases, ≥50% varied values — Day 6
+- [x] A05 Prosecutor: declarative cases, ≥50% varied values — Day 6
 - [x] A06 Information boundaries + tool gateway log — Day 6
 - [x] A07 Timeouts, backoff with jitter, UNCERTAIN calls — Day 6
-- [~] A08 Agent service honours `deadline_ms` and `idempotency_key`; sets `recording` on every REPLAY response (review F-14, F-9; contract done) — Day 5
+- [x] A08 Agent service honours `deadline_ms` and `idempotency_key`; sets `recording` on every REPLAY response (review F-14, F-9; contract done) — Day 5
 
 ### I. Patch Court & Judge (§28, §33.2–33.5, §33.15–33.17)
 
