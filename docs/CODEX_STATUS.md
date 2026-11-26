@@ -5,7 +5,7 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C6 - Prosecutor role / A05
+- Step: C7 - Defense role / A04
 - Plan: complete C1 through C10 in order, verify each step, record its exact check results here, and commit each step with `Co-Authored-By: Codex`.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
@@ -13,6 +13,7 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 <!-- A contracts/ change, a compose service, a generated-model refresh. One bullet each, with the reason. -->
 - Add `IDEMPOTENCY_KEY_REUSED` to `AgentError.error_code` in `contracts/agent-io.schema.json` and regenerate `agents/src/agents/contracts_gen/agent_io.py`. C3 requires a distinct error when one idempotency key is reused with a different request body; Codex does not own `contracts/` or generated clients.
+- Align Prosecutor case IDs across `contracts/agent-io.schema.json` and `contracts/case-suite.schema.json`: agent output currently requires `P<n>`, while CaseSuite permits only `PT<n>`, `PR<n>`, `H<n>`, or `HR<n>`. C6 validates the common case structure after mapping IDs for that schema check; a contract update would remove this adapter.
 
 ## Results (C-RES-###)
 
@@ -46,6 +47,12 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Evidence:** `uv run ruff format --check src tests` → 12 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 9 source files; `uv run pytest -q` → **18 passed**.
 - **Notes:** Added the v1 Detective prompt, enforces the prompt version, restricts statuses through the generated model, and rejects evidence IDs absent from the request. Injection-shaped evidence remains data and output cites the supplied ID.
 
+### C-RES-006 — C6 Prosecutor role (A05)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `uv run ruff format --check src tests` → 14 files formatted; `uv run ruff check src tests` → all checks passed; `uv run mypy --strict src` → success, 10 source files; `uv run pytest -q` → **24 passed**.
+- **Notes:** Added the versioned prompt and validates cases against the real CaseSuite schema plus contract expectations and computed input variation. The current ID-pattern mismatch is isolated in a temporary schema-check adapter and requested for correction by Claude Code.
+
 ### C-ERR-005 — Detective prompt test assumed the phrase was on one line
 - **Date / Day:** 2026-11-26 / calendar Day 2
 - **Area / Roadmap ID:** Agent service / A03
@@ -56,6 +63,17 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Fix:** Normalize prompt whitespace in the test and narrow the validated model to `DetectiveResponse` before checking evidence IDs.
 - **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **18 passed**.
 - **Prevention:** Normalize prose whitespace in wording assertions and narrow generated model unions before accessing role-specific fields.
+
+### C-ERR-006 — C6 schema and typing checks exposed dependency and assertion gaps
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A05
+- **Status:** FIXED
+- **Symptom:** Initial C6 checks found unsorted imports, missing JSON Schema typing stubs, an inferred nullable rule key type, and a case-sensitive test match that did not match the validator message.
+- **Error output:** Ruff `Found 2 errors`; Mypy `Library stubs not installed for "jsonschema"` plus an incompatible dictionary key type; pytest **1 failed, 23 passed** with `Regex pattern did not match`.
+- **Root cause:** JSON Schema stubs were not declared, the YAML-derived map needed an explicit type, and the assertion pattern used the wrong capitalization.
+- **Fix:** Added `types-jsonschema`, built the contract rules map with a typed loop, and corrected the assertion.
+- **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **24 passed**.
+- **Prevention:** Declare development typing packages for newly added runtime libraries and match validator error messages exactly.
 
 ## Errors (C-ERR-###)
 
@@ -112,6 +130,14 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 - **Status:** ACCEPTED
 - **Decision:** Store the validated replay key `sha256:<digest>` using a reversible colon-to-hyphen filename mapping because Windows does not permit `:` in a path component. The response's `meta.replay_key` must exactly equal the worker-supplied key before it is returned.
 - **Affects:** A02, `agents/src/agents/replay.py`
+
+### C-DEC-003 — Adapt dynamic Prosecutor IDs during CaseSuite validation
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Category:** API/Contract
+- **Decided by:** agent, following C6 and the current schemas
+- **Status:** ACCEPTED (pending contract alignment request)
+- **Decision:** AgentIO requires dynamic IDs `P<n>` while the static CaseSuite schema only permits `PT<n>`, `PR<n>`, `H<n>`, or `HR<n>`. For CaseSuite structural validation only, adapt `P<n>` to `PT<n>`; preserve the original `P<n>` in the actual AgentIO response. The shared contract change is requested from Claude Code.
+- **Affects:** A05, `agents/src/agents/prosecutor.py`, both shared schemas
 
 ### C-DEC-002 — Bounded provider retry policy
 - **Date / Day:** 2026-11-26 / calendar Day 2

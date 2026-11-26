@@ -21,6 +21,7 @@ from agents.contracts_gen.agent_io import (
     ProsecutorResponse,
 )
 from agents.idempotency import IdempotencyStore, IdempotencyUncertain, OutcomeUncertain
+from agents.prosecutor import ProsecutorValidator, SemanticOutputError
 from agents.provider import (
     Provider,
     ProviderOutcomeUnknown,
@@ -53,11 +54,13 @@ class AgentService:
         recordings: RecordingStore | None = None,
         idempotency: IdempotencyStore | None = None,
         clock: Clock | None = None,
+        prosecutor_validator: ProsecutorValidator | None = None,
     ) -> None:
         self._provider = provider
         self._recordings = recordings
         self._idempotency = idempotency
         self._clock = clock or SystemClock()
+        self._prosecutor_validator = prosecutor_validator or ProsecutorValidator()
 
     @staticmethod
     def _validate_prompt_version(
@@ -119,7 +122,11 @@ class AgentService:
             for retry_used in (False, True):
                 try:
                     validated = response_model.model_validate(output)
-                except ValidationError as exc:
+                    if isinstance(request, ProsecutorRequest) and isinstance(
+                        validated, ProsecutorResponse
+                    ):
+                        self._prosecutor_validator.validate(request, validated)
+                except (ValidationError, SemanticOutputError) as exc:
                     if retry_used:
                         return AgentError(
                             error_code=ErrorCode.SCHEMA_INVALID_AFTER_RETRY,
