@@ -109,16 +109,25 @@ services:
     depends_on: [api]
     restart: unless-stopped
 
-  # Python agent service (Codex, agents/). Behind a profile until agents/Dockerfile exists
-  # (Codex C10): docker compose --profile agents up -d agents
+  # Python agent service (Codex, agents/). The worker calls it at http://agents:18090.
+  # Build context is the repo root: agents/Dockerfile also copies contracts/ (Codex C10).
+  # Replay mode needs no key. LLM_PROVIDER stays empty until OD-02 is decided, so live mode
+  # fails closed ("provider not configured") instead of answering from the test provider.
   agents:
-    profiles: [agents]
-    build: { context: ./agents }
+    build: { context: ., dockerfile: agents/Dockerfile }
     environment:
       LLM_MODE: ${LLM_MODE:-replay}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}
+    volumes:
+      # Idempotency results and the gateway log survive restarts (A08, A06).
+      - agents-data:/var/lib/agents
     ports: ["127.0.0.1:18090:18090"]
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18090/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
 networks:
@@ -130,3 +139,4 @@ volumes:
   tm-db-data:
   sandbox-db-data:
   artifacts:
+  agents-data:

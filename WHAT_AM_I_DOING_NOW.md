@@ -21,7 +21,7 @@
 **Session 6 progress (2026-11-26, Claude Code):** Rule 0 read done. Kiro finished K2 + K3 (Judge, 61/61 tests) on its branch, not merged. Codex is waiting for the "Claude Code is done" message before C11.
 - [x] Step 1: Codex merged (`015eb8a`), check.sh 48 passed 1 skipped, C- entries copied, RES-053.
 - [x] Step 2: RQ-10 fixed (ERR-030, DEC-032). ERR-031 found: prompt version format mismatch, fixed in step 3.
-- [ ] Step 3: DEC for the error code + case IDs; compose agents service; required replay keys.
+- [x] Step 3: DEC-033 contract change (ERR-031, ERR-032), compose agents service, detective replay key (ERR-033, RES-054). agents check.sh is 1 failed until Codex C11 renames the recording.
 - [ ] Step 4: Kiro RQ-4, RQ-1, RQ-2, RQ-11, then RQ-8 when the trial package exists. Also a DEC for the app-event shape (Kiro K-DEC-005 is provisional).
 
 **Next steps for Claude Code, in order (written at the end of session 5):**

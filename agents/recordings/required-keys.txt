@@ -1,3 +1,9 @@
 # Claude Code fills this with exact role/key pairs supplied by the Go worker.
 # Format: <role> <sha256:64-lowercase-hex>
 # Do not calculate or guess these keys.
+#
+# Source: tests/deploy/capture_replay_keys.sh against the compose stack (2026-11-26, session 6,
+# after DEC-032 and DEC-033). The demo zero-installments incident on commit c1; the same key was
+# sent by two separate investigations. Defense and Prosecutor keys are added when Kiro's trial
+# (K8) makes those calls.
+detective sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f

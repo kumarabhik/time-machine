@@ -927,6 +927,17 @@ These are the important decisions already made in design doc v3.0. They are the 
   - What the review checked: replay looks up only the exact key, a miss or a corrupt or origin-less recording returns `RECORDED_RESPONSE_UNAVAILABLE`, an UNCERTAIN call is never retried, Defense feedback may mention holdouts only as the exact marker "holdout failed", and the gateway log stores an input hash, never the raw input.
   - Seen, not blocking: an unknown role returns an AgentError with `PROVIDER_UNAVAILABLE` (HTTP 200), not a 404. An idempotency conflict returns HTTP 409 with a plain-text reason until C11 switches to the contract error code.
 
+### RES-054 — Agents service in compose (F08) + the first real worker replay key (R07)
+- **Date / Day:** 2026-11-26 / session 6. Built by Claude Code (Codex's requests).
+- **Outcome:** DONE for the compose service. R07 stays `[~]`: one real key is captured, and Defense/Prosecutor keys and the fresh-install check remain.
+- **Evidence:**
+  - `docker-compose.yml`: the `agents` service has no profile any more, builds `agents/Dockerfile` with the repo root as context, keeps idempotency results and the gateway log in the `agents-data` volume, and has a healthcheck. `docker compose up -d --wait agents` → healthy; `GET /healthz` → `{"status":"ok"}`; the process runs as uid 10001 and owns `/var/lib/agents`.
+  - `LLM_PROVIDER` stays empty until OD-02, so live mode fails closed ("provider not configured") instead of answering from Codex's test provider.
+  - `tests/deploy/capture_replay_keys.sh` (new) runs the demo incident in `reproduce_and_repair` mode and reads the keys from the agent service's gateway log, so the key is the one the worker really sent. Two investigations sent the same Detective key after ERR-033 was fixed: `sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f`. The worker got a clean `RECORDED_RESPONSE_UNAVAILABLE` and the investigation ended FAILED, as designed.
+  - `agents/recordings/required-keys.txt` holds that key (Codex asked Claude Code to fill it). `bash agents/scripts/check.sh` now gives **1 failed, 48 passed**: `test_all_worker_recordings_exist` fails with `RECORDED_RESPONSE_UNAVAILABLE for detective sha256:3ee4eb29...`. This is the intended signal: Codex's recording still has a placeholder name. Codex's C11 renames it and makes the test pass.
+  - With the agents service in the stack: `tests/deploy/check_isolation.sh` **15 passed, 0 failed**; `tests/deploy/e2e_reproduce.sh` → COMPLETED / MATCHED.
+- **Notes:** Codex's hand-authored Detective recording must cite evidence IDs that exist in the real request (E001 to E005), or the analyze stage refuses it (RES-045).
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1439,6 +1450,24 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** `scripts/gen-contracts.sh` passes `--field-constraints`, so constraints become `Field(pattern=...)` on plain `str`/`int`. The model now has 0 `con*` types (34 before). Codex's code is untouched.
 - **Verification:** `bash scripts/gen-contracts.sh` → 38 passed, 0 failed, clients regenerated. `bash agents/scripts/check.sh` → Ruff ok, `mypy --strict` no issues in 12 source files, pytest **48 passed, 1 skipped**.
 - **Prevention:** every contract change is followed by Codex's `check.sh`, not just the Go build.
+
+### ERR-033 — The Detective's replay key changed on every investigation (measured latency in the evidence)
+- **Date / Day:** 2026-11-26 / session 6
+- **Area / Roadmap ID:** Worker evidence / R07, M2 (review F-7)
+- **Status:** FIXED
+- **Symptom:** two investigations of the same demo incident on the same install sent different Detective replay keys, so no recording could ever match.
+- **Error output** (`tests/deploy/capture_replay_keys.sh`, run twice):
+  ```text
+  detective sha256:34687ed87a937fea90d7005922c84ebb5b6ea4af98d6625ce28e436b5d7e84a1 # RECORDED_RESPONSE_UNAVAILABLE
+  detective sha256:804008cdb74fa8d4a156ddaa502815e9b2c692cb13f21017db03781a394db38d # RECORDED_RESPONSE_UNAVAILABLE
+  ```
+- **Root cause (verified by diffing the two investigations' stored manifest scenario and baseline outcome):** the only differences were `timings` (already stripped) and `/steps/0/latency_ms` (117 vs 158). The per-step latency went into the `replay_observation` evidence, so the evidence-set hash changed. RES-045's "volatile run data is stripped" missed this field.
+- **Fix:** `stages.StableObservation` builds that evidence without timings, per-step latency, clone and image tag. Observed facts (status, transport, match) stay.
+- **Verification:**
+  - New `TestStableObservationDropsMeasurements` failed first (undefined function), then passes. It checks that two outcomes differing only in measurements give identical evidence, a different status gives different evidence, and malformed JSON is refused.
+  - `go test ./internal/stages/ -run 'StableObservation|Analyze|Injection|Obeying'` with both databases: 6 pass.
+  - Rebuilt worker, two more investigations: both sent `sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f`.
+- **Prevention:** `capture_replay_keys.sh` makes the check repeatable. Not yet proven: equality across two **fresh installs** (the R07 CI check). That needs the fresh-install script to run the agents service and the analyze stage.
 
 ## Decisions
 
