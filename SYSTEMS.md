@@ -837,6 +837,22 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Always-on test `TestIngestCrashLoopCountsEveryEvent`: 4 producers × 5 batches × 10 same-fingerprint events give exactly 1 incident with `occurrence_count = 200`, so no update is lost under contention.
 - **Notes:** a single run per configuration on a dev laptop, so the absolute numbers are indicative only. The comparison is the result: the hot row costs nothing measurable.
 
+### RES-052 — M10 fresh-install check (L03, local part) + agents service in compose
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029).
+- **Outcome:** DONE locally. L03's "fresh x86 **and ARM** machine" still needs a second machine (e.g. the L02 VM).
+- **Evidence:**
+  - `bash tests/deploy/fresh_install.sh`: exit 0.
+    - A separate project `tm-fresh` on brand-new volumes (no host ports except the API on 28080; owner `fresh`) runs next to the developer's stack without touching it.
+    - It builds the fixture template, then runs the end-to-end investigation: **COMPLETED / MATCHED**.
+    - 0 containers are left with `tm.owner=fresh`, and its volumes are removed afterwards.
+  - The fresh install gave the incident the **same ID** as the main stack (`inc_37d97bcd55075ac3`), which confirms R07's stable IDs across two real installs.
+  - The evidence snapshot wrote on a brand-new artifacts volume, which confirms the image-level ownership fix (RES-043) for first installs.
+  - Main stack rebuilt with this batch's code: `check_isolation.sh` 15/15; `e2e_reproduce.sh` COMPLETED / MATCHED.
+  - Full `go test ./...`: 24 packages ok. Frontend: 29/29 (RES-049).
+- **Notes:**
+  - `docker compose --profile agents up -d agents` will build Codex's service once `agents/Dockerfile` exists (C10). The worker already points at `http://agents:18090`.
+  - The script sets `COMPOSE_PATH_SEPARATOR=:` because the Windows default separator is `;`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

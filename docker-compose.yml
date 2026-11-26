@@ -78,6 +78,8 @@ services:
       TM_REPO_ROOT: /repo
       TM_ARTIFACT_DIR: /data/artifacts
       TM_MAX_SANDBOXES_PER_INVESTIGATION: ${TM_MAX_SANDBOXES_PER_INVESTIGATION:-2}
+      TM_AGENTS_URL: http://agents:18090
+      LLM_MODE: ${LLM_MODE:-replay}
     volumes:
       - ./:/repo:ro
       - artifacts:/data/artifacts
@@ -107,7 +109,17 @@ services:
     depends_on: [api]
     restart: unless-stopped
 
-  # agents:     Python agent service (Kiro, K8) -> 127.0.0.1:18090
+  # Python agent service (Codex, agents/). Behind a profile until agents/Dockerfile exists
+  # (Codex C10): docker compose --profile agents up -d agents
+  agents:
+    profiles: [agents]
+    build: { context: ./agents }
+    environment:
+      LLM_MODE: ${LLM_MODE:-replay}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    ports: ["127.0.0.1:18090:18090"]
+    restart: unless-stopped
 
 networks:
   # Private: only the worker and the proxy. internal: no route out of it.

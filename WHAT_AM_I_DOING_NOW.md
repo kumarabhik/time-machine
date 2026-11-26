@@ -16,19 +16,10 @@
 - **Kiro:** K1 to K5 ([docs/KIRO_TASKS.md](docs/KIRO_TASKS.md)) in `../time-machine-kiro`: spec, golden tests, Judge, patch applier, case validation.
 - **Codex:** C1 to C10 ([docs/CODEX_TASKS.md](docs/CODEX_TASKS.md)) in `../time-machine-codex`: the Python agent service.
 
-**Claude Code: batch 3 (session 5)**
-1. M1 `internal/agentclient`: Go client for `POST /agents/{role}` (replay key, idempotency, deadline, response validation, provenance)
-2. M2 Detective evidence assembler (manifest + baseline replay → labelled, normalized evidence)
-3. M3 ANALYZING stage: call the Detective, store hypotheses, events
-4. M4 J06 causal experiment runner (`internal/experiment`)
-5. M5 J07 previous-commit counterfactual run
-6. M6 J08 evidence ledger + certificate JSON (`internal/ledger`)
-7. M7 U09 feasibility screen (`frontend/src/features/feasibility/`)
-8. M8 D08 injection payloads in demo evidence + observable checks
-9. M9 I09 ingest hot-row measurement (aggregate only if needed)
-10. M10 L03 fresh-volume install check + agents compose service (profile until Codex ships C10)
-- Current step: 10 (M10). Done: M1 (RES-044), M2+M3 (RES-045), M4 J06 (RES-046), M5 J07 (RES-047), M6 J08 (RES-048), M7 U09 (RES-049), M8 D08 part (RES-050), M9 I09 (RES-051)
-- Blocked on the user: D09 (OD-02), L02 (OD-03)
+**Claude Code:** batch 3 is done: M1 to M10 (RES-044 to RES-052, DEC-030, DEC-031, ERR-029). The worker now runs evidence → manifest → reproduce → Detective → causal experiments → previous-commit counterfactual. Every stage writes the evidence ledger. The report and certificate PDF are served, the feasibility screen and "Put on trial" work, and a fresh-install check passes.
+- Waiting on Kiro (K1 to K5) for the trial, the Judge and verdicts; and on Codex (C1 to C10) for the agent service.
+- Open: R07 CI 0-miss check and the F08 agents service (Codex C10); D08 allowlist and verdict checks (Kiro K4, K8); L03 on an ARM machine (L02 VM).
+- Blocked on the user: D09 (OD-02 LLM provider), L02 (OD-03 VM).
 
 ## Next up (design §34.10 order)
 
@@ -79,4 +70,5 @@
   - Built R02, S04, R03, S07, S08, M04, M05, T04, M06, Q03 (RES-024 to RES-033, DEC-025, DEC-026, ERR-026).
   - Measured warm replay p50 6.96 s (n=10).
   - Batch 2: S08b, R07 (Go), W1 to W4 worker + stages, Q04 reads, Q05 SSE, R03b OOM, L08 proxy + F08 compose (RES-034 to RES-043, DEC-027, DEC-028, ERR-027, ERR-028).
+  - Batch 3: M1 to M10 (RES-044 to RES-052). Fresh install: `bash tests/deploy/fresh_install.sh`.
   - Compose stack: `docker compose up -d`, then `bash tests/deploy/check_isolation.sh` (15/15) and `bash tests/deploy/e2e_reproduce.sh` (COMPLETED / MATCHED).
