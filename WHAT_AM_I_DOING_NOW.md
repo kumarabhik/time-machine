@@ -27,7 +27,7 @@
 8. M8 D08 injection payloads in demo evidence + observable checks
 9. M9 I09 ingest hot-row measurement (aggregate only if needed)
 10. M10 L03 fresh-volume install check + agents compose service (profile until Codex ships C10)
-- Current step: 9 (M9). Done: M1 (RES-044), M2+M3 (RES-045), M4 J06 (RES-046), M5 J07 (RES-047), M6 J08 (RES-048), M7 U09 (RES-049), M8 D08 part (RES-050)
+- Current step: 10 (M10). Done: M1 (RES-044), M2+M3 (RES-045), M4 J06 (RES-046), M5 J07 (RES-047), M6 J08 (RES-048), M7 U09 (RES-049), M8 D08 part (RES-050), M9 I09 (RES-051)
 - Blocked on the user: D09 (OD-02), L02 (OD-03)
 
 ## Next up (design §34.10 order)

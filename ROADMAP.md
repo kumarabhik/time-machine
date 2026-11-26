@@ -70,7 +70,7 @@ Rules:
 - [x] I06 Deployment → commit + image digest mapping — Day 2
 - [x] I07 Allowlisted Git repo: commits and diffs — Day 3
 - [x] I08 Local artifact store: hashes, pins, verify-on-read, fail closed — Day 3
-- [ ] I09 Ingest aggregation per fingerprint, only if measurement shows hot-row contention (review F-4) — Day 5
+- [x] I09 Ingest aggregation per fingerprint, only if measurement shows hot-row contention (review F-4) — Day 5
 
 ### D. Timeline & incidents (§7, §33.10)
 

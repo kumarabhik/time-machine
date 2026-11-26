@@ -822,6 +822,21 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `agentkey.Labeled` sends `untrusted: true` (agent-io EvidenceItem). The evidence-set hash is unchanged, because it hashes kind and content only.
   - Channels still open: logs, and mock responses (no evidence kind carries them yet).
 
+### RES-051 — M9 ingest contention measured (I09)
+- **Date / Day:** 2026-11-26 / session 5, batch 3. Built by Claude Code (DEC-029, DEC-031).
+- **Outcome:** MEASURED. Aggregation is not needed.
+- **Evidence:**
+  - Command: `TM_MEASURE_INGEST=8 go test ./internal/httpapi/ -run MeasureIngest`.
+  - Setup: through the real HTTP API (auth, validation, redaction, dedupe, incident upsert), Windows 11 + Docker Desktop Postgres 16, 2026-11-26. 8 concurrent producers × 25 batches × 20 events = 4,000 events per run.
+
+    | Run | Throughput | Batch p50 | Batch p95 | Batch max | Counted |
+    |---|---|---|---|---|---|
+    | Crash loop (1 incident row) | 141 events/s | 1.097 s | 1.553 s | 1.912 s | 4000/4000 |
+    | Spread (8 incidents) | 132 events/s | 1.143 s | 1.832 s | 2.528 s | 4000/4000 |
+
+  - Always-on test `TestIngestCrashLoopCountsEveryEvent`: 4 producers × 5 batches × 10 same-fingerprint events give exactly 1 incident with `occurrence_count = 200`, so no update is lost under contention.
+- **Notes:** a single run per configuration on a dev laptop, so the absolute numbers are indicative only. The comparison is the result: the hot row costs nothing measurable.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1560,6 +1575,19 @@ These are the important decisions already made in design doc v3.0. They are the 
   3. At most 3 experiments per investigation (§33.15). Each is a CAUSAL_EXPERIMENT sandbox run on the failing commit, named `<job>_h<n>`. The reaper treats these as belonging to the job.
   4. The investigation's `causal_confidence` dimension and MITIGATED vs PROVEN are decided by **the Judge (Kiro)** from these stored results. This stage only records them.
 - **Affects:** J06, J04 (Kiro reads `hypotheses.status` and CAUSAL_EXPERIMENT results), the agent-io request_override description (C5 Detective prompt)
+
+### DEC-031 — No per-fingerprint ingest aggregation (measurement shows no hot-row contention)
+- **Date / Day:** 2026-11-26 / session 5
+- **Category:** Architecture / Plan
+- **Decided by:** agent (Claude Code), per review F-4 ("measure first; aggregate only if needed")
+- **Status:** ACCEPTED
+- **Context:** F-4 feared that a crash loop would serialize on one incident row.
+- **Decision:** Don't build the aggregation. Measured (RES-051): a crash loop on one incident row ingests **141 events/s**, against **132 events/s** for the same volume spread over 8 incidents. The shared row is not the bottleneck; per-event transaction cost is.
+- **Consequence:**
+  - I09 is closed as "measured, not needed".
+  - If a deployment needs more than about 140 events/s per worker, the lever is per-batch transactions (one transaction per batch instead of per event), not per-fingerprint aggregation. That is P2/P3 work, kept with the at-least-once and dedupe guarantees.
+  - The SDK's bounded buffer and retries (F-3) absorb bursts.
+- **Affects:** I09, F-4
 
 ## Open decisions added in v3.1
 
