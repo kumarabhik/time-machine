@@ -1469,6 +1469,21 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Rebuilt worker, two more investigations: both sent `sha256:3ee4eb29d8775e9949de5b1d5ea348d7dc581fc80f2020011b38e37c01ab026f`.
 - **Prevention:** `capture_replay_keys.sh` makes the check repeatable. Not yet proven: equality across two **fresh installs** (the R07 CI check). That needs the fresh-install script to run the agents service and the analyze stage.
 
+### ERR-034 — Concurrent publish of the same artifact failed on Windows ("Access is denied")
+- **Date / Day:** 2026-11-26 / session 6
+- **Area / Roadmap ID:** Artifact store / I08, M05 (pre-existing; found in this session's full backend run)
+- **Status:** FIXED
+- **Symptom:** the full `go test ./...` passed once, then failed on the next run in `investigation`. The package was unchanged this session.
+- **Error output:**
+  ```text
+  --- FAIL: TestStartOneActivePerIncident (2.27s)
+      start_test.go:231: loser err = store evidence snapshot: artifact publish: rename C:\Users\kumar\AppData\Local\Temp\TestStartOneActivePerIncident2541738376\001\sha256\f5\.staged-1792751620 C:\Users\kumar\AppData\Local\Temp\TestStartOneActivePerIncident2541738376\001\sha256\f5\8c2257b4...: Access is denied., want ActiveExistsError(inv_fad6eb090bb3fc1c)
+  ```
+- **Root cause (reproduced):** 8 goroutines race to start an investigation and each stores the identical evidence snapshot. On Windows, `os.Rename` onto a content-addressed path fails while another writer is renaming onto that same path, and at that instant the destination isn't readable yet either. A new unit test, `TestWriteAtomicConcurrentSameContent` (16 writers × 40 rounds, no DB), failed before the fix: `round 0: ... Access is denied.` A first fix (accept when the destination already matches) still failed for that reason.
+- **Fix:** `writeAtomic` retries the rename up to 20 times with a growing sleep (about 1 s in total). It succeeds as soon as the rename works or the destination holds exactly our bytes (`publishedMatches`); different bytes are never accepted.
+- **Verification:** the new test passed 5 runs out of 5. `TestPublishedMatches` (different bytes refused, missing file refused) passes. `go test ./internal/artifact/` ok. `go test -count=5 ./internal/investigation/ -run TestStartOneActivePerIncident` ok.
+- **Prevention:** the concurrency test runs without a database, so it runs everywhere.
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan

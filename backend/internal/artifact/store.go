@@ -8,6 +8,7 @@
 package artifact
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -119,10 +121,26 @@ func writeAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("artifact close: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("artifact publish: %w", err)
+	// On Windows the rename fails ("Access is denied") while another writer is publishing the
+	// same content-addressed path. Retry briefly: once the destination holds exactly our bytes,
+	// the publish has happened. Anything else is still an error after the last try (ERR-034).
+	var renameErr error
+	for attempt := 0; attempt < publishAttempts; attempt++ {
+		if renameErr = os.Rename(tmp.Name(), path); renameErr == nil || publishedMatches(path, data) {
+			return nil
+		}
+		time.Sleep(time.Duration(attempt+1) * 5 * time.Millisecond)
 	}
-	return nil
+	return fmt.Errorf("artifact publish: %w", renameErr)
+}
+
+// publishAttempts bounds the publish retry (about 1 s in total).
+const publishAttempts = 20
+
+// publishedMatches reports whether path exists and holds exactly data.
+func publishedMatches(path string, data []byte) bool {
+	got, err := os.ReadFile(path)
+	return err == nil && bytes.Equal(got, data)
 }
 
 // Get returns the artifact bytes after verifying them against the stored digest.
