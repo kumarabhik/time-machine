@@ -479,6 +479,24 @@ These are the important decisions already made in design doc v3.0. They are the 
     - keep one sandbox per scenario and swap only the DB, as §33.6 allows for stateless services.
   - These are to be done in the trial work (J03/J05), not here.
 
+### RES-029 — M04 sequential scenario (duplicate refund)
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:**
+  - Unit tests:
+    - scenario validation: 8 malformed shapes are refused before any resource exists;
+    - `${var}` resolution: a hostile saved value is path-escaped in the path, JSON-escaped in the body, and stripped of control characters in headers; an unknown variable fails;
+    - RFC 6901 pointer save: escapes, arrays and big numbers; 5 failure modes.
+  - Docker integration (`go test ./internal/replayengine/`: all pass, 82 s):
+    - **c0:** pay 201 → refund 201 (account +1000 exactly once, gateway refund=1) → duplicate refund **409 ALREADY_REFUNDED**, with no row changed and no gateway call in that step.
+    - **c3:** the duplicate refund returns `HTTP_500_RECOVERED`, `runtime.Error: integer divide by zero` at `refund/service.go:76`, operation `POST /api/payments/{id}/refund`; the signature is taken at the failing step.
+    - **Fail closed:** an unsavable variable stops the scenario with `Incomplete` set, keeps the steps that ran, and takes no signature.
+  - The seeded payment ID is identical across runs (`pay_6a4551a9b830`).
+- **Notes:**
+  - `Engine.ReplayScenario` is now the core. `Replay` is a one-step scenario, so there is one code path.
+  - Each step has its own row diff (`StepOutcome.DB`) and its own mock calls (`StepOutcome.Mocks`). The contract's "last step only" rule uses `ScenarioOutcome.Last()`.
+  - These are the observations the GUILTY → PROVEN moment needs: a fake fix that double-credits shows `accounts ~1` on `refund_again`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

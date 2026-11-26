@@ -84,8 +84,8 @@ Rules:
 - [x] M01 Immutable manifest builder, canonical JSON hash — Day 4
 - [x] M02 Per-input status + fidelity — Day 4
 - [x] M03 Feasibility analyzer — Day 4
-- [~] M04 Sequential scenario (duplicate refund) — Day 6
-- [ ] M05 Pinned occurrence + evidence snapshot — Day 4
+- [x] M04 Sequential scenario (duplicate refund) — Day 6
+- [~] M05 Pinned occurrence + evidence snapshot — Day 4
 - [ ] M06 `POST /investigations/{id}/context` + WaitingForContext — Day 7
 
 ### F. Sandbox & C++ warden (§10, §30, §32.4, §33.6, §33.8)

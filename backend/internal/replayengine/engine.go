@@ -74,7 +74,7 @@ type Outcome struct {
 	Duration    time.Duration
 }
 
-// DBObservation is what the trusted DB inspector saw around the request (§33.7).
+// DBObservation is what the trusted DB inspector saw around one step (§33.7).
 type DBObservation struct {
 	Before inspector.Snapshot
 	After  inspector.Snapshot
@@ -92,9 +92,35 @@ type Phase struct {
 // replaces this when the case has recorded mocks (M02).
 const UnreachableHost = "http://dependency.invalid:9"
 
-// Replay builds commit (cached), starts a fresh sandbox with a fresh database clone, sends the
-// request through the trusted runner, derives the signature and always cleans up.
-func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA string, overlay map[string][]byte, runID string, generation int, c Case) (out Outcome, err error) {
+// Replay runs c as a one-step scenario.
+func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA string, overlay map[string][]byte, runID string, generation int, c Case) (Outcome, error) {
+	so, err := e.ReplayScenario(ctx, reg, commitSHA, overlay, runID, generation, Scenario{
+		ID:            "single",
+		Steps:         []Step{{ID: "request", Operation: c.Operation, Request: c.Request}},
+		ReplayEnv:     c.ReplayEnv,
+		Mocks:         c.Mocks,
+		Investigation: c.Investigation,
+	})
+	out := Outcome{
+		Image: so.Image, AppState: so.AppState, Signature: so.Signature, Host: so.Host,
+		WarmClone: so.WarmClone, Timings: so.Timings, Duration: so.Duration,
+	}
+	if len(so.Steps) == 1 {
+		st := so.Steps[0]
+		out.Observation, out.DB, out.Mocks = st.Observation, st.DB, st.Mocks
+	}
+	return out, err
+}
+
+// ReplayScenario builds commit (cached), starts one fresh sandbox with one fresh database clone,
+// runs the steps in order through the trusted runner (sequential steps share the environment on
+// purpose, section 33.6), observes each step, derives the signature at the failing step and
+// always cleans up.
+func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, commitSHA string, overlay map[string][]byte, runID string, generation int, sc Scenario) (out ScenarioOutcome, err error) {
+	failing, err := sc.validate()
+	if err != nil {
+		return out, err
+	}
 	start := time.Now()
 	last := start
 	mark := func(name string) {
@@ -104,7 +130,7 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 	}
 	// Admission before any build or per-run resource; released last, after cleanup.
 	if e.Admission != nil {
-		release, err := e.Admission.Acquire(ctx, c.Investigation)
+		release, err := e.Admission.Acquire(ctx, sc.Investigation)
 		if err != nil {
 			return out, err
 		}
@@ -153,8 +179,8 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 		env[dep.EnvVar] = UnreachableHost
 	}
 	var plan *mockrec.Plan
-	if c.Mocks != nil {
-		p, err := trustedPlan(reg, *c.Mocks)
+	if sc.Mocks != nil {
+		p, err := trustedPlan(reg, *sc.Mocks)
 		if err != nil {
 			return out, err
 		}
@@ -163,7 +189,7 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 			env[dep.EnvVar] = sandbox.MockBaseURL(dep.Name)
 		}
 	}
-	maps.Copy(env, c.ReplayEnv)
+	maps.Copy(env, sc.ReplayEnv)
 	sb, err := e.Docker.Start(ctx, sandbox.RunSpec{
 		RunID:         runID,
 		Generation:    generation,
@@ -185,60 +211,92 @@ func (e *Engine) Replay(ctx context.Context, reg project.Registration, commitSHA
 			err = errors.Join(err, cerr)
 		}
 	}()
-
 	mark("start")
+
 	sampler, err := e.Docker.StartMonitor(ctx, sb.App)
 	if err != nil {
 		return out, err
 	}
+	stopped := false
+	defer func() {
+		if !stopped {
+			_, _ = sampler.Stop()
+		}
+	}()
 	tables := reg.Database.InspectedTables
 	observeDB := e.Inspector != nil && len(tables) > 0
-	var before inspector.Snapshot
-	if observeDB {
-		if before, err = e.Inspector.Snapshot(ctx, clone.Database, tables); err != nil {
+	vars := map[string]string{}
+	mockSeen := 0
+	for i, step := range sc.Steps {
+		so := StepOutcome{ID: step.ID}
+		if so.Request, err = resolve(step.Request, vars); err != nil {
+			out.Incomplete = fmt.Sprintf("step %s: %v", step.ID, err)
+			break
+		}
+		var before inspector.Snapshot
+		if observeDB {
+			if before, err = e.Inspector.Snapshot(ctx, clone.Database, tables); err != nil {
+				return out, err
+			}
+		}
+		if so.Observation, err = sb.Request(ctx, so.Request); err != nil {
 			return out, err
 		}
+		if observeDB {
+			after, err := e.Inspector.Snapshot(ctx, clone.Database, tables)
+			if err != nil {
+				return out, err
+			}
+			diff, err := inspector.Compare(before, after)
+			if err != nil {
+				return out, err
+			}
+			so.DB = &DBObservation{Before: before, After: after, Diff: diff}
+		}
+		if plan != nil {
+			rec, err := sb.MockRecording(ctx, 0)
+			if err != nil {
+				return out, err
+			}
+			stepRec := rec.Since(mockSeen)
+			mockSeen = len(rec.Calls)
+			so.Mocks = &stepRec
+			out.Mocks = &rec
+		}
+		if i == failing {
+			state, err := sb.AppState(ctx)
+			if err != nil {
+				return out, err
+			}
+			out.AppState = state
+			out.Signature = ObservedSignature(commitSHA, step.Operation, so.Observation, state)
+		}
+		mark("step:" + step.ID)
+		saved, serr := save(so.Observation, step.Save)
+		so.Saved = saved
+		out.Steps = append(out.Steps, so)
+		if serr != nil && i < len(sc.Steps)-1 {
+			out.Incomplete = fmt.Sprintf("step %s: %v", step.ID, serr)
+			break
+		}
+		maps.Copy(vars, saved)
 	}
-	mark("snapshot_before")
-	obs, err := sb.Request(ctx, c.Request)
-	mark("request")
-	sampled, serr := sampler.Stop()
-	mark("monitor_stop")
+
+	sampled, err := sampler.Stop()
+	stopped = true
 	if err != nil {
 		return out, err
 	}
-	if serr != nil {
-		return out, serr
-	}
-	if observeDB {
-		after, err := e.Inspector.Snapshot(ctx, clone.Database, tables)
-		if err != nil {
+	if len(out.Steps) <= failing {
+		// The failing step was never reached: there is no signature; read the state now.
+		if out.AppState, err = sb.AppState(ctx); err != nil {
 			return out, err
 		}
-		diff, err := inspector.Compare(before, after)
-		if err != nil {
-			return out, err
-		}
-		out.DB = &DBObservation{Before: before, After: after, Diff: diff}
-	}
-	mark("snapshot_after")
-	state, err := sb.AppState(ctx)
-	if err != nil {
-		return out, err
 	}
 	if out.Host, err = sb.HostReport(ctx, sampled); err != nil {
 		return out, err
 	}
 	mark("observe")
-	if plan != nil {
-		rec, err := sb.MockRecording(ctx, 0)
-		if err != nil {
-			return out, err
-		}
-		out.Mocks = &rec
-	}
-	out.Observation, out.AppState = obs, state
-	out.Signature = ObservedSignature(commitSHA, c.Operation, obs, state)
 	out.Duration = time.Since(start)
 	return out, nil
 }
