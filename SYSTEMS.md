@@ -497,6 +497,18 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Each step has its own row diff (`StepOutcome.DB`) and its own mock calls (`StepOutcome.Mocks`). The contract's "last step only" rule uses `ScenarioOutcome.Last()`.
   - These are the observations the GUILTY → PROVEN moment needs: a fake fix that double-credits shows `accounts ~1` on `refund_again`.
 
+### RES-030 — M05 pinned occurrence + evidence snapshot
+- **Date / Day:** 2026-11-26 / session 5. Built by Claude Code (DEC-024).
+- **Outcome:** DONE
+- **Evidence:** `go test ./internal/investigation/ -run Start` against tm-db: 5 tests pass.
+  - Pins the latest occurrence and its deployment, or an explicit occurrence. Writes the snapshot as a content-addressed artifact, pinned to the investigation: `Expire` is refused, and the snapshot is unchanged after the incident's counters move. Enqueues exactly one `investigate` job, in the same transaction.
+  - Failure paths: an occurrence of another incident, an unknown occurrence, an unknown incident, another project's incident, an invalid mode and attempts > 3. They return typed errors, and no rows are created.
+  - Idempotency: the same actor, key and body return the same investigation (`Replayed`). A changed body returns `ErrIdempotencyMismatch`. Keys are scoped per actor.
+  - One active investigation per incident: an 8-goroutine race gives exactly one winner, and the rest get `ActiveExistsError` naming it. A new start is allowed after the active one ends, and other incidents are unaffected.
+- **Notes:**
+  - `investigation.Start` relies on the existing `investigations_one_active` partial unique index. The HTTP 409 mapping is T04.
+  - The snapshot (incident counters, occurrence, payload digest, deployment, commit) is read just before the transaction. If the incident moves between the read and the insert, the snapshot shows the state at read time, which is still a pinned, immutable fact.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
