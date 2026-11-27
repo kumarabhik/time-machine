@@ -244,3 +244,18 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **Decision:** A Prosecutor case is rejected when (1) its last step does not target the contract's route; (2) a row effect contradicts the named rule (`unchanged` needs a rule that leaves that table alone, `no_insert` a rule that inserts nothing, `insert_one` a rule that inserts exactly one row; `per_contract` always passes); (3) a required field is not one of the rule's `response_fields` (a field the contract does not promise could convict a correct patch); (4) it claims a rule that the request cannot trigger because an earlier stateless rule preempts it, or because a stateless rule's own predicate does not match. Stateful rules cannot be checked without a fixture and are accepted on their contract fields alone. A duplicate `case_id` and a ninth valid case are rejected. `error_code` and `outbound_calls` must equal the rule's only when the case states them; a case that omits them is accepted, because the Judge applies the contract's values anyway (R3.16).
 - **Consequence:** Rejections carry a reason that is stored and shown. Each rule is one function in `backend/internal/trial/`.
 - **Affects:** J02, R3.10 to R3.13
+
+### K-DEC-010 — The 8-case cap selects branch-balanced (DEC-043, design §35.7)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Agents/Judge
+- **Decided by:** the user (DEC-043), implemented by Kiro. It replaces K5's "keep the first 8".
+- **Status:** ACCEPTED
+- **Context:** K5 kept the first 8 accepted cases. Seven invalid cases followed by three valid ones left 1 valid case, below the 3-per-branch adequacy rule, so the verdict was UNPROVEN.
+- **Decision:** After every case is validated, group the accepted cases by branch (invalid, valid). Pick alternately, an invalid case first. Within a branch, rotate across its rules in order of first appearance, each rule's cases in received order. Unpicked cases are stored as rejected with the reason `over_cap`. The hash covers every row's status and reason, so the selection is part of it. A case rejected for another reason never takes a slot.
+- **Reading to confirm:** the text says "until 8 are picked or a branch runs out". Read literally, 7 invalid then 3 valid would stop after 6 cases (3 and 3), not keep "3 valid and 5 invalid". The example is the test, so I read it as: when one branch runs out, keep picking from the other until 8 or none is left.
+- **Consequence:** `Validated.Cases` stays in received order; `over_cap` cases are counted in `Adequacy.Rejected` and never reach the runner. Three existing test expectations changed (see K-RES-007).
+- **Affects:** J02, R3.13, R3.14, `backend/internal/trial/validate.go`
+
+### Notes on DEC-038 and DEC-041 (no code yet)
+- **DEC-038 (design §35.2):** repeats will run the cases in a different order each time, and the sandbox side (one sandbox per slot per repeat, database swap per case) is roadmap S09, built by Claude Code. Kiro's J03 (spec task 5) waits for it and will rotate the case order per repeat.
+- **DEC-041 (design §35.5):** the agent budget counts provider requests, not agent calls. J09 (spec task 6) waits for the user's contract change (roadmap A09). Nothing of J09 is built.

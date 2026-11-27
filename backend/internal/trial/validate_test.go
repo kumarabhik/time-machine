@@ -230,8 +230,8 @@ func TestValidateCases_TheNinthCaseIsOverTheBudget(t *testing.T) {
 			t.Errorf("case %d must be accepted: %+v", i+1, v.Cases[i])
 		}
 	}
-	if v.Cases[8].Accepted || !strings.Contains(v.Cases[8].RejectReason, "over the case budget") {
-		t.Errorf("the ninth case must be over the budget: %+v", v.Cases[8])
+	if v.Cases[8].Accepted || !strings.Contains(v.Cases[8].RejectReason, "over_cap") {
+		t.Errorf("the ninth case must be over the cap (DEC-043): %+v", v.Cases[8])
 	}
 	if v.Adequacy.Accepted != 8 || v.Adequacy.Rejected != 1 {
 		t.Errorf("adequacy = %+v", v.Adequacy)
@@ -353,7 +353,7 @@ func TestValidateCases_AdequacyBoundaries(t *testing.T) {
 		{"4 valid and 2 invalid", renumber(append(valid(4), invalid(2)...)), judge.Missing, judge.Adequacy{Accepted: 6, Valid: 4, Invalid: 2, Varied: 6}},
 		{"3 and 2: 5 in total", renumber(append(valid(3), invalid(2)...)), judge.Missing, judge.Adequacy{Accepted: 5, Valid: 3, Invalid: 2, Varied: 5}},
 		{"4 and 4: 8 in total", renumber(append(valid(4), invalid(4)...)), judge.Pass, judge.Adequacy{Accepted: 8, Valid: 4, Invalid: 4, Varied: 8}},
-		{"5 and 4: the ninth is over the budget", renumber(append(valid(5), invalid(4)...)), judge.Pass, judge.Adequacy{Accepted: 8, Valid: 5, Invalid: 3, Varied: 8, Rejected: 1}},
+		{"5 valid and 4 invalid: the cap alternates, so 4 and 4 are kept (DEC-043)", renumber(append(valid(5), invalid(4)...)), judge.Pass, judge.Adequacy{Accepted: 8, Valid: 4, Invalid: 4, Varied: 8, Rejected: 1}},
 		{"half varied: 3 of 6", renumber(append(append(valid(3), invalid(0)...), copies(3)...)), judge.Pass, judge.Adequacy{Accepted: 6, Valid: 3, Invalid: 3, Varied: 3}},
 		{"under half varied: 2 of 6", renumber(append(append(valid(2), copies(4)...), invalid(0)...)), judge.Missing, judge.Adequacy{}},
 		{"nothing accepted", nil, judge.Missing, judge.Adequacy{}},
