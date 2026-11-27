@@ -30,6 +30,9 @@ type Server struct {
 	LLMMode        string
 	// SSE timing (zero = defaults: poll 500ms, heartbeat 15s, stream max 10min).
 	EventPoll, Heartbeat, StreamMax time.Duration
+	// AfterEventRead, if set, runs after each SSE events read and before the terminal check.
+	// Tests use it to commit a terminal transition inside that window (ERR-035).
+	AfterEventRead func()
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

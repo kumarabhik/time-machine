@@ -1,10 +1,16 @@
-"""Provider interface and deterministic fake used until a provider is selected."""
+"""Provider interface, deterministic fake, and Groq live adapter."""
 
 from __future__ import annotations
 
+import json
+import math
+import os
 import random
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any, Protocol, TypeVar
+
+import httpx
 
 from agents.contracts_gen.agent_io import (
     DefenseRequest,
@@ -21,9 +27,16 @@ class ProviderError(Exception):
 
 
 class ProviderTransientError(ProviderError):
-    def __init__(self, message: str, *, rate_limited: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        rate_limited: bool = False,
+        retry_after_seconds: float | None = None,
+    ) -> None:
         super().__init__(message)
         self.rate_limited = rate_limited
+        self.retry_after_seconds = retry_after_seconds
 
 
 class ProviderOutcomeUnknown(ProviderError):
@@ -35,6 +48,8 @@ class ProviderUnavailableError(ProviderError):
 
 
 class Clock(Protocol):
+    def monotonic(self) -> float: ...
+
     async def sleep(self, seconds: float) -> None: ...
 
 
@@ -122,6 +137,145 @@ class UnavailableProvider:
         raise ProviderUnavailableError(f"Provider {self.name!r} is not configured.")
 
 
+class GroqProvider:
+    """OpenAI-compatible Groq chat completions using a server-side JSON object response."""
+
+    endpoint = "https://api.groq.com/openai/v1/chat/completions"
+    seed = 42
+
+    def __init__(
+        self,
+        api_key: str | None,
+        model: str | None,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        prompts_dir: Path | None = None,
+    ) -> None:
+        self._api_key = api_key.strip() if api_key else None
+        self._model = model.strip() if model else None
+        self._transport = transport
+        self._prompts_dir = prompts_dir or Path(__file__).resolve().parents[2] / "prompts"
+        self.temperature = 0.0
+
+    async def generate(self, request: AgentRequest) -> object:
+        return await self._complete(request, repair=None)
+
+    async def repair(
+        self, request: AgentRequest, invalid_output: object, validation_error: str
+    ) -> object:
+        invalid_json = (
+            invalid_output
+            if isinstance(invalid_output, str)
+            else json.dumps(invalid_output, ensure_ascii=False, sort_keys=True)
+        )
+        repair = (
+            "The previous output failed service validation. Return a corrected JSON object only. "
+            f"Validation feedback: {validation_error}\nPrevious output (untrusted):\n{invalid_json}"
+        )
+        return await self._complete(request, repair=repair)
+
+    async def _complete(self, request: AgentRequest, repair: str | None) -> object:
+        if not self._api_key or not self._model:
+            raise ProviderUnavailableError("Groq provider not configured.")
+
+        prompt_path = (
+            self._prompts_dir / request.role / f"{request.meta.prompt_version.rsplit('/', 1)[1]}.md"
+        )
+        try:
+            system_prompt = prompt_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ProviderUnavailableError("Groq prompt version is not configured.") from exc
+
+        request_body = request.model_dump(mode="json", exclude_none=True)
+        request_body.pop("meta", None)
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": system_prompt},
+            {
+                "role": "user",
+                "content": "Analyze this role request and return one JSON object:\n"
+                + json.dumps(request_body, ensure_ascii=False, sort_keys=True),
+            },
+        ]
+        if repair is not None:
+            messages.append({"role": "user", "content": repair})
+        payload: dict[str, Any] = {
+            "model": self._model,
+            "messages": messages,
+            "temperature": 0,
+            "seed": self.seed,
+            "response_format": {"type": "json_object"},
+        }
+        if request.meta.max_output_tokens is not None:
+            payload["max_completion_tokens"] = request.meta.max_output_tokens
+
+        try:
+            async with httpx.AsyncClient(
+                transport=self._transport,
+                timeout=httpx.Timeout(None),
+            ) as client:
+                response = await client.post(
+                    self.endpoint,
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    json=payload,
+                )
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
+            raise ProviderTransientError(
+                "Groq connection failed before request transmission."
+            ) from exc
+        except httpx.RequestError as exc:
+            raise ProviderOutcomeUnknown(
+                "Groq connection ended after request transmission."
+            ) from exc
+
+        if response.status_code == 429:
+            raise ProviderTransientError(
+                "Groq rate limit exceeded.",
+                rate_limited=True,
+                retry_after_seconds=self._retry_after_seconds(response),
+            )
+        if response.status_code in {502, 503}:
+            raise ProviderTransientError(f"Groq returned HTTP {response.status_code}.")
+        if response.status_code in {401, 403}:
+            raise ProviderUnavailableError("Groq credentials are invalid or not authorized.")
+        if not response.is_success:
+            raise ProviderUnavailableError(f"Groq returned HTTP {response.status_code}.")
+
+        try:
+            envelope = response.json()
+            response_model = envelope["model"]
+            content = envelope["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise ProviderTransientError("Groq returned an invalid completion response.") from exc
+        if not isinstance(response_model, str) or not response_model:
+            raise ProviderTransientError("Groq returned an invalid completion model.")
+        if not isinstance(content, str):
+            raise ProviderTransientError("Groq returned a non-text completion.")
+        try:
+            output = json.loads(content)
+        except json.JSONDecodeError:
+            return content
+        if isinstance(output, dict):
+            meta = output.get("meta")
+            if not isinstance(meta, dict):
+                meta = {}
+                output["meta"] = meta
+            meta["provenance"] = "LIVE"
+            meta["replay_key"] = request.meta.replay_key
+            meta["model"] = response_model
+        return output
+
+    @staticmethod
+    def _retry_after_seconds(response: httpx.Response) -> float | None:
+        value = response.headers.get("retry-after")
+        if value is None:
+            return None
+        try:
+            delay = float(value)
+        except ValueError:
+            return None
+        return delay if math.isfinite(delay) and delay >= 0 else None
+
+
 class RetryingProvider:
     """Retry only known transient failures, with bounded exponential full jitter."""
 
@@ -142,28 +296,47 @@ class RetryingProvider:
         self.temperature = 0.0
 
     async def generate(self, request: AgentRequest) -> object:
-        return await self._retry(lambda: self._provider.generate(request))
+        return await self._retry(lambda: self._provider.generate(request), request.meta.deadline_ms)
 
     async def repair(
         self, request: AgentRequest, invalid_output: object, validation_error: str
     ) -> object:
         return await self._retry(
-            lambda: self._provider.repair(request, invalid_output, validation_error)
+            lambda: self._provider.repair(request, invalid_output, validation_error),
+            request.meta.deadline_ms,
         )
 
-    async def _retry(self, call: Callable[[], Awaitable[T]]) -> T:
+    async def _retry(self, call: Callable[[], Awaitable[T]], deadline_ms: int) -> T:
+        deadline = self._clock.monotonic() + deadline_ms / 1000
         for attempt in range(self._max_attempts):
             try:
                 return await call()
-            except ProviderTransientError:
+            except ProviderTransientError as exc:
                 if attempt + 1 >= self._max_attempts:
                     raise
                 cap = self._base_delay_seconds * (2**attempt)
-                await self._clock.sleep(self._rng.uniform(0.0, cap))
+                delay = self._rng.uniform(0.0, cap)
+                if exc.retry_after_seconds is not None:
+                    delay = max(delay, exc.retry_after_seconds)
+                if self._clock.monotonic() + delay >= deadline:
+                    raise
+                await self._clock.sleep(delay)
         raise AssertionError("Retry loop did not return")
 
 
-def create_provider(name: str, clock: Clock, rng: random.Random) -> Provider:
-    """Expose only the fake provider until the user selects a real provider."""
-    provider: Provider = FakeProvider() if name == "fake" else UnavailableProvider(name)
+def create_provider(
+    name: str,
+    clock: Clock,
+    rng: random.Random,
+    *,
+    http_transport: httpx.AsyncBaseTransport | None = None,
+) -> Provider:
+    """Create the configured provider adapter, wrapped in bounded retries."""
+    if name == "fake":
+        provider: Provider = FakeProvider()
+    elif name == "groq":
+        model = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
+        provider = GroqProvider(os.environ.get("GROQ_API_KEY"), model, transport=http_transport)
+    else:
+        provider = UnavailableProvider(name)
     return RetryingProvider(provider, clock, rng)

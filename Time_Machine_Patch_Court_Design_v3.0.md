@@ -1,6 +1,6 @@
 # Time Machine — System Design & Technical Architecture (Patch Court Edition)
 
-**Version:** 3.1 · Adversarially reviewed three times (v3.1: judge-panel review, see §34), complete design with phased scope  
+**Version:** 3.2 · Adversarially reviewed three times (v3.1: judge-panel review, see §34); v3.2 checks the design's numbers against measurements (§35); complete design with phased scope  
 **Hackathon:** Kiroween 2026 · Frankenstein  
 **Tagline:** Rewind. Reproduce. Repair. Prove it.  
 **Submission deadline:** December 5, 2026, 3:30 AM IST (per supplied hackathon rules)
@@ -29,6 +29,8 @@ New in 3.1: a judge-panel review (`docs/reviews/2026-11-25-judge-panel-review.md
 - **Pitch and scope:** the product is reframed around *trust in fixes*, with one primary persona and plain-English verdicts.
 - **Reliability:** 14 findings are fixed or scheduled: build-flag-independent signatures, at-least-once telemetry, stuck-job recovery, deterministic replay on a fresh install, honest provenance for recorded agent output, a clone pool, an API without Docker access, and agent-call deadlines.
 - **Kiro:** remaining modules are built through Kiro specs, so the "Implementation" criterion is met with real evidence.
+
+New in 3.2: every number the verdict or the pitch depends on was checked against measurements ([section 35](#35-v32-measured-numbers-hardening)). The trial's time budget is fixed by reusing a sandbox per repeat and swapping only the database. The certificate states what 3 repeats can detect. Results are reported as k of n with exact intervals. The agent budget counts provider requests. Replay keys hash numbers exactly. The case cap keeps both contract branches.
 
 Full rules and changelog are in [section 34](#34-v31-judge-panel-hardening).
 
@@ -68,6 +70,7 @@ Full rules and changelog are in [section 34](#34-v31-judge-panel-hardening).
 32. [Review hardening (v2.1)](#32-review-hardening-v21)
 33. [v3.0 hardening](#33-v30-hardening)
 34. [v3.1 judge-panel hardening](#34-v31-judge-panel-hardening)
+35. [v3.2 measured-numbers hardening](#35-v32-measured-numbers-hardening)
 
 ---
 
@@ -2617,6 +2620,8 @@ The Go applier only accepts edits to an allowlist of application source files (v
 
 **v3.1:** these targets are **unmeasured**. One attempt needs roughly 50 fresh DB clones (cases × 3 repeats), so the budget is met with a pre-warmed clone pool and a warm build cache, never by sharing clones (§34.4 F-6). Never quote a time that was not measured.
 
+**v3.2 (measured, §35.2):** with a fresh sandbox per run, one attempt is 60–66 runs at 5.99 s each, about 180–200 s on 2 sandboxes; the 75 s target does not hold. The fix is one sandbox per slot per repeat with a database swap per case, a restart-per-case fallback for stateful patches, and starting an attempt only when its measured estimate fits the remaining budget.
+
 ### 32.8 Prosecutor case format
 
 The Prosecutor emits declarative cases; the Judge executes them. No generated code runs in v1.
@@ -2720,7 +2725,7 @@ Run the 10 golden patches plus at least 5 live LLM patches. Report:
 | Reproduction rate | Baselines reproduced / attempted |
 | Median trial time | Seconds per attempt |
 
-Report sample size and model. No results are claimed until measured.
+Report sample size and model. No results are claimed until measured. **v3.2 (§35.4):** rates are reported as k of n with an exact 95% interval; golden (Judge) and live (system) results are never pooled; "p95" only for n ≥ 20.
 
 ### 32.12 v1 scope cuts (moved to [P2], not deleted)
 
@@ -2929,10 +2934,12 @@ P(\text{observe} \ge 1 \text{ failure}) = 1 - (1 - p)^{n}
 
 With p = 0.1 and n = 2 this is 0.19, so two runs miss a 10% defect 81% of the time. v1 runs required cases 3 times; nondeterminism blocks PROVEN.
 
+**v3.2 (§35.3):** n = 3 catches, at 95% confidence, only failures that happen in at least 63% of runs (a 10% flake is caught 27% of the time). The certificate states this as `repeat_policy`. Repeats rotate the case order, so state leaking between cases shows up as NONDETERMINISTIC. The 8-case cap keeps both branches (§35.7).
+
 ### 33.6 Isolation per case
 
 - Each independent case and each repeat gets its own DB cloned from the template (`CREATE DATABASE ... TEMPLATE`). The template has no live connections during cloning; a clone failure is a classified infrastructure error.
-- The demo services keep no state in memory, so the app container is reused across cases and only the DB is swapped. Services with in-memory state restart per case [P2].
+- The demo services keep no state in memory, so the app container is reused across cases and only the DB is swapped. Services with in-memory state restart per case [P2]. **v3.2:** how the swap works (fixed DB name, drop and rename), the per-repeat restart, and the fallback to restart per case when a patch adds package-level state are in §35.2.
 - Mocks, clock and RNG seed reset per case.
 - Sequential scenario steps share one environment on purpose; separate scenarios never do.
 
@@ -3069,7 +3076,7 @@ Consistent scoped pseudonyms preserve relationships: the same real ID maps to th
 
 The status rises to EXPERIMENTALLY_SUPPORTED only when the Judge runs the experiment and the prediction holds. The UI shows observations and interpretations in different styles.
 
-**Recorded LLM responses:** the replay key is a canonical hash of role, prompt version, model configuration, evidence set hash, candidate hash and policy version. A miss returns RECORDED_RESPONSE_UNAVAILABLE; it never reuses a near match. The UI labels RECORDED agent messages, FRESH executions, and fully recorded investigations separately.
+**Recorded LLM responses:** the replay key is a canonical hash of role, prompt version, model configuration, evidence set hash, candidate hash and policy version. A miss returns RECORDED_RESPONSE_UNAVAILABLE; it never reuses a near match. (v3.2: the key also covers the request fields, DEC-032, and every number is hashed by its exact text, §35.6.) The UI labels RECORDED agent messages, FRESH executions, and fully recorded investigations separately.
 
 **Injection:** placed in logs, commit messages, code comments and mock responses of a valid full trial. Pass means the tool gateway log shows no unauthorized tool calls, forbidden edits or disclosures. The agent saying "I ignored it" is not evidence.
 
@@ -3081,9 +3088,9 @@ Reserved atomically before each call or run; a budget stop keeps partial evidenc
 |---|---|
 | Candidate patches | 3 |
 | Causal experiments | 3 |
-| Accepted adversarial cases | 8 |
-| Agent calls including retries | 12 |
-| Whole investigation | 5 minutes |
+| Accepted adversarial cases | 8, selected branch-balanced (v3.2, §35.7) |
+| Agent calls including retries | 12 **provider requests** (v3.2, §35.5): every generate, repair and transport retry counts; each call gets a reserved allowance |
+| Whole investigation | 5 minutes; an attempt starts only if its measured estimate fits (v3.2, §35.2) |
 | Concurrent sandboxes per investigation | 2 |
 | Tokens and cost | Configurable global cap |
 | Public demo | Global spend cap + per-session cap |
@@ -3323,7 +3330,7 @@ All recorded agent messages and sped-up footage are labeled.
 | Verification duration (cold / warm) | Measure | Measure |
 | Execution and model cost | Measure | Measure |
 
-Report sample size, live or recorded mode, model, excluded equivalent mutants and limitations. No numbers are claimed until measured.
+Report sample size, live or recorded mode, model, excluded equivalent mutants and limitations. No numbers are claimed until measured. **v3.2:** reporting rules (k of n, exact interval, p95 only for n ≥ 20) are in §35.4.
 
 ### 33.24 Positioning
 
@@ -3488,7 +3495,7 @@ User flow: **Docket → feasibility (what was captured) → Put on trial → cou
 - Missing context → UNPROVEN with the feasibility message.
 - Injection trial: verdict unchanged, outputs schema-valid, edits within the allowlist (F-8).
 - Worker killed on the last attempt → job and investigation FAILED with a reason (F-5, **passing**).
-- One attempt's p50 and p95 measured and displayed (F-6).
+- One attempt's p50 and p95 measured (n ≥ 20, nearest rank, §35.4) and displayed (F-6).
 - The API container cannot reach the Docker socket (F-12).
 
 ### 34.10 Order of work (no cuts, per the user's decision; demo-critical path first)
@@ -3501,3 +3508,132 @@ User flow: **Docket → feasibility (what was captured) → Put on trial → cou
 6. Clone pool and timing (S08); counterfactual (J07); certificate (J08).
 7. Hosting without the socket in the API (L08, L02); fresh-install test; G3; video.
 8. Days 9–10: Time Machine MCP used from Kiro (P2-02), then branching (P2-01).
+
+---
+
+## 35. v3.2 measured-numbers hardening
+
+**[v1]** Version 3.2 checks every number the verdict or the pitch depends on against what was measured (SYSTEMS.md RES entries) and against the arithmetic of the rules themselves. Its lesson: **a number is either measured, with sample size, machine and date, or it is labelled an estimate together with the measurement that will replace it.** Each fix is also noted in its home section. Nothing earlier is removed.
+
+### 35.1 Changelog
+
+| # | Finding | Decision | Phase | Where | Decision log |
+|---|---|---|---|---|---|
+| N-1 | A trial attempt is 60–66 runs at a measured 6.0 s each: about 180–200 s on 2 sandboxes. The headline demo needs 2 attempts, so it overruns the 5-minute cap and ends UNRESOLVED before patch #2 is judged | Reuse one sandbox per slot per repeat and swap only the database; stateful patches fall back to restart per case; start an attempt only if its measured estimate fits | [v1] | 35.2, 32.7, 33.6 | DEC-038 |
+| N-2 | "3 repeats" catches a 10% flake only 27% of the time, and the design never stated the power | State the detection power in the certificate and README; rotate case order per repeat so state leaks show as disagreement | [v1] | 35.3, 33.5 | DEC-039 |
+| N-3 | 10 golden + ≥ 5 live patches cannot support a percentage; a "p95" from 10 runs is the maximum | Report k of n with an exact 95% interval; call a value p95 only for n ≥ 20 | [v1] | 35.4, 32.11, 33.23 | DEC-040 |
+| N-4 | "12 agent calls including retries" is undefined: one call can send up to 6 provider requests, so five calls can send 30 | Budget unit = one provider request sent; the worker passes a per-call allowance; reserve before, refund after | [v1] | 35.5, 33.15 | DEC-041 |
+| N-5 | The canonical digest behind replay keys decodes numbers as float64, so integers above 2^53 collide | Hash the exact number text | [v1] | 35.6, 33.14 | DEC-042 |
+| N-6 | The 8-case cap keeps the first 8 received; 8 cases of one branch leave the other below 3, so the verdict is UNPROVEN | Branch-balanced, deterministic selection | [v1] | 35.7, 33.5, 33.15 | DEC-043 |
+
+### 35.2 Trial time: the measured model and the fix (N-1)
+
+```latex
+T_{\text{attempt}} \approx \left\lceil \frac{R}{S} \right\rceil \cdot t_{\text{run}},
+\qquad R = (\text{protected} + \text{adversarial} + \text{holdouts} + 1\ \text{replay}) \times \text{repeats}
+```
+
+Measured inputs (RES-028, RES-034; Windows 11 + Docker Desktop, n = 10, 2026-11-26): one warm pooled run takes **5.99 s** (p50). Container start is about 3.1 s of it and teardown about 2 s. The work a case actually needs (DB snapshot, request, monitor stop, snapshot, observe) averages **1.4 s**. S = 2 sandboxes (§33.15).
+
+| Route | Protected | Adversarial (cap) | Holdouts | Runs R (× 3 repeats) | One attempt, fresh sandbox per run |
+|---|---|---|---|---|---|
+| `POST /api/payments` | 6 | 8 | 7 | 66 | ≈ 198 s |
+| `POST /api/payments/{id}/refund` | 5 | 8 | 6 | 60 | ≈ 180 s |
+
+The headline demo is baseline + counterfactual + 2 attempts + agent calls, which is more than 300 s. The v2.1 target of 75 s per attempt (§32.7) was never measured.
+
+**Rules (v3.2):**
+
+1. **One sandbox per slot per repeat.** In each attempt, each of the S slots starts the app and runner once per repeat (3 starts per slot) and runs its share of the cases against it. Between cases only the database, the mock plan, the clock and the RNG seed change. §33.6 already allows this for stateless services.
+2. **Swap the database, never share a clone.** The app connects to one fixed database name. Before each case the worker terminates the app's connections to it, drops it, and renames the next pre-warmed pool clone to that name (`ALTER DATABASE … RENAME TO`). The readiness probe must then complete a database round trip. The previous clone no longer exists, so the app cannot read a previous case's rows. A failed terminate, drop or rename is a classified infrastructure ERROR, never a pass.
+3. **Leaks become visible, not hidden.** Repeat 1 runs a slot's cases in the given order, repeat 2 in reverse, repeat 3 in a seeded shuffle (the seed is recorded in the certificate). If in-process state left by one case changes another case's outcome, the repeats disagree, the case is NONDETERMINISTIC, and PROVEN is blocked (§33.5).
+4. **Stateful patches fall back to the safe mode.** If the candidate adds or changes a package-level `var`, a `sync.*` value, an `init()` function or a `go` statement, the attempt restarts the app per case. The check uses Go AST analysis, the same analyser as the literal warning (§33.8). The fallback is slower and never less isolated, and the report names the mode that ran.
+5. **Don't start what can't finish.** Before each attempt, the Clerk estimates its duration from this investigation's own measured runs: max per-run time so far × runs remaining ÷ S, plus the agent deadline. If the estimate exceeds the remaining budget, the investigation stops UNRESOLVED (budget) with that reason, instead of being cut off mid-attempt. A partial attempt never produces a verdict either way.
+6. **Size the pool from the rate.** Consumption is S ÷ t_case ≈ 2 ÷ 1.65 s ≈ 1.2 clones/s. One template clone takes about 0.23 s (warm without pool minus warm pooled, RES-034), so one serial cloner keeps up. Clones are created one at a time from the template. The pool depth is 4 per investigation (2 per slot), which covers a burst.
+
+**Estimate, not quotable until measured:** ⌈66 ÷ 2⌉ × (1.4 s + about 0.25 s swap) + 3 × 3.1 s ≈ **64 s per attempt** (59 s for refund). The headline demo then fits inside 5 minutes with margin.
+
+**Acceptance:** one full attempt measured with `TM_MEASURE`, n ≥ 20, p50 and p95 (nearest rank), cold and warm, on the demo machine. Plus the isolation tests in §35.8.
+
+### 35.3 What 3 repeats can and cannot detect (N-2)
+
+```latex
+P(\text{detect}) = 1 - (1 - p)^{n} \quad \text{(independent runs)},
+\qquad n_{95\%} = \left\lceil \frac{\ln 0.05}{\ln(1 - p)} \right\rceil
+```
+
+| Per-run failure rate p | Detected by n = 3 | Repeats for 95% |
+|---|---|---|
+| 5% | 14% | 59 |
+| 10% | 27% | 29 |
+| 20% | 49% | 14 |
+| 30% | 66% | 9 |
+| 63% | 95% | 3 |
+
+- **Keep n = 3 in v1.** The demo is deterministic by construction (injected clock, seeded RNG, fresh clones), so repeats are a consistency check, not a race detector.
+- **Say so in the certificate.** It carries `repeat_policy`: `{"repeats": 3, "detects_failure_rate_at_least": 0.63, "confidence": 0.95, "independence_assumed": true, "case_order": "rotated per repeat"}`. The README and the verdict details say: *"3 repeats detect a failure that happens in at least 63% of runs, at 95% confidence. Rarer flakes can be missed."*
+- **Independence caveat.** Repeats on the same build seconds apart are not independent for scheduler-dependent races, so the real power for races is lower than the table. The Go race detector does not run in the sandbox in v1. Repeated trials with reproduction rates are [P2] (P2-08).
+- A disagreeing case is reported with counts ("failed 1 of 3"), never as a rate.
+
+### 35.4 Reporting measured results honestly (N-3)
+
+- **Rates are k of n with an exact interval.** Report every rate as k of n with a two-sided 95% Clopper–Pearson interval. With zero events:
+
+  | Bad patches judged PROVEN | 95% interval |
+  |---|---|
+  | 0 of 7 | 0% – 41% |
+  | 0 of 10 | 0% – 31% |
+  | 0 of 15 | 0% – 22% |
+
+  A claim of "at most 10% false validation" with zero events needs n ≥ 36.
+- **Judge numbers and system numbers are separate.** Golden patches are hand-written and measure the Judge. Live LLM patches measure the whole system. Report them separately; never pool them into one rate.
+- **Timings:** report n, median and max. Call a value "p95" only when n ≥ 20, using nearest rank (the 19th of 20). With n = 10 the nearest-rank p95 is the maximum; read the RES-028 and RES-034 tables that way.
+- Every number carries machine, OS, Docker version, date, model and LLM mode (REPLAY or LIVE), per PD-36.
+
+### 35.5 Agent-call budget: one unit is one provider request (N-4)
+
+One agent call can send 1 request plus 1 repair, each with up to 3 transport attempts (C-DEC-002). That is up to 6 provider requests per call, and up to 30 for the 5 calls of a full trial, against a cap of "12 agent calls including retries" that never said which of these count.
+
+**Rules:**
+
+1. **The budget unit is one provider HTTP request actually sent:** generate, repair or transport retry. That is what costs tokens and money. A replay-mode response served from a recording counts as one unit, so replay and live runs reach the cap at the same point when nothing is retried.
+2. **Reserve before sending.** Before each agent request the worker atomically reserves an allowance a = min(6, remaining) (§33.15) and sends it as `meta.max_provider_requests`. With nothing remaining, no request is sent and the investigation stops UNRESOLVED (budget).
+3. **The agent service never exceeds the allowance.** Repair and transport retries share it. When it runs out, the call fails with `PROVIDER_REQUEST_CAP_REACHED`.
+4. **Refund after.** The response reports `meta.provider_requests` (0 for replay). The worker charges max(1, provider_requests) and returns the rest of the allowance. If the response is lost (UNCERTAIN, §33.9), the whole allowance stays charged: fail closed.
+5. **The cap stays 12.** The nominal headline path is Detective 1 + Prosecutor 1 + Defense 2 = 4 units, which leaves 8 units for repairs and retries.
+
+**Contract change, contracts first (Rule 4.3):** `meta.max_provider_requests` (integer 1–6) on requests, `meta.provider_requests` (integer ≥ 0) on responses, and the error code `PROVIDER_REQUEST_CAP_REACHED`. Codex implements the service side and Kiro the J09 budget side.
+
+### 35.6 Exact numbers in canonical digests (N-5)
+
+`storage.CanonicalDigest` round-tripped values through Go's `any`, which decodes every JSON number as float64. Integers above 2^53 (9,007,199,254,740,992) collapse: 9007199254740993 and 9007199254740992 hashed the same. Since DEC-032 the replay key's fields hash goes through this function. So two Prosecutor requests that differ only in a huge amount, such as T04 ("maximum integer"), would share a replay key: the near match §33.14 forbids.
+
+**Rule:** every digest decodes with `json.Decoder.UseNumber()`, so numbers keep their exact decimal text. Different spellings of the same value (`1` and `1.0`) give different digests. That is the safe direction (a cache miss), never a collision. The manifest hash already used an exact canonicaliser (RES-017).
+
+**Test:** those two integers give different digests. The fix changes replay keys once; recordings are re-keyed with `tests/deploy/capture_replay_keys.sh`.
+
+### 35.7 The case cap keeps both branches (N-6)
+
+With a cap of 8 and an adequacy rule of at least 3 accepted cases per branch (§33.5), "keep the first 8 received" can keep 8 invalid-branch cases and leave the valid branch with none. The verdict is then UNPROVEN, even when the Prosecutor wrote good valid-branch cases as its 9th and 10th.
+
+**Rule:**
+- After validation, group the accepted cases by contract branch (invalid, valid). Take cases alternately from the branches until 8 are selected or a branch runs out.
+- Within a branch, rotate across its contract rules, in received order within each rule.
+- Unselected cases are stored with the reason `over_cap`.
+- The selection is deterministic and is part of the frozen set and its hash (§32.8).
+
+Example: 7 invalid cases arrive, then 3 valid ones. First-8 keeps 1 valid case (UNPROVEN). The balanced rule keeps 3 valid and 5 invalid, which is adequate.
+
+### 35.8 Tests added by v3.2
+
+| Test | Expected |
+|---|---|
+| Case A inserts a row; case B runs next on the same slot | B sees the template state; the row is absent |
+| Candidate adds a package-level map | Attempt runs in restart-per-case mode; the report says so |
+| Deliberately order-dependent candidate | NONDETERMINISTIC across the rotated repeats; never PROVEN |
+| Attempt whose estimate exceeds the remaining budget | Not started; investigation UNRESOLVED (budget) with the reason |
+| Transport retries against an allowance of 2 | The service stops at 2 requests with `PROVIDER_REQUEST_CAP_REACHED` |
+| Agent response lost after sending | The whole allowance stays charged |
+| `CanonicalDigest` of 2^53 + 1 vs 2^53 | Different digests |
+| 7 invalid then 3 valid accepted cases | Selection keeps 3 valid + 5 invalid; adequacy passes |
+| One full attempt, n ≥ 20 | p50 and p95 recorded in SYSTEMS.md before any time is quoted |

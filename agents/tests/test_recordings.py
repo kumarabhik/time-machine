@@ -36,3 +36,15 @@ def test_every_demo_recording_is_labeled_and_schema_valid() -> None:
         assert recording.model
         assert recording.recorded_at.tzinfo is not None
         assert recording.prompt_hash.startswith("sha256:")
+        if role == "detective":
+            allowed = {f"E00{index}" for index in range(1, 6)}
+            assert all(
+                str(evidence.root) in allowed
+                for hypothesis in response.hypotheses
+                for evidence in hypothesis.evidence
+            )
+            assert all(
+                evidence_id in allowed
+                for hypothesis in response.hypotheses
+                for evidence_id in hypothesis.contradicting_evidence
+            )

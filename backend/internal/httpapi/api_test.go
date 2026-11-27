@@ -42,6 +42,12 @@ var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 func newAPI(t *testing.T) *httptest.Server {
 	t.Helper()
+	return newAPIWith(t, nil)
+}
+
+// newAPIWith is newAPI with a hook to adjust the server before the router is built.
+func newAPIWith(t *testing.T, configure func(*httpapi.Server)) *httptest.Server {
+	t.Helper()
 	pool := testdb.New(t)
 	root, _ := filepath.Abs("../../..")
 	regs, err := project.LoadRegistrations(root)
@@ -71,6 +77,9 @@ func newAPI(t *testing.T) *httptest.Server {
 		},
 		LLMMode:   "replay",
 		EventPoll: 20 * time.Millisecond, Heartbeat: 150 * time.Millisecond, StreamMax: 5 * time.Second,
+	}
+	if configure != nil {
+		configure(srv)
 	}
 	h, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

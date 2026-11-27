@@ -71,6 +71,23 @@ def test_invalid_request_is_422() -> None:
     assert response.status_code == 422
 
 
+def test_http_idempotency_reuse_returns_agent_error() -> None:
+    async def run() -> tuple[httpx.Response, httpx.Response]:
+        payload = detective_request()
+        payload["meta"]["idempotency_key"] = "route-idempotency-conflict-c11"
+        first = await _request("POST", "/agents/detective", json=payload)
+        changed = detective_request()
+        changed["meta"]["idempotency_key"] = "route-idempotency-conflict-c11"
+        changed["incident_summary"] = "Changed request under the same key."
+        second = await _request("POST", "/agents/detective", json=changed)
+        return first, second
+
+    first, second = asyncio.run(run())
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json()["error_code"] == "IDEMPOTENCY_KEY_REUSED"
+
+
 def test_invalid_output_is_repaired_once() -> None:
     provider = RepairingProvider()
     result = asyncio.run(AgentService(provider).invoke("detective", detective_request()))

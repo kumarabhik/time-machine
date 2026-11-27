@@ -133,7 +133,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 | ID | Question | Options | Needed by | Status |
 |---|---|---|---|---|
 | OD-01 | Open-source license | MIT · Apache-2.0 | Day 1, Block A (F01) | Pending |
-| OD-02 | LLM provider for `LLM_MODE=live` | Bedrock · Anthropic API · other tool-calling LLM (§4.2) | Day 5, Block A (A02) | Pending |
+| OD-02 | LLM provider for `LLM_MODE=live` | Bedrock · Anthropic API · other tool-calling LLM (§4.2) | Day 5, Block A (A02) | Decided → DEC-037 |
 | OD-03 | Hosting VM for the judge demo | Any VM with Docker (x86); provider of the user's choice | Day 7, Block C (L02) | Pending |
 | OD-04 | Warden at G1: keep the C++ warden or use the documented fallback | Decided by the C1–C6 result | Day 3, 11:00 (G1) | Pending |
 | OD-05 | Git hosting / public repo name | GitHub (required for public URL) | Day 1 (F01) | Pending |
@@ -955,6 +955,68 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Compose rebuilt with every change: `check_isolation.sh` 15 passed, 0 failed; `e2e_reproduce.sh` COMPLETED / MATCHED; `capture_replay_keys.sh` gives the same detective key as before RQ-2.
 - **Notes:** Kiro gets RQ-1, RQ-2, RQ-4 and RQ-11 by merging `main` into its branch. K4 (patch applier) can use `repository.Tree` now.
 
+<!-- Codex C11: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-RES-011 — C11 updated contracts and Detective replay (A05, A08, R07)
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Outcome:** DONE
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 20 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **51 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-c11 .` → exit 0.
+- **Notes:** Prosecutor cases now rely on the generated `ProsecutorCase` schema (`P<n>` and required `contract_rule`) plus contract-rule validation; removed CaseSuite schema loading, dependency, and Docker copy. Idempotency body conflicts return contract `AgentError` `IDEMPOTENCY_KEY_REUSED`; the HTTP route test verifies HTTP 200 with that error body. Prompt version validation follows `<role>/v<n>` and only accepts versions with a prompt file. Renamed the Detective recording to the worker's exact key, updated `meta.replay_key`, and verified citations use only E001–E005. Defense and Prosecutor recordings remain placeholders for Kiro's trial. DEC-033 supersedes the temporary C-DEC-003 adapter decision.
+
+### RES-056 — Codex C11 merged; the Detective is served from a recording in the compose stack (A05, A08, R07)
+- **Date / Day:** 2026-11-27 / session 6. Merged by Claude Code; built by Codex.
+- **Outcome:** DONE for A05 and A08 (now `[x]`). R07 stays `[~]`: the Detective key replays with 0 misses on this install. Still open: Defense/Prosecutor keys (they come with Kiro's trial, RQ-8) and the check on a second fresh install.
+- **Evidence:**
+  - Review of `main...feat/codex-agents` (1 commit, `85ece63`): only `agents/` and `docs/CODEX_STATUS.md` changed. The `P<n>`→`PT<n>` shim, the CaseSuite schema loading and the `jsonschema` dependency are removed. A reused idempotency key returns the `IDEMPOTENCY_KEY_REUSED` AgentError. The detective recording is renamed to the worker's key. Merge `ad43606`.
+  - Re-run on main: `bash agents/scripts/check.sh` → `mypy --strict` no issues in 12 source files, pytest **51 passed** (0 failed, 0 skipped: the replay-completeness test now runs against the real key and passes).
+  - Compose, agents image rebuilt, `tests/deploy/capture_replay_keys.sh` → `detective sha256:3ee4eb29... # RESPONSE` (it was `RECORDED_RESPONSE_UNAVAILABLE`). Investigation `inv_611adbad4c07bc48` events: COLLECTING_EVIDENCE → BUILDING_MANIFEST → feasibility → REPRODUCING → replay_result MATCHED → ANALYZING → agent_message (recording origin `hand-authored`) → replay_result PREVIOUS_COMMIT_PASSES → ANALYZING. It rests in ANALYZING because no trial stage is installed (RQ-8), as designed (RES-045). I cancelled it (CANCELLING → CANCELLED) to free the incident.
+  - `tests/deploy/e2e_reproduce.sh` afterwards: COMPLETED.
+- **Notes:** C-DEC-003 is superseded by DEC-033, as Codex's C-RES-011 notes. The Detective's answer is hand-authored and labelled so all the way to the event (F-9); D09, a real model recording, still needs OD-02.
+
+### RES-057 — Groq key verified; model chosen: openai/gpt-oss-120b (DEC-037 follow-up)
+- **Date / Day:** 2026-11-27 / session 6
+- **Outcome:** MEASURED (account access) + chosen model
+- **Evidence:**
+  - From inside the agents container (the key never printed): `GET https://api.groq.com/openai/v1/models` → HTTP 200, 11 models. Of the relevant ones: `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `openai/gpt-oss-safeguard-20b`, `qwen/qwen3.8-27b`. No Llama 3.x models, which matches Groq's deprecation page (shutdown 2026-08-16).
+  - `.env`: `LLM_MODEL=openai/gpt-oss-120b`; the agents service restarted healthy with provider `groq`, mode `replay`.
+- **Groq API facts for C12** (Groq docs read 2026-11-27: models, structured-outputs, rate-limits, api-reference, openai, deprecations, errors):
+  - `POST https://api.groq.com/openai/v1/chat/completions` with `Authorization: Bearer $GROQ_API_KEY`.
+  - `gpt-oss-120b` is a production model (131,072 context) with strict `json_schema` structured output. Strict mode requires every property in `required` and `additionalProperties: false`, and the docs don't say whether `pattern`, `format` or `if/then` are supported. So the adapter sends a provider-side schema only as a hint, and the service's own validation against the contract model stays authoritative.
+  - `temperature: 0` is converted to 1e-8. `seed` is accepted, best effort, and determinism is not guaranteed (the response carries `system_fingerprint`).
+  - 429 carries `retry-after` in seconds. 502/503 may be retried. Groq doesn't charge for 5xx.
+  - Developer-plan table: 30 RPM, 1K RPD, 8K TPM for `gpt-oss-120b`. The models page says 250K TPM: the docs conflict, and free-tier numbers didn't render. The exact limits are on the account's limits page.
+- **Why gpt-oss-120b:** production status (not preview), strict JSON support, available to this key; `gpt-oss-20b` is the cheaper fallback.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-RES-012 — C12 Groq live provider (A07, D09)
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE (real Groq call deferred to Claude Code)
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 21 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **66 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-c12 .` → exit 0.
+- **Notes:** `LLM_PROVIDER=groq` reads `GROQ_API_KEY` and `LLM_MODEL` (default `openai/gpt-oss-120b`), sends JSON-object chat completions at temperature 0 with seed 42, and uses `meta.max_output_tokens` for `max_completion_tokens`. `httpx` was promoted from the dev group to runtime so the async adapter works in the production image and can use `MockTransport` in tests. Error mapping covers rate limits, 502/503 retries, auth/configuration failures, deadline timeout, and uncertain post-send disconnects. Service Pydantic validation and its single repair retry remain authoritative. All Groq tests use `httpx.MockTransport`; no real API call was made. Claude Code will run the first real Groq call.
+
+### RES-058 — Codex C12 merged: Groq live provider adapter
+- **Date / Day:** 2026-11-27 / calendar Day 3. Reviewed and merged by Claude Code.
+- **Outcome:** DONE (merge `merge: Codex C12`, branch commit `3e4cb7a`)
+- **Evidence:** `bash agents/scripts/check.sh` on the merged main: ruff format and lint clean, mypy strict clean, **66 passed, 0 failed**.
+- **Review notes:**
+  - Every changed path is inside Codex's ownership (`agents/`, `docs/CODEX_STATUS.md`).
+  - The Groq client has no HTTP timeout (`httpx.Timeout(None)`). That is acceptable, because the service cancels the provider task at `deadline_ms` (`_within_deadline` in `service.py`).
+  - Retries are bounded: 3 transport attempts × (1 call + 1 repair) = up to 6 provider requests per agent call. Design §35.5 (DEC-041) now makes the budget count these.
+  - An empty `LLM_MODEL` gives no model, so live mode answers "provider not configured": fail closed.
+  - Not yet done: the first real Groq call (D09). C-RES-012 and C-ERR-011 were copied below.
+
+### RES-059 — Design v3.2: numbers checked against measurements; exact-number digests; SSE end race fixed
+- **Date / Day:** 2026-11-27 / calendar Day 3. Claude Code.
+- **Outcome:** DONE (design + two code fixes). The v3.2 *implementation* items are new roadmap rows S09, A09 and J10, not done.
+- **Evidence:**
+  - Design §35 added: changelog N-1..N-6, the trial time model from RES-028/RES-034, a repeat-power table, reporting rules, an agent-budget unit, exact digests and branch-balanced case selection. Home sections §32.7, §32.11, §33.5, §33.6, §33.14, §33.15, §33.23 and §34.9 carry v3.2 pointers. Numbers were computed by a script, not by hand.
+  - N-5 / DEC-042, test-first: `TestCanonicalDigestKeepsExactNumbers` **failed** first. All 3 subtests collided, for example `9007199254740993` and `9007199254740992` both gave `sha256:a2102c7f…`. After `UseNumber` it passes, and `TestCanonicalDigestStillCanonical` passes: struct, raw JSON and map encodings still agree.
+  - The Detective replay key, re-captured with the rebuilt worker (`capture_replay_keys.sh`), is **unchanged** (`sha256:3ee4eb29…`) and still served from its recording (state ANALYZING). No recording was renamed.
+  - ERR-035 fixed (see there).
+  - Full backend `go test ./... -count=1` with both databases: **24 packages ok, exit 0**. `gofmt -l` clean, `go vet` clean on the changed packages.
+- **Notes:** existing dev-DB telemetry rows keep their old payload digests. An identical re-sent event with a number above 2^53, or a number written like `1.0`, would now be seen as a changed payload. This only touches dev data; there is no production data.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1501,6 +1563,47 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** the new test passed 5 runs out of 5. `TestPublishedMatches` (different bytes refused, missing file refused) passes. `go test ./internal/artifact/` ok. `go test -count=5 ./internal/investigation/ -run TestStartOneActivePerIncident` ok.
 - **Prevention:** the concurrency test runs without a database, so it runs everywhere.
 
+<!-- Codex C11: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-ERR-010 — C11 initial check-script findings
+- **Date / Day:** 2026-11-26 / calendar Day 2
+- **Area / Roadmap ID:** Agent service / A05, A08, R07
+- **Status:** FIXED
+- **Symptom:** The first C11 check found an unformatted prompt path; the next lint run found `HTTPException` was still used for request validation after removing only the 409 conflict handler.
+- **Error output:** Ruff reported `service.py:89:23 File would be reformatted`; then Ruff reported `F821 Undefined name HTTPException` at `app.py:44` and `app.py:46`.
+- **Root cause:** The new prompt path expression needed Ruff's layout, and `HTTPException` remains required for 422 errors.
+- **Fix:** Formatted the path and restored the `HTTPException` import while keeping the idempotency 409 handler removed.
+- **Verification:** `bash agents/scripts/check.sh` → 20 files formatted, lint passed, strict Mypy passed for 12 files, pytest **51 passed, 0 failed**.
+- **Prevention:** Preserve the 422 validation handler when replacing only idempotency-conflict handling.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### C-ERR-011 — Initial Groq adapter and fake-transport test failures
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent provider / A07, D09
+- **Status:** FIXED
+- **Symptom:** The initial focused Groq test run exposed a misplaced provider method, an invalid nested event-loop helper, import/style findings, and resulting type errors.
+- **Error output:** Ruff found `I001`, `F811`, and `F401`; Mypy found a duplicate `repair`, missing `GroqProvider.name`, and an incomplete provider protocol; pytest reported **4 failed, 8 passed**, including `RuntimeError: asyncio.run() cannot be called from a running event loop` and an `AttributeError` for `GroqProvider.name`.
+- **Root cause:** The new provider class was inserted before `UnavailableProvider.repair`, and the fake response helper attempted to start an event loop from inside the transport handler.
+- **Fix:** Restored `UnavailableProvider.repair` to its class, removed the duplicate method, used the synchronous fake response factory, and fixed imports/types.
+- **Verification:** Focused Groq tests passed (**12 passed**); final `bash agents/scripts/check.sh` passed with **66 passed, 0 failed**.
+- **Prevention:** Keep provider implementations and test transport handlers independent of nested event loops; run the complete configured check script after changes.
+
+### ERR-035 — SSE stream could end without the final status event
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Status:** FIXED
+- **Seen as:** the full backend run (second pass) failed `TestSSE_StreamsLiveEventsAndEnds`. The first pass, minutes earlier, was green.
+  ```
+  --- FAIL: TestSSE_StreamsLiveEventsAndEnds (6.41s)
+      sse_test.go:85: stream:
+          : heartbeat
+          event: end
+  ```
+- **Root cause:** the SSE loop (`internal/httpapi/investigation_read.go`, Q05) reads events and then checks whether the investigation is terminal. If the cancel commits between the two reads, the loop sees the terminal state and sends `end`. The status event committed in that same transaction was never sent, so a client could miss the final state change. Heavy load from the parallel full suite widens the window.
+- **Fix:** when the terminal state is seen, read events once more, then send `end`. That is enough because `Transition` + `AppendEvent` commit in one transaction (`investigation/events.go`): if the terminal state is visible, so is its event.
+- **Verification:** new `TestSSE_TerminalBetweenReadAndCheckStillSendsEvent` commits the cancel inside the window through the new `Server.AfterEventRead` seam. It failed deterministically before the fix ("end arrived without the terminal status event") and passes after. `-run TestSSE -count=5`: ok. The full httpapi package and full backend suite: ok.
+- **Prevention:** a stream that ends on a state check must drain events committed with that state first. Race fixes get a deterministic seam test, not a sleep (Rule 7.6).
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
@@ -1990,6 +2093,98 @@ These are the important decisions already made in design doc v3.0. They are the 
   4. `business_assertion_failed` adds nothing in v1. Its meaning per route isn't defined in any contract, so using it would be a guess.
 - **Consequence:** Kiro replaces the placeholder `AppEvent{Type}` (only `hasPanicEvent` in `judge/run.go` changes, per K-RES-003) and updates the R5.8 test from `{"type":"panic"}` to a real SDK event shape. That is a test-data change, not a weaker test, and it needs the user's OK under Rule 7.1 (Kiro should say so in its K-RES).
 - **Affects:** J04, K-DEC-005, Kiro's `backend/internal/judge`, R5.8 in `.kiro/specs/patch-court-trial/requirements.md`
+
+### DEC-037 — Groq is the LLM provider for live mode (OD-02)
+- **Date / Day:** 2026-11-27 / session 6
+- **Category:** Technology
+- **Decided by:** user ("Groq?", then "make the env file, I will write the Groq key in it")
+- **Status:** ACCEPTED
+- **Context:** OD-02 was open. The user's Kiro credits pay for Kiro, the development tool, not a model API the agent service can call (design §12.3 keeps the two apart; not verified against Kiro's current terms).
+- **Options considered:** Anthropic API (pay per use), AWS Bedrock (named in §4.2; needs AWS billing), Groq (OpenAI-compatible API, free tier), replay only (keyless; D09 shown as SCRIPTED).
+- **Decision:** Groq for `LLM_MODE=live`, temperature 0. Replay stays the default and the demo mode.
+  - The key is `GROQ_API_KEY` in the gitignored `.env`. Compose passes it only to the agents service; the worker never sees it.
+  - `.env` holds only the agent settings. Copying all of `.env.example` would override compose's dev tokens (`TM_ADMIN_TOKEN`, `TM_INGEST_TOKEN`) that the deploy scripts use.
+  - `.env.example` replaces the unused `LLM_API_KEY` with `GROQ_API_KEY`.
+- **Consequence:**
+  - Codex C12: a Groq provider adapter in `agents/`. Its tests use a fake HTTP server, never the real API.
+  - Not verified yet, and to check against Groq's docs before C12: the model to use, free-tier limits, JSON mode and `seed` support.
+  - D09 can come from a real Groq run, labelled `live-recorded` with the exact model in `recording.model`. The README must name the model and sample size for any measured number (PD-36).
+  - Until C12 lands, live mode answers `PROVIDER_UNAVAILABLE` ("provider not configured"), so it fails closed.
+- **Verification:** `git check-ignore -v .env` → ignored by `.gitignore:2`. `docker compose config`: agents gets `LLM_PROVIDER: groq` and `GROQ_API_KEY`, and `TM_ADMIN_TOKEN` stays `dev-admin-token`. In the running containers the agents service shows provider `groq`, mode `replay`, no key yet; the worker has no `GROQ` variable.
+- **Affects:** OD-02, A07, D09, X07, `.env.example`, `docker-compose.yml`, Codex C12
+
+### DEC-038 — Trial time: one sandbox per slot per repeat, database swap per case (design §35.2, N-1)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Architecture / sandbox
+- **Decided by:** user ("improve the design using those numbers"), on Claude Code's analysis
+- **Status:** ACCEPTED (design). Implementation is roadmap S09.
+- **Context:** measured 5.99 s per warm run (RES-034). One attempt is 60–66 runs, so about 180–200 s on 2 sandboxes. The headline demo's 2 attempts overrun the 5-minute cap (§33.15). Kiro's RQ-7 raised the same thing.
+- **Options considered:** fewer repeats or cases (rejected: it weakens the verdict); more sandboxes (rejected: the 2-sandbox cap and host load); a longer cap (rejected: §33.15); reuse the app per repeat and swap only the DB (chosen; §33.6 already allows it for stateless services).
+- **Decision:**
+  - The app and runner start once per slot per repeat.
+  - Before each case: a fixed DB name, terminate the app's connections, drop, rename the next pool clone to that name, then a readiness round trip. Any failure is an infrastructure ERROR.
+  - Case order rotates per repeat, so leaks show up as NONDETERMINISTIC.
+  - A patch that adds package-level state, `sync.*`, `init()` or a `go` statement makes that attempt restart the app per case.
+  - An attempt starts only if its measured estimate fits the remaining budget.
+- **Consequence:** the estimate is about 64 s per attempt. It must not be quoted until measured (n ≥ 20). Clones are created serially; pool depth is 4 per investigation.
+- **Affects:** §32.7, §33.6, §35.2, S09, J03, J05 (Kiro), RQ-7
+
+### DEC-039 — State what 3 repeats can detect (design §35.3, N-2)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Judge rules / honesty
+- **Decided by:** user, on Claude Code's analysis
+- **Status:** ACCEPTED. Implementation is roadmap J10.
+- **Decision:** keep 3 repeats. The certificate carries `repeat_policy` (repeats 3, detects failure rate ≥ 0.63 at 95% confidence, independence assumed, order rotated). The README and verdict details say that rarer flakes can be missed. Disagreement is reported as counts.
+- **Affects:** §33.5, §35.3, J08 certificate, U06, README
+
+### DEC-040 — Measured results are k of n with exact 95% intervals (design §35.4, N-3)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Honesty / evaluation
+- **Decided by:** user, on Claude Code's analysis
+- **Status:** ACCEPTED
+- **Decision:**
+  - Rates are reported as k of n with a two-sided Clopper–Pearson 95% interval (0 of 7 → 0–41%).
+  - Golden (Judge) and live (system) results are never pooled.
+  - "p95" only for n ≥ 20, using nearest rank.
+  - This strengthens PD-36 and doesn't change it.
+- **Affects:** §32.11, §33.23, §34.9, X07, README
+
+### DEC-041 — The agent budget counts provider requests, with a per-call allowance (design §35.5, N-4)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** API/contract, budget
+- **Decided by:** user, on Claude Code's analysis
+- **Status:** ACCEPTED (design). Contract change, Codex and Kiro work are roadmap A09.
+- **Context:** one agent call can send up to 6 provider requests (RES-058), so up to 30 per trial against an undefined "12 agent calls including retries".
+- **Decision:**
+  - One unit is one provider request sent; a replay response counts as 1.
+  - The worker reserves min(6, remaining) and sends it as `meta.max_provider_requests`. The service never exceeds it and fails with `PROVIDER_REQUEST_CAP_REACHED`.
+  - The response reports `meta.provider_requests`. The worker charges max(1, used) and refunds the rest; a lost response keeps the whole allowance charged.
+  - The cap stays 12.
+- **Affects:** §33.15, §35.5, `contracts/agent-io.schema.json`, Codex (service), Kiro J09
+
+### DEC-042 — Canonical digests keep exact number text (design §35.6, N-5)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Data model / replay keys
+- **Decided by:** Claude Code (a bug in its own code), confirmed by the user's request
+- **Status:** ACCEPTED and DONE (RES-059)
+- **Decision:** `storage.CanonicalDigest` decodes with `UseNumber`. Integers above 2^53 no longer collide. Different spellings of a number give different digests, which is the safe direction: a miss, never a collision.
+- **Consequence:** the Detective key was unchanged on re-capture. Dev-DB payload digests of events with such numbers differ from the ones stored before.
+- **Affects:** `internal/storage/ids.go`, agentkey, agentclient, telemetry ingest, investigation start, project registration hash
+
+### DEC-043 — The 8-case cap selects branch-balanced, deterministically (design §35.7, N-6)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Judge rules
+- **Decided by:** user, on Claude Code's analysis. It answers Kiro's K5 question about which cases the cap drops.
+- **Status:** ACCEPTED (design). Kiro implements it in J02/K5 follow-up.
+- **Context:** Kiro's K5 keeps the first 8 accepted cases. 7 invalid + 3 valid received leaves 1 valid case, below the ≥ 3 per branch adequacy rule, so the verdict is UNPROVEN.
+- **Decision:**
+  - Alternate between contract branches (invalid, valid) until 8 are selected or a branch runs out.
+  - Within a branch, rotate across rules, in received order within each rule.
+  - Unselected cases are stored as `over_cap`.
+  - The selection is part of the frozen set hash.
+- **Also:** K-DEC-009 (a case may omit `error_code` or `outbound_calls`) is safe. The Judge always checks the contract rule's own expectations, and the case's stated values only add to them (Kiro `judge/run.go`, lines 199 and 226 on `d821134`).
+- **Affects:** §33.5, §33.15, §35.7, Kiro `internal/trial/validate.go`
+
 
 ## Open decisions added in v3.1
 
