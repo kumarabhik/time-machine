@@ -36,6 +36,11 @@ func main() {
 	}
 }
 
+// defaultLLMModel is the model the replay keys name when LLM_MODEL is unset (DEC-037, DEC-044).
+// It is committed, not read from .env, so a fresh keyless install computes the same keys as the
+// run that recorded the responses (review F-7). docker-compose.yml gives the agents the same value.
+const defaultLLMModel = "openai/gpt-oss-120b"
+
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -108,7 +113,7 @@ func run(log *slog.Logger) error {
 		Collector: stages.DefaultCollectorEnv(root),
 		Agents: &stages.AgentConfig{
 			Client: agents, LLMMode: env("LLM_MODE", "replay"),
-			Model:          agentkey.Model{Name: env("LLM_MODEL", "recorded"), MaxOutputTokens: 4000},
+			Model:          agentkey.Model{Name: env("LLM_MODEL", defaultLLMModel), MaxOutputTokens: 4000},
 			PromptVersions: map[string]string{"detective": "detective/v1", "defense": "defense/v1", "prosecutor": "prosecutor/v1"},
 			PolicyVersion:  "v3.1",
 			Deadline:       60 * time.Second,

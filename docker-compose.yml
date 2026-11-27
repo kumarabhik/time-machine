@@ -80,6 +80,8 @@ services:
       TM_MAX_SANDBOXES_PER_INVESTIGATION: ${TM_MAX_SANDBOXES_PER_INVESTIGATION:-2}
       TM_AGENTS_URL: http://agents:18090
       LLM_MODE: ${LLM_MODE:-replay}
+      # Part of every replay key; must equal the agents' model (DEC-044).
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
     volumes:
       - ./:/repo:ro
       - artifacts:/data/artifacts
@@ -119,7 +121,7 @@ services:
     environment:
       LLM_MODE: ${LLM_MODE:-replay}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
-      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
     volumes:
       # Idempotency results and the gateway log survive restarts (A08, A06).
