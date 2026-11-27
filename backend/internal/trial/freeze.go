@@ -85,19 +85,29 @@ func loadRows(ctx context.Context, q queryer, investigationID string) ([]Row, er
 // first freeze of an investigation wins: a later call changes nothing and returns the stored set.
 // The hash is computed from the stored rows, so every caller sees the same one.
 func Freeze(ctx context.Context, db *pgxpool.Pool, investigationID string, v Validated) (Frozen, error) {
-	var stored []Row
+	var f Frozen
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "prosecutor_tests:"+investigationID); err != nil {
-			return fmt.Errorf("lock: %w", err)
-		}
-		existing, err := loadRows(ctx, tx, investigationID)
-		if err != nil {
-			return err
-		}
-		if len(existing) > 0 {
-			stored = existing
-			return nil
-		}
+		var err error
+		f, err = FreezeTx(ctx, tx, investigationID, v)
+		return err
+	})
+	if err != nil {
+		return Frozen{}, err
+	}
+	return f, nil
+}
+
+// FreezeTx is Freeze inside the caller's transaction, for a stage that must write everything in
+// the worker's completion transaction: if that transaction is rolled back, nothing stays.
+func FreezeTx(ctx context.Context, tx pgx.Tx, investigationID string, v Validated) (Frozen, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "prosecutor_tests:"+investigationID); err != nil {
+		return Frozen{}, fmt.Errorf("trial: freeze cases: lock: %w", err)
+	}
+	stored, err := loadRows(ctx, tx, investigationID)
+	if err != nil {
+		return Frozen{}, err
+	}
+	if len(stored) == 0 {
 		for _, c := range v.Cases {
 			status, reason := "accepted", any(nil)
 			if !c.Accepted {
@@ -114,14 +124,12 @@ func Freeze(ctx context.Context, db *pgxpool.Pool, investigationID string, v Val
 			if _, err := tx.Exec(ctx, `INSERT INTO prosecutor_tests (id, investigation_id, case_id, case_json, visibility, status, reject_reason, contract_rule)
 				VALUES ($1, $2, $3, $4, 'visible', $5, $6, $7)`,
 				storage.StableID("pt", investigationID, c.CaseID), investigationID, c.CaseID, caseJSON, status, reason, rule); err != nil {
-				return fmt.Errorf("insert case %s: %w", c.CaseID, err)
+				return Frozen{}, fmt.Errorf("trial: freeze cases: insert case %s: %w", c.CaseID, err)
 			}
 		}
-		stored, err = loadRows(ctx, tx, investigationID)
-		return err
-	})
-	if err != nil {
-		return Frozen{}, fmt.Errorf("trial: freeze cases: %w", err)
+		if stored, err = loadRows(ctx, tx, investigationID); err != nil {
+			return Frozen{}, err
+		}
 	}
 	return frozenOf(stored)
 }

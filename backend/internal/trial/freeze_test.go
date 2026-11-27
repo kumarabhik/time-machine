@@ -6,10 +6,12 @@ package trial
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"timemachine/backend/internal/testdb"
@@ -292,6 +294,56 @@ func TestFrozen_ValidatedRebuildsTheAdequacyFromTheStoredRows(t *testing.T) {
 	t.Run("a contract that lacks a stored rule is an error, never a silent pass", func(t *testing.T) {
 		if _, err := loaded.Validated(contractOf(t, "payments-refund.yaml")); err == nil {
 			t.Error("rebuilding against another contract must fail")
+		}
+	})
+}
+
+// The prosecute stage freezes inside the worker's completion transaction: if that transaction
+// fails or is discarded (a lost lease, a cancel), no case may remain.
+func TestFreezeTx_FollowsTheCallersTransaction(t *testing.T) {
+	pool := seedInvestigations(t)
+	ctx := context.Background()
+	v := validate(t, goodSet()...)
+	t.Run("a rolled-back transaction leaves nothing", func(t *testing.T) {
+		boom := errors.New("lease lost")
+		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			if _, err := FreezeTx(ctx, tx, "inv_1", v); err != nil {
+				return err
+			}
+			return boom
+		})
+		if !errors.Is(err, boom) {
+			t.Fatalf("error = %v", err)
+		}
+		if n := rowCount(t, pool, "inv_1"); n != 0 {
+			t.Errorf("%d rows after a rollback, want 0", n)
+		}
+		if _, ok, _ := LoadFrozen(ctx, pool, "inv_1"); ok {
+			t.Error("nothing may be frozen after a rollback")
+		}
+	})
+	t.Run("a committed transaction stores the set and returns its hash", func(t *testing.T) {
+		var f Frozen
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			var err error
+			f, err = FreezeTx(ctx, tx, "inv_1", v)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		loaded, ok, err := LoadFrozen(ctx, pool, "inv_1")
+		if err != nil || !ok || loaded.Hash != f.Hash || len(f.Rows) != 6 {
+			t.Errorf("stored %+v, ok %v, err %v; returned %d rows, hash %s", loaded.Hash, ok, err, len(f.Rows), f.Hash)
+		}
+	})
+	t.Run("it agrees with Freeze", func(t *testing.T) {
+		g, err := Freeze(ctx, seedInvestigations(t), "inv_2", v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		loaded, _, _ := LoadFrozen(ctx, pool, "inv_1")
+		if g.Hash != loaded.Hash {
+			t.Errorf("Freeze and FreezeTx hash the same set differently: %s vs %s", g.Hash, loaded.Hash)
 		}
 	})
 }
