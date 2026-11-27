@@ -34,6 +34,7 @@ from agents.idempotency import (
 from agents.prosecutor import ProsecutorValidator, SemanticOutputError
 from agents.provider import (
     Provider,
+    ProviderCompletion,
     ProviderOutcomeUnknown,
     ProviderTransientError,
     ProviderUnavailableError,
@@ -195,8 +196,9 @@ class AgentService:
         try:
             output = await self._within_deadline(self._provider.generate(request), deadline)
             for retry_used in (False, True):
+                candidate, repair_input = self._response_candidate(output, role, request)
                 try:
-                    validated = response_model.model_validate(output)
+                    validated = response_model.model_validate(candidate)
                     if isinstance(request, ProsecutorRequest) and isinstance(
                         validated, ProsecutorResponse
                     ):
@@ -220,7 +222,7 @@ class AgentService:
                             replay_key=request.meta.replay_key,
                         ).model_dump(mode="json", exclude_none=True)
                     output = await self._within_deadline(
-                        self._provider.repair(request, output, str(exc)), deadline
+                        self._provider.repair(request, repair_input, str(exc)), deadline
                     )
                     continue
                 response = validated.model_dump(mode="json", exclude_none=True)
@@ -268,6 +270,32 @@ class AgentService:
                 retryable=False,
             ).model_dump(mode="json", exclude_none=True)
         raise AssertionError("Output validation loop did not return")
+
+    @staticmethod
+    def _response_candidate(
+        output: object,
+        role: str,
+        request: DetectiveRequest | DefenseRequest | ProsecutorRequest,
+    ) -> tuple[object, object]:
+        provider_completion = output if isinstance(output, ProviderCompletion) else None
+        model_output = provider_completion.output if provider_completion is not None else output
+        if not isinstance(model_output, dict):
+            return model_output, model_output
+
+        candidate = dict(model_output)
+        candidate["role"] = role
+        existing_meta = candidate.get("meta")
+        meta = dict(existing_meta) if isinstance(existing_meta, dict) else {}
+        meta["provenance"] = "LIVE"
+        meta["replay_key"] = request.meta.replay_key
+        if provider_completion is not None:
+            meta = {
+                "provenance": "LIVE",
+                "replay_key": request.meta.replay_key,
+                "model": provider_completion.model,
+            }
+        candidate["meta"] = meta
+        return candidate, model_output
 
     async def _within_deadline(self, call: Awaitable[T], deadline: float) -> T:
         remaining = deadline - self._clock.monotonic()

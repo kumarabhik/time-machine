@@ -7,6 +7,7 @@ import math
 import os
 import random
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
@@ -17,6 +18,7 @@ from agents.contracts_gen.agent_io import (
     DetectiveRequest,
     ProsecutorRequest,
 )
+from agents.response_schema import load_response_schema
 
 AgentRequest = DetectiveRequest | DefenseRequest | ProsecutorRequest
 T = TypeVar("T")
@@ -61,6 +63,14 @@ class Provider(Protocol):
     async def repair(
         self, request: AgentRequest, invalid_output: object, validation_error: str
     ) -> object: ...
+
+
+@dataclass(frozen=True)
+class ProviderCompletion:
+    """Model content plus trusted provider response metadata."""
+
+    output: object
+    model: str
 
 
 class FakeProvider:
@@ -150,11 +160,13 @@ class GroqProvider:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         prompts_dir: Path | None = None,
+        schema_path: Path | None = None,
     ) -> None:
         self._api_key = api_key.strip() if api_key else None
         self._model = model.strip() if model else None
         self._transport = transport
         self._prompts_dir = prompts_dir or Path(__file__).resolve().parents[2] / "prompts"
+        self._schema_path = schema_path
         self.temperature = 0.0
 
     async def generate(self, request: AgentRequest) -> object:
@@ -168,9 +180,12 @@ class GroqProvider:
             if isinstance(invalid_output, str)
             else json.dumps(invalid_output, ensure_ascii=False, sort_keys=True)
         )
+        response_schema = json.dumps(load_response_schema(request.role, self._schema_path))
         repair = (
             "The previous output failed service validation. Return a corrected JSON object only. "
-            f"Validation feedback: {validation_error}\nPrevious output (untrusted):\n{invalid_json}"
+            f"Validation feedback: {validation_error}\n"
+            f"Required response schema:\n{response_schema}\n"
+            f"Previous output (untrusted):\n{invalid_json}"
         )
         return await self._complete(request, repair=repair)
 
@@ -185,6 +200,10 @@ class GroqProvider:
             system_prompt = prompt_path.read_text(encoding="utf-8")
         except OSError as exc:
             raise ProviderUnavailableError("Groq prompt version is not configured.") from exc
+        try:
+            response_schema = load_response_schema(request.role, self._schema_path)
+        except RuntimeError as exc:
+            raise ProviderUnavailableError("Agent response schema is not configured.") from exc
 
         request_body = request.model_dump(mode="json", exclude_none=True)
         request_body.pop("meta", None)
@@ -203,7 +222,14 @@ class GroqProvider:
             "messages": messages,
             "temperature": 0,
             "seed": self.seed,
-            "response_format": {"type": "json_object"},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": f"{request.role}_response",
+                    "strict": True,
+                    "schema": response_schema,
+                },
+            },
         }
         if request.meta.max_output_tokens is not None:
             payload["max_completion_tokens"] = request.meta.max_output_tokens
@@ -218,6 +244,19 @@ class GroqProvider:
                     headers={"Authorization": f"Bearer {self._api_key}"},
                     json=payload,
                 )
+                if response.status_code == 400 and self._rejects_strict_schema(response):
+                    fallback_payload = dict(payload)
+                    schema_format = dict(payload["response_format"]["json_schema"])
+                    schema_format["strict"] = False
+                    fallback_payload["response_format"] = {
+                        "type": "json_schema",
+                        "json_schema": schema_format,
+                    }
+                    response = await client.post(
+                        self.endpoint,
+                        headers={"Authorization": f"Bearer {self._api_key}"},
+                        json=fallback_payload,
+                    )
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
             raise ProviderTransientError(
                 "Groq connection failed before request transmission."
@@ -253,16 +292,16 @@ class GroqProvider:
         try:
             output = json.loads(content)
         except json.JSONDecodeError:
-            return content
-        if isinstance(output, dict):
-            meta = output.get("meta")
-            if not isinstance(meta, dict):
-                meta = {}
-                output["meta"] = meta
-            meta["provenance"] = "LIVE"
-            meta["replay_key"] = request.meta.replay_key
-            meta["model"] = response_model
-        return output
+            output = content
+        return ProviderCompletion(output=output, model=response_model)
+
+    @staticmethod
+    def _rejects_strict_schema(response: httpx.Response) -> bool:
+        error_text = response.text.lower()
+        return any(
+            marker in error_text
+            for marker in ("schema", "json_schema", "response_format", "strict")
+        )
 
     @staticmethod
     def _retry_after_seconds(response: httpx.Response) -> float | None:
