@@ -1205,6 +1205,20 @@ These are the important decisions already made in design doc v3.0. They are the 
   - After RQ-12: `bash scripts/gen-contracts.sh` 43 passed, 0 failed; judge, trial and httpapi verdict/report tests ok; `agents/scripts/check.sh` 1 failed, 71 passed (the known C14 re-key failure, RES-062).
 - **Not done:** `-race` (ERR-004; Linux container only) and staticcheck (not installed), as for every earlier Kiro merge.
 
+### RES-064 — S09 built: reused sandboxes with a DB swap per case; one attempt measured (n = 19)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8). Claude Code.
+- **Outcome:** BUILT and tested. MEASURED with n = 19, one short of the n ≥ 20 acceptance (§35.4), so **S09 stays `[~]`** and no p95 is quoted.
+- **What exists:** `cmd/runner` `mock-case` and `request-mock`; `contracts/service.schema.json` `database.idle_recheck_ms` (payment-service 1000); `sandbox.Cloner.Swap` (terminate, rename to trash, rename fresh in, background drop); `replayengine.Slot` (DEC-048 quiet period, early swap, ErrSlotDead, ErrSlotUnsupported); `internal/caserun` (production `trial.CaseRunner`: 2 slots, one sandbox per slot per repeat, forward/reverse/seeded-shuffle order, AST stateful check leading to restart per case); worker wiring with `TrialInstalled` (RQ-8); cap 8 minutes (DEC-049).
+- **Evidence:** unit and Docker tests listed in commits `4c391a3` to `400f77c`. `go test -race -count=3` for caserun and runner in golang:1.26-bookworm: ok. Full replayengine Docker suite after the refactor: ok. Compose: check_isolation 15/0, e2e_reproduce COMPLETED / MATCHED.
+- **Measurement:** `TM_MEASURE=20 go test -run TestMeasureOneAttempt ./internal/caserun/`. Create route, 1 replay + 6 protected + 8 adversarial + 7 holdouts = 22 cases × 3 = 66 runs, 2 slots, clone pool 4, commit c0, Windows 11 + Docker Desktop laptop, 2026-11-27. The process was killed during attempt 20 (exit 4, the background task's limit), so 19 attempts completed:
+
+  | n | median (nearest rank) | min | max |
+  |---|---|---|---|
+  | 19 | **91.6 s** | 88.5 s | 170.9 s |
+
+  Raw, in order (s): 143.6, 170.9, 140.2, 95.5, 90.3, 96.2, 88.9, 91.2, 105.9, 91.0, 89.1, 92.4, 88.5, 95.1, 90.0, 95.2, 91.6, 90.2, 90.0. The first three ran while the laptop was still busy (image rebuilds and test runs just before), like the n = 1 tuning runs (148–174 s). Fresh sandbox per run was about 200 s (RES-034 arithmetic).
+- **Open:** one more run to reach n ≥ 20 (then p95); leftovers of the killed attempt 20 must be checked (test runs have no owner, so no reaper removes them); a full trial end to end needs Defense/Prosecutor recordings or a user-approved live run. Mutation note: dropping the quiet period survives the Docker test on this machine (observation already exceeds 1 s); `TestQuietLeftCountsFromTheSwapStart` pins the rule.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
