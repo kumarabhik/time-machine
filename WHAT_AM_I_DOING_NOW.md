@@ -24,6 +24,7 @@
   5. `internal/caserun` (new): production `trial.CaseRunner`: 2 slots, 3 repeats (forward, reverse, seeded shuffle), AST check for stateful patches leading to restart per case (fresh `ReplayScenario` per run), returns `[]judge.Run`.
   6. §35.8 tests: A inserts, B sees the template; zero-gap swap judged normally (ERR-038); stateful patch runs restart mode; order-dependent candidate disagrees across repeats.
   7. RQ-8 wiring in `cmd/worker` + `TrialInstalled`; then measure one attempt n ≥ 20.
+  - **Checkpoint:** steps 1–5 done and committed (`4c391a3` runner mock-case, `18c952b` idle_recheck_ms, `ad6bdb1` Cloner.Swap, `55b99a0` Slot, `6d61bba` caserun). `tm-runner` image rebuilt. Next: a caserun Docker test (real cases on c0 plus an order-dependent candidate that keeps state in /tmp, which the AST check cannot see), then step 7.
 - ERR-037 (OPEN): a request timeout under full-suite load; it matters for S09 (K-DEC-004 makes a "healthy" timeout FAIL).
 
 **Previous HANDOFF (written 2026-11-27, end of session 7):**
