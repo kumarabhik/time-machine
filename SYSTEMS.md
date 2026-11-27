@@ -2708,16 +2708,6 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Consequence:** the README must say which agent built which part; work before this date stays attributed to the agent that did it. `docs/KIRO_LOG.md` records the takeover.
 - **Affects:** docs/WORK_SPLIT.md, DEC-024, DEC-045, docs/KIRO_STATUS.md
 
-### DEC-051 — Codex takes ownership of courtroom screens U04-U06
-- **Date / Day:** 2026-11-28 / calendar Day 4
-- **Category:** Process
-- **Decided by:** user
-- **Status:** ACCEPTED
-- **Context:** DEC-045 assigned U04-U06 to Kiro and U07/U08/U10 to Codex. After DEC-050 moved platform work to Kiro, the user-provided C18 prompt states that Codex now owns U04, U05 and U06; the user then asked Codex to do the next three prompts.
-- **Decision:** Codex owns the frontend screen work for U04 (courtroom live trial), U05 (split timeline), and U06 (verdict, report and certificate), including new screen-specific files and router integration. Kiro retains contracts, backend endpoints and generated client types; Codex requests missing API fields through its status file.
-- **Consequence:** `docs/WORK_SPLIT.md` records the ownership override. Keep U04-U06 work on `feat/codex-agents`; Kiro merges it only after the user's merge request.
-- **Affects:** DEC-045, DEC-050, docs/WORK_SPLIT.md, frontend U04-U06
-
 ## Open decisions added in v3.1
 
 | ID | Question | Options | Needed by | Status |
