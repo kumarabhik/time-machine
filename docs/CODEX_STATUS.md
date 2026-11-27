@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C12 complete - Groq live provider / A07, D09
-- Plan: C1 through C12 completed on `feat/codex-agents`; final C12 checks and result recorded below.
+- Step: ERR-036 fix complete - provider response schemas / A07, D09
+- Plan: C1 through C12 and the ERR-036 provider-schema follow-up are complete on `feat/codex-agents`; results are recorded below.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
 ## Requests to Claude Code
@@ -70,6 +70,23 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Fix:** Restored `UnavailableProvider.repair` to its class, removed the duplicate method, used the synchronous fake response factory, and fixed imports/types.
 - **Verification:** Focused Groq tests passed (**12 passed**); final `bash agents/scripts/check.sh` passed with **66 passed, 0 failed**.
 - **Prevention:** Keep provider implementations and test transport handlers independent of nested event loops; run the complete configured check script after changes.
+
+### C-RES-013 — ERR-036 Groq response-schema enforcement (A07, D09)
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE (live Groq verification intentionally left to the user)
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-err036 .` → exit 0; a container loaded the copied Detective contract schema successfully.
+- **Notes:** Role schemas derive from `contracts/agent-io.schema.json` with `role` and `meta` omitted; fixed objects require all contract properties and disallow extra fields, and optional fields are nullable. Open map/value schemas are preserved so cases retain contract semantics; if Groq rejects those or another schema keyword, the provider retries with `strict: false` and the identical schema. Repair messages include the schema. The service injects role and trusted LIVE metadata before validating with the generated Pydantic response model. Tests exercise success, fallback, repair, and service validation only through MockTransport; no real Groq request was made.
+
+### C-ERR-012 — ERR-036 schema helper formatting and lint findings
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent provider / A07, D09
+- **Status:** FIXED
+- **Symptom:** Initial checks found line-length and nested-condition style findings; the check script then stopped on a format-only difference in the nullable schema helper.
+- **Error output:** Ruff `E501` at `provider.py:186`; Ruff `SIM102` at `response_schema.py:115`; then `ruff format --check` reported `response_schema.py:115:8 File would be reformatted`.
+- **Root cause:** The schema text and nullable predicate needed Ruff's configured wrapping.
+- **Fix:** Extracted the serialized schema into a local variable, combined the predicate, and formatted the helper.
+- **Verification:** `bash agents/scripts/check.sh` → 23 files formatted, lint passed, strict Mypy passed for 13 files, pytest **72 passed, 0 failed**.
+- **Prevention:** Run the exact check script after formatting and schema-builder edits.
 
 ### C-RES-001 — C1 service skeleton (A01)
 - **Date / Day:** 2026-11-26 / calendar Day 2
