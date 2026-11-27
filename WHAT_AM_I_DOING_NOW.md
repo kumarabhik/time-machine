@@ -4,7 +4,7 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-27 (session 7) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
+**Last updated:** 2026-11-27 (session 8) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
 **Updated by:** Claude Code
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
@@ -12,7 +12,14 @@
 
 ## Now
 
-**HANDOFF for the next Claude Code session (written 2026-11-27, end of session 7). Start here after Rule 0.**
+**Session 8 (2026-11-27), Claude Code on main:**
+- [x] Step 1: Kiro J05 merged (`9ba6511`), J05 ticked (RES-063). K-RES-008 and K-DEC-011 copied into SYSTEMS.md.
+- [x] Step 2: RQ-12 (`7b6cbec`, DEC-046).
+- [x] Step 3: K-DEC-011 accepted (DEC-047). **Tell Kiro:** RQ-12 is on main (validate the whole stored document); fix the ignored JSON errors and the `panic` in `emptySetHash` (RES-063 review).
+- [~] Step 4: **S09** (`[~]` in ROADMAP). **Blocked on a user decision:** design §35.2 says the readiness probe after a DB swap makes a DB round trip, but the demo's `/healthz` never touches the database (`demo/payment-service-go/api/handler.go:26`), and the app's pgx pool re-checks a connection only after 1 s idle. A reused connection the swap killed would answer 500, which convicts a correct patch. Options: (A) swap as designed and wait out pgx's idle check before each case; (B) restart only the app container per case (network, runner, image kept; needs `stop` in the Docker proxy). Measure both, then ask.
+- ERR-037 (OPEN): a request timeout under full-suite load; it matters for S09 (K-DEC-004 makes a "healthy" timeout FAIL).
+
+**Previous HANDOFF (written 2026-11-27, end of session 7):**
 
 State:
 - main is at the commit that added this note. Nothing is pushed (push only when the user asks).
