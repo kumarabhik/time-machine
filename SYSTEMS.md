@@ -1841,6 +1841,23 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** `go test -count=1 ./internal/replayengine/` ok; `-count=3 -run TestScenarioDuplicateRefundCorrectCommit` ok.
 - **Prevention:** to decide in S09 (above).
 
+### ERR-038 — Design §35.2's DB swap makes the first request after a swap fail (false GUILTY risk)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
+- **Area / Roadmap ID:** Sandbox / S09, DEC-038
+- **Status:** OPEN (design decision needed from the user)
+- **Symptom:** §35.2 rule 2 says "the readiness probe must then complete a database round trip". The demo's `/healthz` returns `{"status":"ok"}` without touching the database (`demo/payment-service-go/api/handler.go:26`). The app's pgx pool re-checks a connection only after it has been idle about 1 s, so the first request after a fast swap reuses a connection the swap killed.
+- **Error output** (throwaway harness in the scratchpad: internal network, template clone, c0 app with the S02 flags, request to an unknown customer that must answer 404 after a DB read):
+  ```text
+  A-zero-gap (request, swap, request ms apart, inside one script):
+  AZ1 first=500 second=404   ... AZ10 first=500 second=404      (10 of 10)
+  A-fast (one-exec swap ~0.8 s, ~1.2 s idle): first_request=404 (15 of 15)
+  B (docker stop -t 2, swap, docker start, wait-ready): stop 574-906 ms, start+ready 1039-1403 ms, first_request=404 (10 of 10)
+  ```
+- **Root cause (verified):** the design assumed the readiness probe touches the database. It doesn't here, and nothing else flushes the app's dead connections. A 500 on a case would be judged FAIL, which convicts a correct patch.
+- **Fix:** not chosen yet. Options are in WHAT_AM_I_DOING_NOW.md (S09).
+- **Verification:** the same harness: zero-gap must give 404 on the first request N of N.
+- **Prevention:** a S09 integration test that runs two cases back to back on one slot with the shortest possible gap and expects the second case's first request to be judged normally.
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
