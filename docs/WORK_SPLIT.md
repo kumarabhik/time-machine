@@ -105,3 +105,10 @@ Errors that mean "infrastructure, no verdict": `sandbox.ErrInfra`, `inspector.Er
   - Requests also carry `idempotency_key` and `deadline_ms`.
 - **Who calls whom:** Claude Code's `internal/agentclient` is the only caller. Codex's tests call the service directly.
 - **Contract changes:** if Codex needs a field, it writes a request in `docs/CODEX_STATUS.md`. Claude Code changes `contracts/`, regenerates `contracts_gen`, and logs a `DEC-###`.
+
+## Update 2026-11-27 (DEC-045): bonus in parallel, UI split
+
+- **Codex** additionally owns the courtroom UI screens **U07** (counterfactual 3-timeline), **U08** (theme, a11y, reduced motion, provenance labels) and **U10** (plain-English verdict wiring) under `frontend/`, in files it creates for them. Kiro keeps U04, U05 and U06. Shared files (router, generated API types) are edited by the owner of the screen being added, one at a time; contract and API type changes stay with Claude Code.
+- **Codex** owns a new top-level `mcp/` folder for P2-02 (Time Machine MCP server, Node/TS). It talks to the API only.
+- **Claude Code** builds the production `trial.CaseRunner` as part of S09. Kiro's J03 adds repeats and the rotated order on top of it.
+- Bonus order per agent and the G3 hard stop: see DEC-045 in SYSTEMS.md.

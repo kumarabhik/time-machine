@@ -133,6 +133,8 @@ Shift the clock if you start later. Keep the block lengths.
 | C | Update the video (add branching + MCP scenes, keep < 3 min) · README + write-up · full demo 3× again | L05, L06 |
 | D | **Final submission by 18:00 IST → G5** · tag `v1.0-submission` · freeze the judge deploy | L06 |
 
+**DEC-045 (2026-11-27):** bonus (P2) work starts in parallel as soon as each agent's v1 critical-path items are done; G3 stays a hard stop. Days 9–10 become finishing days. Owners and order are in DEC-045.
+
 **Merge rule for Days 9–10:** P2 work merges into the submission only if the full E2E run still passes 3×. Otherwise submit `v1.0-rc` and keep the P2 work on its branch.
 
 ## After the hackathon
