@@ -205,6 +205,12 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` passed; **45 passed**.
 - **Prevention:** Rerun Ruff after import changes.
 
+### C-RES-015 - C15 sync after merge and regression checks
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE
+- **Evidence:** Merged `main` into `feat/codex-agents` with Git's `ort` strategy, no conflicts. `agents/scripts/check.sh` via Git Bash: Ruff format, 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. `mcp/` `npm test`: **4 passed, 0 failed**. `sdk/node/` `npm test`: **2 passed, 0 failed**. `sdk/python/` `uv run pytest -q`: **2 passed**. `frontend/` `npm run typecheck` passed; `npm run lint` passed; `npm run test`: **35 passed, 0 failed (8 files)**.
+- **Notes:** Initial `bash` invocation resolved to a missing WSL executable; reran with `C:\Program Files\Git\bin\bash.exe`. The first Vitest run, launched concurrently with the other checks, timed out starting 8 workers; reran after the other checks completed and all 35 tests passed. No Prettier command was run. C15 mentions DEC-051, but `SYSTEMS.md` and `docs/WORK_SPLIT.md` contain DEC-050 and no DEC-051 entry; ownership followed the explicit C15 prompt and existing DEC-050 update.
+
 ## Errors (C-ERR-###)
 
 ### C-ERR-001 — Initial C1 checks included generated code and async tests without a plugin
