@@ -137,13 +137,13 @@ export function CounterfactualPage() {
 }
 
 function RunStatus({ status }: { status: ResultsBundle['runs'][number]['status'] }) {
-  return <span role="status">{status === 'COMPLETED' ? '✓ Run completed' : `○ Run ${status.toLowerCase()}`}</span>
+  return <span data-state-badge role="status">{status === 'COMPLETED' ? '✓ Run completed' : `○ Run ${status.toLowerCase()}`}</span>
 }
 
 function StatusMark({ state }: { state: keyof typeof statePresentation }) {
   const presentation = statePresentation[state]
   return (
-    <span className="inline-flex items-center gap-1" aria-label={presentation.word}>
+    <span data-state-badge className="inline-flex items-center gap-1" aria-label={presentation.word}>
       <span aria-hidden="true">{presentation.icon}</span>
       <span>{presentation.word}</span>
     </span>

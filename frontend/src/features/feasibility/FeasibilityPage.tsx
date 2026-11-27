@@ -112,7 +112,7 @@ function Inputs({ report }: { report: FeasibilityReport }) {
               <th scope="row" className="py-2 font-mono font-normal">
                 {input.name}
               </th>
-              <td className={s.cls}>
+              <td data-state-badge className={s.cls}>
                 <span aria-hidden="true">{s.icon}</span> {s.word}
               </td>
               <td>{input.required ? 'Required' : input.on_code_path ? 'On the failing path' : 'Not used'}</td>

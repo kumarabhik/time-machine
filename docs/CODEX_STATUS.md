@@ -465,3 +465,8 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** UI DONE; live rejected-case/literal-warning details await Kiro's trial endpoint
 - **Evidence:** Vitest: **11 files, 46 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
 - **Notes:** Shows the deterministic headline and sentence, three evidence bullets, every ledger and certificate check, rejected visible cases with reasons when available, forbidden edits, literal warnings when returned, certificate hashes, production deployment status, PDF link, all seven dimensions under details, and a conditional repeat-policy sentence. Fixture and error states remain explicit. The missing live endpoint is requested above.
+### C-RES-023 — C21 theme, keyboard, reduced-motion and badge text finish (U08, §28.6)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE
+- **Evidence:** Vitest: **12 files, 48 passed, 0 failed**. `npm run typecheck` passed; `npm run lint` passed; `npm run build` passed.
+- **Notes:** Added a shared `data-state-badge` marker to verdict/state/provenance badges and a test that asserts every shared status, fidelity, data-source and provenance badge has readable text. Added keyboard-order coverage for the skip link and primary navigation. The Gothic theme, global visible-focus rule, and reduced-motion overrides were already present and remain active.

@@ -47,7 +47,7 @@ export function VerdictPage() {
         <div className={`courtroom-panel flex items-start gap-4 p-5 verdict-tone-${copy.tone}`}>
           <span className="text-3xl" aria-hidden="true">{copy.icon}</span>
           <div>
-            <h1 id="verdict-title" className="courtroom-heading text-3xl">{copy.headline}</h1>
+            <h1 data-state-badge id="verdict-title" className="courtroom-heading text-3xl">{copy.headline}</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6">{copy.meaning}</p>
           </div>
         </div>
@@ -105,7 +105,7 @@ export function VerdictPage() {
         {contractChecks && Object.keys(contractChecks).length > 0 && (
           <ul className="mt-3 space-y-1 text-sm">
             {Object.entries(contractChecks).sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => (
-              <li key={name} className="flex gap-2"><strong>{String(value)}</strong><span>{name}</span></li>
+              <li data-state-badge key={name} className="flex gap-2"><strong>{String(value)}</strong><span>{name}</span></li>
             ))}
           </ul>
         )}

@@ -80,7 +80,7 @@ function RunCard({ run }: { run: ResultsBundle['runs'][number] }) {
       <dl className="space-y-3 text-sm">
         <div>
           <dt className="text-xs text-parchment-dim">Run status</dt>
-          <dd role="status">{run.status}</dd>
+          <dd data-state-badge role="status">{run.status}</dd>
         </div>
         <div>
           <dt className="text-xs text-parchment-dim">Trusted outcome class</dt>

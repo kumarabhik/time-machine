@@ -81,12 +81,12 @@ function originLabel(payload: Record<string, unknown>): string {
 
 function StateLabel({ value }: { value: unknown }) {
   if (typeof value !== 'string' || !(value in stateWords)) {
-    return <span className="courtroom-state">○ State not reported</span>
+    return <span data-state-badge className="courtroom-state">○ State not reported</span>
   }
   const state = value as keyof typeof stateWords
   const presentation = stateWords[state]
   return (
-    <span className="courtroom-state" aria-label={`Case state: ${presentation.word}`}>
+    <span data-state-badge className="courtroom-state" aria-label={`Case state: ${presentation.word}`}>
       <span aria-hidden="true">{presentation.icon}</span> {presentation.word}
     </span>
   )
