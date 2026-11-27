@@ -3,6 +3,9 @@ package trial
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,6 +17,7 @@ import (
 	"timemachine/backend/internal/patch"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/queue"
+	"timemachine/backend/internal/storage"
 	"timemachine/backend/internal/worker"
 )
 
@@ -81,14 +85,80 @@ type Config struct {
 }
 
 // Deps is the trial stage set.
-type Deps struct{}
+type Deps struct {
+	cfg  Config
+	val  *Validator
+	docs *judge.DocumentValidator
+}
 
 // New reads the schemas under RepoRoot and returns the stage set.
-func New(cfg Config) (*Deps, error) { return nil, errors.New("trial: New not implemented") }
+func New(cfg Config) (*Deps, error) {
+	switch {
+	case cfg.Pool == nil:
+		return nil, errors.New("trial: no database pool")
+	case cfg.Agents == nil:
+		return nil, errors.New("trial: no agent service")
+	case cfg.RepoRoot == "":
+		return nil, errors.New("trial: no repo root")
+	}
+	if cfg.Clock == nil {
+		cfg.Clock = time.Now
+	}
+	if cfg.NewID == nil {
+		cfg.NewID = storage.NewID
+	}
+	if cfg.Caps.Investigation <= 0 {
+		cfg.Caps.Investigation = 300 * time.Second
+	}
+	if cfg.Agent.Deadline <= 0 {
+		cfg.Agent.Deadline = 120 * time.Second
+	}
+	if cfg.Files == nil {
+		cfg.Files = func(ctx context.Context, dir, sha string) (patch.Files, error) {
+			return patch.FromRepository(ctx, dir, sha)
+		}
+	}
+	read := func(name string) ([]byte, error) {
+		b, err := os.ReadFile(filepath.Join(cfg.RepoRoot, "contracts", name))
+		if err != nil {
+			return nil, fmt.Errorf("trial: %w", err)
+		}
+		return b, nil
+	}
+	agentIO, err := read("agent-io.schema.json")
+	if err != nil {
+		return nil, err
+	}
+	suite, err := read("case-suite.schema.json")
+	if err != nil {
+		return nil, err
+	}
+	verdict, err := read("verdict.schema.json")
+	if err != nil {
+		return nil, err
+	}
+	val, err := NewValidator(agentIO, suite)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := judge.NewDocumentValidator(verdict)
+	if err != nil {
+		return nil, err
+	}
+	return &Deps{cfg: cfg, val: val, docs: docs}, nil
+}
 
 // Handler runs one trial job, dispatching on the lease's StageID.
 func (d *Deps) Handler() worker.Handler {
 	return func(ctx context.Context, l *queue.Lease) (worker.Result, error) {
-		return worker.Result{}, errors.New("trial: Handler not implemented")
+		switch l.StageID {
+		case "", StageDefense:
+			return d.defense(ctx, l)
+		case StageProsecute:
+			return d.prosecute(ctx, l)
+		case StageVerify:
+			return d.verify(ctx, l)
+		}
+		return worker.Result{}, worker.Permanent(fmt.Errorf("trial: unknown stage %q", l.StageID))
 	}
 }

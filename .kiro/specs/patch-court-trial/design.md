@@ -295,10 +295,6 @@ Event types are from `InvestigationEvent.event_type`: `agent_message` (payload: 
 
 ```go
 type Agents interface { Do(context.Context, agentclient.Call) (agentclient.Response, error) } // *agentclient.Client
-type Scenarios interface {                                                                    // *stages.Deps (RQ-1)
-    Scenario(manifest.Manifest, *queue.Lease) (replayengine.Scenario, error)
-    MockPlan(manifest.Manifest) (*mockrec.Plan, error)
-}
 type CaseRunner interface { Run(context.Context, RunRequest) ([]judge.Run, error) }          // J03: three fresh repeats per case
 type RunRequest struct { Lease *queue.Lease; Reg project.Registration; Manifest manifest.Manifest; Commit string; Overlay map[string][]byte; Cases []judge.Case }
 
@@ -306,7 +302,7 @@ func New(Config) (*Deps, error)      // reads the three schemas under RepoRoot; 
 func (d *Deps) Handler() worker.Handler
 ```
 
-`Config` carries the pool, the registrations, `RepoRoot`, `Agents`, `AgentConfig` (LLM mode, model, prompt versions, policy version, deadline), `Scenarios`, `Runner`, `Files` (default: `patch.FromRepository`), `Clock`, `NewID` and `Caps`. The worker wires it as `handlers[stages.JobTrial] = trial.Handler()` and sets `TrialInstalled` (RQ-8). `trial` does not import `stages`; the wiring passes `*stages.Deps` as `Scenarios`.
+`Config` carries the pool, the registrations, `RepoRoot`, `Agents`, `AgentConfig` (LLM mode, model, prompt versions, policy version, deadline), `Runner`, `Files` (default: `patch.FromRepository`), `Clock`, `NewID` and `Caps`. The worker wires it as `handlers[stages.JobTrial] = trial.Handler()` and sets `TrialInstalled` (RQ-8). `trial` does not import `stages`. The baseline scenario builder and mock plan (`*stages.Deps`, RQ-1) are the case runner's dependency (J03), not the trial's: the trial turns the original failing scenario into a case (`R0`), and the runner turns every case into a replay.
 
 Stage details that §10.1 leaves open:
 

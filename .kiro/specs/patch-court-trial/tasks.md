@@ -83,13 +83,13 @@ Requirements: `requirements.md` (R1 to R9, rules FC-01 to FC-14). Design: `desig
   - [ ] 6.6 Count experiments from `sandbox_runs` until RQ-5 is done; record tokens from response metadata (R7.8).
 
 - [ ] 7. J05: the trial job (K8). Requirements: R6, R7, R8
-  - [ ] 7.0 (K-DEC-011) `trial.New(Config)` and the interfaces `Agents`, `Scenarios`, `CaseRunner`, `Files` (design 10.4); the case runner is J03 and the budget is J09, both injected or interim.
-  - [ ] 7.1 `Handler()` dispatch on `lease.StageID`; wrong-state check is `worker.Permanent`.
-  - [ ] 7.2 `defense` stage: reserve, call the Defense, apply the patch, store the patch, rejected patch gets a GUILTY verdict.
-  - [ ] 7.3 `prosecute` stage: call the Prosecutor with the first candidate's diff, validate, freeze, Move to VALIDATING.
-  - [ ] 7.4 `verify` stage: re-apply and check the tree hash, run all cases, `judge.Evaluate`, write the verdict.
-  - [ ] 7.5 Transitions and next jobs (design 10.1 table), idempotent enqueue keys.
-  - [ ] 7.6 Events `agent_message`, `patch`, `case_result`, `verdict`, `budget` with provenance and recording origin (R6.8).
-  - [ ] 7.7 Failure paths: `RECORDED_RESPONSE_UNAVAILABLE`, budget stop, cancel race, lease loss, infra error.
-  - [ ] 7.8 End-to-end test on tm-db with a fake agent service and a fake runner: attempt 1 GUILTY (the double-credit fake fix), attempt 2 PROVEN; separately UNPROVEN ends the loop, and three GUILTY end in UNRESOLVED.
+  - [x] 7.0 (K-DEC-011) `trial.New(Config)` and the interfaces `Agents`, `Scenarios`, `CaseRunner`, `Files` (design 10.4); the case runner is J03 and the budget is J09, both injected or interim.
+  - [x] 7.1 `Handler()` dispatch on `lease.StageID`; wrong-state check is `worker.Permanent`.
+  - [x] 7.2 `defense` stage: reserve, call the Defense, apply the patch, store the patch, rejected patch gets a GUILTY verdict.
+  - [x] 7.3 `prosecute` stage: call the Prosecutor with the first candidate's diff, validate, freeze, Move to VALIDATING.
+  - [x] 7.4 `verify` stage: re-apply and check the tree hash, run all cases, `judge.Evaluate`, write the verdict.
+  - [x] 7.5 Transitions and next jobs (design 10.1 table), idempotent enqueue keys.
+  - [x] 7.6 Events `agent_message`, `patch`, `case_result`, `verdict`, `budget` with provenance and recording origin (R6.8).
+  - [x] 7.7 Failure paths: `RECORDED_RESPONSE_UNAVAILABLE`, budget stop, cancel race, lease loss, infra error.
+  - [x] 7.8 End-to-end test on tm-db with a fake agent service and a fake runner: attempt 1 GUILTY (the double-credit fake fix), attempt 2 PROVEN; separately UNPROVEN ends the loop, and three GUILTY end in UNRESOLVED.
   - [ ] 7.9 Hand-off: confirm RQ-1, RQ-2, RQ-8 and RQ-10 in `docs/KIRO_STATUS.md` and tell the user that Claude Code can register `trial.Handler()` and set `TrialInstalled`.

@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"timemachine/backend/internal/judge"
 	"timemachine/backend/internal/patch"
 	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/replayengine"
-	"timemachine/backend/internal/judge"
 	"timemachine/backend/internal/worker"
 )
 
