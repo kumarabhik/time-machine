@@ -225,6 +225,22 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     check("AgentError IDEMPOTENCY_KEY_REUSED validates (DEC-033)",
           lambda: assert_valid(loaded["agent_io"], reused))
 
+    # A09 (DEC-041, DEC-052): the budget counts provider requests. The worker sends an allowance,
+    # the service reports what it used, and running out is its own error code.
+    allowance_request = copy.deepcopy(detective_request)
+    allowance_request["meta"]["max_provider_requests"] = 6
+    check("request with max_provider_requests 6 validates (DEC-041)",
+          lambda: assert_valid(loaded["agent_io"], allowance_request))
+    check("request without max_provider_requests still validates (DEC-052: absent means 6)",
+          lambda: assert_valid(loaded["agent_io"], detective_request))
+    used_response = copy.deepcopy(agent_examples[0])
+    used_response["meta"]["provider_requests"] = 0
+    check("response with provider_requests 0 validates (a replay hit, DEC-041)",
+          lambda: assert_valid(loaded["agent_io"], used_response))
+    cap_reached = {"error_code": "PROVIDER_REQUEST_CAP_REACHED", "message": "allowance of 2 provider requests used"}
+    check("AgentError PROVIDER_REQUEST_CAP_REACHED validates (DEC-041)",
+          lambda: assert_valid(loaded["agent_io"], cap_reached))
+
     # RQ-12 (DEC-046): the stored verdict document carries the scope sentence and the certificate
     # that GET /report and /certificate.pdf read, so the whole stored document validates.
     certificate_example = {
@@ -307,6 +323,17 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
         # DEC-033: Prosecutor ids stay P<n>; human suite ids PT/PR/H/HR are not Prosecutor ids.
         ("prosecutor case with a protected-suite id is rejected", loaded["agent_io"],
          mutated(agent_examples[2], lambda d: d["cases"][0].__setitem__("case_id", "PT1"))),
+        # A09 (DEC-041): the allowance is 1 to 6 provider requests; the reported count is >= 0.
+        ("request with max_provider_requests 0 is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].__setitem__("max_provider_requests", 0))),
+        ("request with max_provider_requests 7 is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].__setitem__("max_provider_requests", 7))),
+        ("request with a string max_provider_requests is rejected", loaded["agent_io"],
+         mutated(detective_request, lambda d: d["meta"].__setitem__("max_provider_requests", "2"))),
+        ("response with negative provider_requests is rejected", loaded["agent_io"],
+         mutated(agent_examples[0], lambda d: d["meta"].__setitem__("provider_requests", -1))),
+        ("AgentError with an unknown code is still rejected", loaded["agent_io"],
+         {"error_code": "BUDGET_FEELS_LOW", "message": "x"}),
     ]
     for name, schema, doc in negatives:
         check(name, lambda schema=schema, doc=doc: assert_invalid(schema, doc))

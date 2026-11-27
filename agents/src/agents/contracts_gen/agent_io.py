@@ -71,6 +71,12 @@ class RequestMeta(BaseModel):
         pattern='^sha256:[0-9a-f]{64}$',
     )
     max_output_tokens: int | None = Field(None, ge=1)
+    max_provider_requests: int | None = Field(
+        None,
+        description="The worker's reserved allowance for this call, in provider HTTP requests actually sent (generate, repair and transport retries share it). The service never sends more and fails with PROVIDER_REQUEST_CAP_REACHED when it runs out (design §35.5, DEC-041). Absent means the per-call maximum, 6 (DEC-052).",
+        ge=1,
+        le=6,
+    )
 
 
 class Provenance(Enum):
@@ -272,6 +278,7 @@ class ErrorCode(Enum):
     PROVIDER_UNAVAILABLE = 'PROVIDER_UNAVAILABLE'
     TOKEN_CAP_REACHED = 'TOKEN_CAP_REACHED'
     IDEMPOTENCY_KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED'
+    PROVIDER_REQUEST_CAP_REACHED = 'PROVIDER_REQUEST_CAP_REACHED'
 
 
 class AgentError(BaseModel):
@@ -295,6 +302,11 @@ class ResponseMeta(BaseModel):
     output_tokens: int | None = Field(None, ge=0)
     repair_retry_used: bool | None = None
     latency_ms: int | None = Field(None, ge=0)
+    provider_requests: int | None = Field(
+        None,
+        description='Provider HTTP requests this call actually sent; 0 for a replay hit (design §35.5, DEC-041). The worker charges max(1, provider_requests); when it is absent the worker charges the whole allowance (fail closed, DEC-052).',
+        ge=0,
+    )
     recording: Recording | None = None
 
 
