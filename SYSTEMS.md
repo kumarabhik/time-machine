@@ -1017,6 +1017,17 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Full backend `go test ./... -count=1` with both databases: **24 packages ok, exit 0**. `gofmt -l` clean, `go vet` clean on the changed packages.
 - **Notes:** existing dev-DB telemetry rows keep their old payload digests. An identical re-sent event with a number above 2^53, or a number written like `1.0`, would now be seen as a changed payload. This only touches dev data; there is no production data.
 
+### RES-060 — First real Groq call (live mode, fail-closed); Kiro K5 cap follow-up verified
+- **Date / Day:** 2026-11-27 / calendar Day 3. Claude Code, on the user's "yes run".
+- **Outcome:** PARTIAL. The live path works end to end and fails closed, but no usable live answer yet (ERR-036). D09 stays open.
+- **Evidence:**
+  - With `LLM_MODE=live` on the worker and agents (temporary; reset to replay right after), the demo investigation sent a real Detective call to Groq (`openai/gpt-oss-120b`). The gateway log shows `latency_ms 5757`, outcome `SCHEMA_INVALID_AFTER_RETRY`.
+  - The investigation ended **FAILED** with "analyze failed: agent service: SCHEMA_INVALID_AFTER_RETRY". No bad answer was used.
+  - One diagnostic call with a synthetic 2-evidence request showed the reason (ERR-036).
+  - Total real Groq requests this session: 3 (2 from the investigation, 1 diagnostic).
+  - Kiro `8ae3f49` (DEC-043): verified in a detached temporary worktree, removed afterwards; Kiro's worktree and branch are untouched. judge 74/186, patch 26/101, trial 31/86 top-level/subtests passed, 0 failed, 0 skipped; gofmt and vet clean. `selectBalanced` matches the rule. K-DEC-010's reading is right, and the DEC-043 and §35.7 wording are clarified to match.
+- **Open finding (Claude Code):** the worker builds the replay key with `Model.Name = env LLM_MODEL` (default `recorded`), and compose does not pass `LLM_MODEL` to the worker. A live-recorded response would then be keyed as model `recorded`, not the model that produced it (§33.14: the key covers the model configuration). Fix before D09 is recorded.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1604,6 +1615,27 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** new `TestSSE_TerminalBetweenReadAndCheckStillSendsEvent` commits the cancel inside the window through the new `Server.AfterEventRead` seam. It failed deterministically before the fix ("end arrived without the terminal status event") and passes after. `-run TestSSE -count=5`: ok. The full httpapi package and full backend suite: ok.
 - **Prevention:** a stream that ends on a state check must drain events committed with that state first. Race fixes get a deterministic seam test, not a sleep (Rule 7.6).
 
+### ERR-036 — Live Detective output from Groq fails the response schema
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Status:** OPEN. Owner: Codex (prompts and provider, `agents/`).
+- **Seen as:** gateway log `outcome SCHEMA_INVALID_AFTER_RETRY` for the first live Detective call. The diagnostic call printed 32 validation errors, for example:
+  ```
+  role                         Field required
+  hypotheses.0.id              Field required
+  hypotheses.0.hypothesis      Field required
+  hypotheses.0.observation     Field required
+  hypotheses.0.experiment      Field required
+  hypotheses.0.cause           Extra inputs are not permitted
+  ```
+  The model returned its own shape (`observations`, `hypotheses[].cause`) and no `role`.
+- **Root cause:** `agents/prompts/detective/v1.md` says "Return JSON matching the DetectiveResponse schema", but the schema is never sent. The provider uses `response_format: json_object`, which only guarantees some JSON object. The repair message carries the error text but not the schema, so the second try fails too. Defense and Prosecutor prompts have the same gap.
+- **Fix (proposed for Codex C13):**
+  - Send each role's response schema to Groq as `response_format: {type: json_schema, json_schema: {name, strict, schema}}`. Groq's docs list `openai/gpt-oss-120b` for strict mode, which uses constrained decoding (https://console.groq.com/docs/structured-outputs, read 2026-11-27).
+  - Strict mode needs every property required and `additionalProperties: false`, so derive a strict-compatible schema from `contracts/agent-io.schema.json`, leaving out `meta` (the service sets it). If strict rejects a keyword, use best-effort (`strict: false`) with the same schema.
+  - Have the service set `role`.
+  - The service's own validation stays authoritative.
+- **Verification (to do):** one live Detective call returns a valid `DetectiveResponse`; Groq tests use MockTransport only.
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
@@ -2178,7 +2210,8 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Status:** ACCEPTED (design). Kiro implements it in J02/K5 follow-up.
 - **Context:** Kiro's K5 keeps the first 8 accepted cases. 7 invalid + 3 valid received leaves 1 valid case, below the ≥ 3 per branch adequacy rule, so the verdict is UNPROVEN.
 - **Decision:**
-  - Alternate between contract branches (invalid, valid) until 8 are selected or a branch runs out.
+  - Alternate between contract branches, invalid first. When one runs out, keep taking from the other until 8 are selected (wording clarified 2026-11-27 after Kiro's K-DEC-010, which read it this way).
+  - **Implemented** by Kiro in `8ae3f49` (not merged). Claude Code verified it in a detached temporary worktree: judge 74/186, patch 26/101, trial 31/86 top-level/subtests passed, 0 failed, 0 skipped; gofmt and vet clean; `selectBalanced` read and matches this rule.
   - Within a branch, rotate across rules, in received order within each rule.
   - Unselected cases are stored as `over_cap`.
   - The selection is part of the frozen set hash.

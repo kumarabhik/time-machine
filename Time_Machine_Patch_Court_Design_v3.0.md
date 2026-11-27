@@ -3617,7 +3617,8 @@ One agent call can send 1 request plus 1 repair, each with up to 3 transport att
 With a cap of 8 and an adequacy rule of at least 3 accepted cases per branch (§33.5), "keep the first 8 received" can keep 8 invalid-branch cases and leave the valid branch with none. The verdict is then UNPROVEN, even when the Prosecutor wrote good valid-branch cases as its 9th and 10th.
 
 **Rule:**
-- After validation, group the accepted cases by contract branch (invalid, valid). Take cases alternately from the branches until 8 are selected or a branch runs out.
+- After validation, group the accepted cases by contract branch (invalid, valid). Take cases alternately from the branches, invalid first. When one branch runs out, keep taking from the other, until 8 are selected or none are left (K-DEC-010).
+- The Prosecutor response schema already allows at most 8 cases, so today the cap only matters if that limit is raised or cases come from more than one call.
 - Within a branch, rotate across its contract rules, in received order within each rule.
 - Unselected cases are stored with the reason `over_cap`.
 - The selection is deterministic and is part of the frozen set and its hash (§32.8).
