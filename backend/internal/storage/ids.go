@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -31,8 +32,12 @@ func CanonicalDigest(v any) (string, error) {
 		return "", fmt.Errorf("canonical json: %w", err)
 	}
 	// Re-decode into a generic value so struct and map encodings of the same data agree.
+	// UseNumber keeps each number's exact text: a float64 round trip would make integers
+	// above 2^53 collide (design §35.6, DEC-042).
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
 	var generic any
-	if err := json.Unmarshal(b, &generic); err != nil {
+	if err := dec.Decode(&generic); err != nil {
 		return "", fmt.Errorf("canonical json: %w", err)
 	}
 	b, err = json.Marshal(generic)
