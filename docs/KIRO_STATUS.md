@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `K-` IDs.
 
 ## Now
 
-- Step: K5 done (2026-11-26): spec task 4, case validation, freeze and sealed suites (`backend/internal/trial/`), plus the two K-DEC-008 conditions in `patch`. `go test ./internal/judge/ ./internal/patch/ ./internal/trial/`: judge 74, patch 26, trial 22 top-level tests passed, 0 failed, 0 skipped. Next: K6 (spec task 5, repeats), when the user says so.
-- Last command: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with `TM_TEST_DATABASE_URL` set: judge top-level 74 passed, subtests 186; patch top-level 26, subtests 101; trial top-level 22, subtests 82; 0 failed, 0 skipped. Details in K-RES-006.
+- Step: K5 follow-up done (2026-11-27): the 8-case cap is branch-balanced (DEC-043, K-DEC-010). main merged first (v3.2, DEC-038 to DEC-043). Next: K6 (J03, repeats) waits for S09 (Claude Code); J09 waits for the user's contract change (DEC-041, A09).
+- Last command: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with `TM_TEST_DATABASE_URL` set: judge top-level 74 passed (186 subtests); patch 26 (101); trial 31 (86); 0 failed, 0 skipped. Details in K-RES-007.
 
 ## Questions for the user
 
@@ -36,6 +36,26 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **RQ-11** `scripts/kiro-hooks/guard-protected.sh` blocks any write whose payload text contains a protected path, even a comment or a read-only path in a Kiro-owned file (K-ERR-001). Suggested fix: match only the target path field of the tool call. Not blocking; Kiro works around it.
 
 ## Results (K-RES-###)
+
+### K-RES-007 — The 8-case cap is branch-balanced (DEC-043, design §35.7, K-DEC-010)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Outcome:** DONE. Merged `main` first (`5d06dd2`; it brings v3.2, DEC-038 to DEC-043, and `storage.CanonicalDigest` with exact number text, DEC-042: `SetHash` already decodes numbers with `UseNumber`, so it needed no change). Then, in this order: spec text (`2648568`: R3.13, R3.14, design 8.1, K-DEC-010, tasks notes), tests red (`ceb995a`), code.
+- **What changed:** `ValidateCases` now validates every case first, then `selectBalanced` picks at most 8. It alternates between the invalid and the valid branch, an invalid case first; when one branch has nothing left it keeps taking from the other; inside a branch it rotates across the rules in order of first appearance, each rule's cases in received order. A case that passed but is not picked is stored as rejected with the reason `over_cap`, counted in `Adequacy.Rejected`, and never runs. `Validated.Cases` stays in received order. A case rejected for any other reason never takes a slot. The hash already covers every row's status and reason, so the selection is in the hash; a test proves a different selection changes it.
+- **Your example:** 7 invalid then 3 valid keeps 3 valid and 5 invalid (P1, P2, P4, P6, P7 and P8 to P10); P3 and P5 are `over_cap`; the adequacy rule passes. First-8 would have kept 1 valid case.
+- **Existing tests changed (disclosed, by your decision):**
+  1. `TestValidateCases_TheNinthCaseIsOverTheBudget`: the ninth case's reason is now `over_cap` (was "over the case budget"). Same expectation otherwise.
+  2. `TestValidateCases_AdequacyBoundaries`, the row "5 and 4": it kept 5 valid and 3 invalid under first-8; it now keeps 4 and 4 (adequacy `{Accepted 8, Valid 4, Invalid 4, Varied 8, Rejected 1}`).
+  No other existing test was edited.
+- **New tests (`select_test.go`, 9 functions):** the 7-then-3 example; alternation starting invalid (10 + 10 gives 4 + 4); one branch running out (2 invalid + 9 valid gives 2 + 6, still inadequate); rotation across rules (P6 is the one left out); one rule over 8 keeps the first eight in order; 8 or fewer are all kept; a case rejected for another reason takes no slot; determinism over 5 runs; the frozen set on a real database (over_cap rows stored, same hash in another investigation, a different selection gives a different hash, the stored set rebuilds the same adequacy).
+- **Evidence** (from `backend/`, `TM_TEST_DATABASE_URL` set, so the freeze tests ran): `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/`:
+  - judge: 74 top-level passed, 0 failed, 0 skipped; 186 subtests passed.
+  - patch: 26 top-level passed, 0 failed, 0 skipped; 101 subtests passed.
+  - **trial: 31 top-level passed, 0 failed, 0 skipped; 86 subtests passed, 0 failed** (22 + 9 new; red before the code: 8 top-level failed).
+  - `gofmt -l` clean, `go vet` on the three packages clean, `go build ./...` clean. `-race` was not run (ERR-004); `staticcheck` is not installed.
+- **Do the tests bite?** Mutations of the selection, one at a time, each restored: rotation off (9 failures), stop when a branch runs out (6), the reason text (5), unpicked cases not rejected (7), invalid not first (3). One survived: dropping `len(picked) < MaxCases` on the valid pick. With a cap of 8 it cannot overshoot (picks come in pairs, and an odd count only happens after the valid branch is empty), so it is an equivalent mutant; I kept the guard for an odd cap. An earlier mutant of mine looped forever and the tool timed out, which left one mutated line in `validate.go`; I found it by searching for the markers and restored it before this commit (the final file has none).
+- **Open point (for the user):** the Prosecutor response schema allows 3 to 8 cases (`agent-io.schema.json`, `maxItems: 8`), so a single Prosecutor response cannot exceed the cap today. The rule matters only if that limit is raised or cases come from more than one call. I implemented it as asked and did not touch the contract.
+
+## Results (earlier, K-RES-006)
 
 ### K-RES-006 — K5: case validation, frozen case set with a hash, adequacy, sealed suites (spec task 4, J02), and the K-DEC-008 conditions
 - **Date / Day:** 2026-11-26 / calendar Day 2, plan Day 4

@@ -118,13 +118,16 @@ func CapturedRequest(m manifest.Manifest) (manifest.HTTPRequest, error) {
 }
 
 // ValidateCases checks raw Prosecutor cases against the schema, the contract and the captured
-// request, and counts adequacy (R3.1 to R3.6, R3.10 to R3.13, R3.16).
+// request, then keeps at most MaxCases of those that passed, branch-balanced (DEC-043, design
+// §35.7), and counts adequacy (R3.1 to R3.6, R3.10 to R3.16).
 func (v *Validator) ValidateCases(c *judge.Contract, captured manifest.HTTPRequest, raws []json.RawMessage) Validated {
 	var out Validated
 	seen := map[string]int{}
 	for i, raw := range raws {
-		cv := v.validateOne(c, captured, raw, i, seen, out.Adequacy.Accepted)
-		out.Cases = append(out.Cases, cv)
+		out.Cases = append(out.Cases, v.validateOne(c, captured, raw, i, seen))
+	}
+	selectBalanced(out.Cases, raws)
+	for _, cv := range out.Cases {
 		switch {
 		case !cv.Accepted:
 			out.Adequacy.Rejected++
@@ -143,13 +146,69 @@ func (v *Validator) ValidateCases(c *judge.Contract, captured manifest.HTTPReque
 	return out
 }
 
+// overCap is the stored reason of a case that passed validation but was not picked (DEC-043).
+const overCap = "over_cap"
+
+// selectBalanced keeps at most MaxCases of the cases that passed validation and turns the others
+// into rejected cases with the reason over_cap. It picks alternately from the invalid and the
+// valid branch, an invalid case first; when a branch has nothing left the other one goes on.
+// Within a branch it rotates across the rules, in the order each rule first appeared, taking the
+// cases of a rule in the order received. cases is in received order and stays so.
+func selectBalanced(cases []CaseVerdict, raws []json.RawMessage) {
+	var invalid, valid []int
+	for _, branch := range []struct {
+		isValid bool
+		out     *[]int
+	}{{false, &invalid}, {true, &valid}} {
+		var ruleOrder []string
+		byRule := map[string][]int{}
+		for i, cv := range cases {
+			if !cv.Accepted || cv.Valid != branch.isValid {
+				continue
+			}
+			if _, ok := byRule[cv.ContractRule]; !ok {
+				ruleOrder = append(ruleOrder, cv.ContractRule)
+			}
+			byRule[cv.ContractRule] = append(byRule[cv.ContractRule], i)
+		}
+		for round := 0; ; round++ {
+			progressed := false
+			for _, rule := range ruleOrder {
+				if round < len(byRule[rule]) {
+					*branch.out = append(*branch.out, byRule[rule][round])
+					progressed = true
+				}
+			}
+			if !progressed {
+				break
+			}
+		}
+	}
+	picked := map[int]bool{}
+	for ii, vi := 0, 0; len(picked) < MaxCases && (ii < len(invalid) || vi < len(valid)); {
+		if ii < len(invalid) {
+			picked[invalid[ii]] = true
+			ii++
+		}
+		if vi < len(valid) && len(picked) < MaxCases {
+			picked[valid[vi]] = true
+			vi++
+		}
+	}
+	for i := range cases {
+		if cases[i].Accepted && !picked[i] {
+			cases[i] = reject(CaseVerdict{CaseID: cases[i].CaseID, ContractRule: cases[i].ContractRule}, raws[i], "%s", overCap)
+		}
+	}
+}
+
 func reject(cv CaseVerdict, raw json.RawMessage, format string, args ...any) CaseVerdict {
 	cv.Accepted, cv.RejectReason = false, fmt.Sprintf(format, args...)
 	cv.Stored = append(json.RawMessage(nil), raw...)
 	return cv
 }
 
-func (v *Validator) validateOne(c *judge.Contract, captured manifest.HTTPRequest, raw json.RawMessage, index int, seen map[string]int, accepted int) CaseVerdict {
+func (v *Validator) validateOne(c *judge.Contract, captured manifest.HTTPRequest, raw json.RawMessage, index int, seen map[string]int) CaseVerdict {
 	cv := CaseVerdict{CaseID: fmt.Sprintf("unparsed_%d", index+1)}
 	var head struct {
 		CaseID       string `json:"case_id"`
@@ -187,10 +246,6 @@ func (v *Validator) validateOne(c *judge.Contract, captured manifest.HTTPRequest
 		return reject(cv, raw, "%s", why)
 	}
 	cv.Valid = valid
-	if accepted >= MaxCases {
-		cv.Case = judge.Case{}
-		return reject(cv, raw, "over the case budget of %d", MaxCases)
-	}
 
 	cv.Varied = varies(captured, jc.Steps[len(jc.Steps)-1].Request)
 	stored, err := withVaries(raw, cv.Varied)
