@@ -2485,6 +2485,23 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Affects:** `backend/cmd/worker/main.go`, `docker-compose.yml`, `agents/recordings/required-keys.txt`, Codex recordings, R07
 
 
+### DEC-045 — Bonus (P2) work runs in parallel with v1; UI split between Kiro and Codex
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Scope / plan change / work split
+- **Decided by:** user ("I want to complete the bonus too", "distribute tasks between you three", then "Ok")
+- **Status:** ACCEPTED. It deviates from AGENTS.md Rule 3.1/3.3 (P2 only after G4) by the user's instruction.
+- **Decision:**
+  - **v1 first; G3 (full demo 3× in a row, Dec 1) is a hard stop.** If the trial path slips, all bonus work pauses until G3 passes. A bonus feature merges only if the full demo still passes 3× afterwards (PLAN merge rule).
+  - **Claude Code, v1:** S09 sandbox reuse, which also provides the production `trial.CaseRunner` that J03 needs; A09 contract; RQ-8 trial wiring; RQ-12; X06; L01; L02; X07.
+  - **Claude Code, bonus:** P2-01 branching, then P2-03 Git bisect, then P2-08 flaky trials, then P2-28 hash-linked ledger.
+  - **Kiro, v1:** J03 repeats on top of Claude Code's runner, J09 budget (after A09), J10 certificate `repeat_policy`, then courtroom UI U04, U05 and U06.
+  - **Kiro, bonus:** P2-05 human jury, then P2-09 mutation testing of Prosecutor tests, then P2-24 more Kiro specs.
+  - **Codex, v1:** C14 recordings, then UI **U07, U08 and U10** (moved from Kiro), and D08 injection trial.
+  - **Codex, bonus:** P2-02 MCP server used from Kiro, then P2-07 pytest/Jest export, then P2-17 Python/Node SDK middleware.
+  - Not attempted: the rest of P2 (production items such as RBAC, S3, multi-worker queue, rootless Docker); they stay after the hackathon.
+- **Consequence:** Codex gains `frontend/` paths for U07, U08 and U10 and a new `mcp/` folder for P2-02; see docs/WORK_SPLIT.md. PLAN_10_DAYS Days 9–10 become finishing and polish days.
+- **Affects:** PLAN_10_DAYS.md, docs/WORK_SPLIT.md, ROADMAP owners, AGENTS.md Rule 3 (deviation logged here)
+
 ## Open decisions added in v3.1
 
 | ID | Question | Options | Needed by | Status |
