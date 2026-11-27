@@ -1219,6 +1219,22 @@ These are the important decisions already made in design doc v3.0. They are the 
   Raw, in order (s): 143.6, 170.9, 140.2, 95.5, 90.3, 96.2, 88.9, 91.2, 105.9, 91.0, 89.1, 92.4, 88.5, 95.1, 90.0, 95.2, 91.6, 90.2, 90.0. The first three ran while the laptop was still busy (image rebuilds and test runs just before), like the n = 1 tuning runs (148–174 s). Fresh sandbox per run was about 200 s (RES-034 arithmetic).
 - **Open:** one more run to reach n ≥ 20 (then p95); leftovers of the killed attempt 20 must be checked (test runs have no owner, so no reaper removes them); a full trial end to end needs Defense/Prosecutor recordings or a user-approved live run. Mutation note: dropping the quiet period survives the Docker test on this machine (observation already exceeds 1 s); `TestQuietLeftCountsFromTheSwapStart` pins the rule.
 
+### RES-065 — S09 one attempt measured, n = 20 (design §35.2 acceptance, timing part)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro (DEC-050).
+- **Outcome:** MEASURED. The timing acceptance of §35.2 is met (n ≥ 20, p50 and p95 by nearest rank). **S09 stays `[~]`:** §35.2 rule 5 ("start an attempt only if its measured estimate fits the remaining budget") and its §35.8 test are not built (searched: no estimate code anywhere in `backend/`).
+- **Evidence:** `go test -count=1 -v -run TestMeasureOneAttempt -timeout 90m ./internal/caserun/` with `TM_MEASURE=20` and the sandbox-db URL → `--- PASS: TestMeasureOneAttempt (2002.72s)`, `ok timemachine/backend/internal/caserun 2002.950s`. Run as a detached PowerShell process (the tool's command limit is 30 minutes, shorter than the run), output in `%TEMP%\tm-s09-measure.log`. Nothing else was started during the run; the compose stack and the user's docviewer containers were up and idle.
+- **Setup:** create route, 1 replay + 6 protected + 8 adversarial + 7 holdouts = 22 cases × 3 repeats = 66 runs per attempt, 2 slots, clone pool 4, commit c0. Windows 11 laptop, Docker Desktop (server 29.2.1), 2026-11-27, 22:20 to 22:54 IST. LLM not involved.
+
+  | n | p50 (nearest rank) | p95 (nearest rank) | min | max |
+  |---|---|---|---|---|
+  | 20 | **89.28 s** | **157.05 s** | 84.64 s | 221.58 s |
+
+  Raw, in order (s): 84.64, 86.62, 87.46, 87.76, 88.25, 89.11, 90.88, 90.74, 92.56, 88.45, 89.23, 88.62, 89.70, 89.28, 90.69, 92.53, 92.56, 100.43, 157.05, 221.58. Per case run: p50 2.14 s, max 18.73 s. Mean per phase: start 3.491 s (×120), step 980 ms (×1380), observe 721 ms (×1320), quiet 738 ms (×1200), build 420 ms (×120), clone 225 ms (×120), admission and swap 0 s.
+- **Notes:**
+  - No attempt was discarded or rerun. Unlike RES-064, the first attempts were not slow; the **last two** were (157 s and 222 s). The cause is unconfirmed: right after the run `docker stats` showed every container near idle and no `job_`, trash or pool leftovers. So p95 is set by that tail, and the max is 2.5× the median.
+  - Against the 8-minute cap (DEC-049): two attempts at the p50 are about 179 s; at the max about 443 s before baseline, counterfactual and agent calls. That tail is why rule 5 (do not start an attempt that cannot finish) matters.
+  - Leftovers of RES-064's killed attempt 20 were removed before this run: 4 containers and 2 networks (`job_8ba3ffc400000013_s{1,2}r2-g1`; sandbox-db was detached from those networks first), databases and roles `run_job_8ba3ffc400000013_s{1,2}r2_g1` and `run_pool1b647519n1299` to `n1303_g0`. Not matching the patterns and kept: `run_g2_f6e7d638_g1`, `run_odb669af6_pool3f51d312n1` to `n5_g0` with their roles, and role `run_odb669af6_pool920423d0n3_g0`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1874,8 +1890,8 @@ These are the important decisions already made in design doc v3.0. They are the 
 
 ### ERR-039 — Docker engine not running at the start of Kiro's session
 - **Date / Day:** 2026-11-27 / calendar Day 3 (Kiro, after DEC-050)
+- **Status:** FIXED (2026-11-27: the user started Docker Desktop; `docker version` → server 29.2.1; 55432 → tm/timemachine and 55433 → sandbox/sandbox, checked from a container through host.docker.internal)
 - **Area / Roadmap ID:** Environment / S09 measurement, leftover cleanup
-- **Status:** OPEN
 - **Symptom:** every Docker command fails; no Docker Desktop process is running, so the cleanup of the killed attempt 20 (RES-064) and the n ≥ 20 measurement cannot start.
 - **Error output:**
   ```text
