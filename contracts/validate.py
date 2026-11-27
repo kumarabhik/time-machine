@@ -183,6 +183,22 @@ if {"service", "case_suite"} <= loaded.keys():
         rel = path.relative_to(REPO).as_posix()
         check(f"service + suites: {rel}", lambda rel=rel: check_service(rel))
 
+    # DEC-048 (ERR-038): a reused sandbox waits out the app driver's idle re-check after each DB
+    # swap. The demo declares it; a bad value is refused (a service that omits it restarts per case).
+    demo_service = yaml.safe_load((REPO / "demo" / "services" / "payment-service.yaml").read_text(encoding="utf-8"))
+
+    def demo_declares_idle_recheck() -> None:
+        if demo_service["database"].get("idle_recheck_ms") != 1000:
+            raise AssertionError("payment-service must declare database.idle_recheck_ms: 1000 (pgx v5.13 pings after 1 s idle)")
+
+    check("payment-service declares database.idle_recheck_ms (DEC-048)", demo_declares_idle_recheck)
+    for bad in (0, -1, "1000", 60001):
+        def refused(bad: Any = bad) -> None:
+            doc = copy.deepcopy(demo_service)
+            doc["database"]["idle_recheck_ms"] = bad
+            assert_invalid(loaded["service"], doc)
+        check(f"service with idle_recheck_ms={bad!r} is rejected (DEC-048)", refused)
+
 # ---------- 4. Examples ----------
 if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     manifest_example = load_json("examples/manifest.zero-installments.json")
