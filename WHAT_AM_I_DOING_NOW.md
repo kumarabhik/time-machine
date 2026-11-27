@@ -19,7 +19,7 @@
 - [x] DEC-042: exact-number digests (test-first). The Detective key is unchanged on re-capture.
 - [x] ERR-035: SSE end race fixed with a deterministic seam test. Full backend: 24 packages ok.
 
-**Waiting (2026-11-27):** Codex C13 `cecbcd4` (Groq schemas, ERR-036) is verified by check.sh (72 passed) but **not merged**. When the user is back: merge it, pass `LLM_MODEL` to the worker, make one live Detective call, and if it validates, record D09. No roadmap item is proven yet.
+**Done 2026-11-27 (RES-062):** C13 merged; the first valid live Detective answer (ERR-036 fixed); DEC-044 keys name the real model. **Waiting on Codex C14:** re-key the Detective recording to `f1ef0f69…` and store live responses (check.sh is 1 failed by design until then). Next for Claude Code: S09.
 
 **Next for Claude Code, in order:**
 1. S09 (DEC-038): sandbox reuse per repeat + DB swap, then measure one attempt n ≥ 20. This is the demo's time budget.
