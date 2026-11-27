@@ -115,7 +115,9 @@ func FreezeTx(ctx context.Context, tx pgx.Tx, investigationID string, v Validate
 			}
 			caseJSON := []byte(c.Stored)
 			if !json.Valid(caseJSON) { // an input that was not JSON is kept as a JSON string
-				caseJSON, _ = json.Marshal(string(c.Stored))
+				if caseJSON, err = json.Marshal(string(c.Stored)); err != nil {
+					return Frozen{}, fmt.Errorf("trial: freeze cases: case %s: %w", c.CaseID, err)
+				}
 			}
 			var rule any
 			if c.ContractRule != "" {
@@ -173,7 +175,9 @@ func (f Frozen) Validated(c *judge.Contract) (Validated, error) {
 		if err := json.Unmarshal(r.Case, &jc); err != nil {
 			return Validated{}, fmt.Errorf("trial: stored case %s: %w", r.CaseID, err)
 		}
-		_ = json.Unmarshal(r.Case, &flag)
+		if err := json.Unmarshal(r.Case, &flag); err != nil {
+			return Validated{}, fmt.Errorf("trial: stored case %s varies_from_capture: %w", r.CaseID, err)
+		}
 		jc.Suite = judge.SuiteAdversarial
 		cv.Accepted, cv.Case, cv.Valid, cv.Varied = true, jc, isValidBranch(rule.Expect.AllowedStatus), flag.Varies
 		out.Cases = append(out.Cases, cv)

@@ -76,6 +76,10 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 	if err != nil {
 		return worker.Result{}, worker.Permanent(fmt.Errorf("trial: the verify stage needs an applied patch: %w", err))
 	}
+	var warnings []string
+	if err := json.Unmarshal(rawWarnings, &warnings); err != nil {
+		return worker.Result{}, worker.Permanent(fmt.Errorf("trial: stored patch %s literal_warnings: %w", patchID, err))
+	}
 	frozen, ok, err := LoadFrozen(ctx, d.cfg.Pool, e.id)
 	if err != nil {
 		return worker.Result{}, err
@@ -132,8 +136,6 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 		}
 	}
 
-	var warnings []string
-	_ = json.Unmarshal(rawWarnings, &warnings)
 	res := judge.Evaluate(d.judgeInput(e, in, attemptFacts{
 		attempt: attempt, patchID: patchID, cases: cases, adequacy: validated.Adequacy, runs: runs, testSetHash: frozen.Hash, retried: l.Attempts > 1,
 		patch: judge.PatchFacts{LiteralWarnings: warnings, TreeHash: treeHash, PatchHash: patchHash},

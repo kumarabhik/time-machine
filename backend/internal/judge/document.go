@@ -79,7 +79,12 @@ func observationDigest(r Run) string {
 			doc.Counts = step.Mocks.Counts
 		}
 	}
-	b, _ := json.Marshal(doc)
+	b, err := json.Marshal(doc)
+	if err != nil {
+		// not a sha256 value, so the schema check in Marshal refuses the document: an observation
+		// that cannot be hashed never yields a stored verdict (fail closed, FC-11)
+		return "unhashable: " + err.Error()
+	}
 	sum := sha256.Sum256(b)
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
@@ -179,4 +184,39 @@ func (d *DocumentValidator) Marshal(v Verdict) ([]byte, error) {
 		return nil, fmt.Errorf("judge: verdict violates the schema: %w", err)
 	}
 	return b, nil
+}
+
+// MarshalStored returns the document that is stored: the Judge document plus `scope` and
+// `certificate` (R6.15), validated as a whole against the schema (FC-11, DEC-046). Nothing is
+// added after the check.
+func (d *DocumentValidator) MarshalStored(v Verdict, scope string, cert Certificate) ([]byte, error) {
+	if d == nil || d.schema == nil {
+		return nil, errors.New("judge: no verdict schema")
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("judge: marshal verdict: %w", err)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, fmt.Errorf("judge: verdict is not a JSON object: %w", err)
+	}
+	if doc["scope"], err = json.Marshal(scope); err != nil {
+		return nil, fmt.Errorf("judge: marshal scope: %w", err)
+	}
+	if doc["certificate"], err = json.Marshal(cert); err != nil {
+		return nil, fmt.Errorf("judge: marshal certificate: %w", err)
+	}
+	full, err := json.Marshal(doc)
+	if err != nil {
+		return nil, fmt.Errorf("judge: marshal stored document: %w", err)
+	}
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(full))
+	if err != nil {
+		return nil, fmt.Errorf("judge: stored document is not JSON: %w", err)
+	}
+	if err := d.schema.Validate(inst); err != nil {
+		return nil, fmt.Errorf("judge: stored document violates the schema: %w", err)
+	}
+	return full, nil
 }

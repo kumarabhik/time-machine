@@ -116,6 +116,10 @@ func (d *Deps) prosecute(ctx context.Context, l *queue.Lease) (worker.Result, er
 		return worker.Result{}, worker.Permanent(fmt.Errorf("trial: prosecutor response: %w", err))
 	}
 	validated := d.val.ValidateCases(in.contract, captured, out.Cases)
+	rec, err := recording(resp.Recording)
+	if err != nil {
+		return worker.Result{}, worker.Permanent(err)
+	}
 
 	return worker.Result{Write: func(ctx context.Context, tx pgx.Tx) error {
 		if err := guard(ctx, tx, e.id, e.inv.Status, e.inv.Version); err != nil {
@@ -134,7 +138,7 @@ func (d *Deps) prosecute(ctx context.Context, l *queue.Lease) (worker.Result, er
 		if _, err := investigation.AppendEvent(ctx, tx, e.id, "agent_message", map[string]any{
 			"role": "prosecutor", "accepted": validated.Adequacy.Accepted, "rejected": validated.Adequacy.Rejected,
 			"valid_branch": validated.Adequacy.Valid, "invalid_branch": validated.Adequacy.Invalid, "varied": validated.Adequacy.Varied,
-			"rejected_cases": rejected, "test_set_hash": frozen.Hash, "replay_key": resp.ReplayKey, "recording": recording(resp.Recording),
+			"rejected_cases": rejected, "test_set_hash": frozen.Hash, "replay_key": resp.ReplayKey, "recording": rec,
 		}, resp.Provenance); err != nil {
 			return err
 		}

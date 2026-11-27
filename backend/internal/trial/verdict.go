@@ -50,47 +50,42 @@ func (d *Deps) judgeInput(e *env, in inputs, f attemptFacts) judge.Input {
 
 // emptySetHash is the hash of a case set with no case: the verdict of a patch rejected before the
 // Prosecutor ran names it.
-func emptySetHash() string {
+func emptySetHash() (string, error) {
 	h, err := SetHash(nil)
 	if err != nil {
-		panic(err) // SetHash of no rows cannot fail
+		return "", fmt.Errorf("trial: hash of the empty case set: %w", err)
 	}
-	return h
+	return h, nil
 }
 
 // writeVerdict stores the Judge's verdict in the caller's transaction: the policy, the verdict
-// with `scope` and `certificate` added to the schema-validated document (R6.15), the investigation's
-// dimensions, a ledger entry and the verdict event.
+// document with `scope` and `certificate`, validated as a whole (R6.15, DEC-046), the
+// investigation's dimensions, a ledger entry and the verdict event.
 func (d *Deps) writeVerdict(ctx context.Context, tx pgx.Tx, e *env, res judge.Result) error {
 	v := res.Verdict
-	base, err := d.docs.Marshal(v)
-	if err != nil {
-		return fmt.Errorf("trial: the Judge's document is invalid: %w", err)
-	}
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(base, &doc); err != nil {
-		return err
-	}
 	scope := judge.ScopeOf(v, e.inv.Service, e.m.Contract.Route)
 	cert := judge.CertificateOf(v, e.inv.Service, e.m.Contract.Route)
-	if doc["scope"], err = json.Marshal(scope); err != nil {
-		return err
-	}
-	if doc["certificate"], err = json.Marshal(cert); err != nil {
-		return err
-	}
-	full, err := json.Marshal(doc)
+	full, err := d.docs.MarshalStored(v, scope, cert)
 	if err != nil {
-		return err
+		return fmt.Errorf("trial: the verdict document is invalid: %w", err)
 	}
-	required, _ := json.Marshal(v.Policy.RequiredChecks)
+	required, err := json.Marshal(v.Policy.RequiredChecks)
+	if err != nil {
+		return fmt.Errorf("trial: required checks: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO verification_policies (id, name, version, contract_hash, required_checks)
 		VALUES ($1, $2, $3, $4, $5) ON CONFLICT (name, version, contract_hash) DO NOTHING`,
 		v.Policy.PolicyID, v.Policy.Name, v.Policy.Version, v.Hashes.ContractHash, required); err != nil {
 		return fmt.Errorf("trial: store the policy: %w", err)
 	}
-	checks, _ := json.Marshal(v.Checks)
-	obs, _ := json.Marshal(v.Hashes.ObservationHashes)
+	checks, err := json.Marshal(v.Checks)
+	if err != nil {
+		return fmt.Errorf("trial: checks: %w", err)
+	}
+	obs, err := json.Marshal(v.Hashes.ObservationHashes)
+	if err != nil {
+		return fmt.Errorf("trial: observation hashes: %w", err)
+	}
 	var patchID any
 	if v.PatchID != nil {
 		patchID = *v.PatchID
