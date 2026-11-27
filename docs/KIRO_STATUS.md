@@ -35,6 +35,8 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 
 - **RQ-11** `scripts/kiro-hooks/guard-protected.sh` blocks any write whose payload text contains a protected path, even a comment or a read-only path in a Kiro-owned file (K-ERR-001). Suggested fix: match only the target path field of the tool call. Not blocking; Kiro works around it.
 
+- **RQ-12** `contracts/verdict.schema.json` has `additionalProperties: false` and no `scope` or `certificate` key, but `httpapi/report.go` reads `verdicts.document->'certificate'` and `->>'scope'`, and WORK_SPLIT says the Judge writes both. The trial stores the Judge document (validated against the schema) plus those two keys added afterwards. Please add `scope` (string) and `certificate` (the existing `Certificate` def) as optional top-level properties, so the stored document validates as a whole. Not blocking.
+
 ## Results (K-RES-###)
 
 ### K-RES-007 — The 8-case cap is branch-balanced (DEC-043, design §35.7, K-DEC-010)
@@ -279,3 +281,13 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 ### Notes on DEC-038 and DEC-041 (no code yet)
 - **DEC-038 (design §35.2):** repeats will run the cases in a different order each time, and the sandbox side (one sandbox per slot per repeat, database swap per case) is roadmap S09, built by Claude Code. Kiro's J03 (spec task 5) waits for it and will rotate the case order per repeat.
 - **DEC-041 (design §35.5):** the agent budget counts provider requests, not agent calls. J09 (spec task 6) waits for the user's contract change (roadmap A09). Nothing of J09 is built.
+
+### K-DEC-011 — The trial loop (J05) is built on interfaces; J03 and J09 are interim
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Architecture / Agents-Judge
+- **Decided by:** agent (Kiro), within the user's instruction to build J05 now and to wait for S09 (J03) and the DEC-041 contract change (J09). For the user to confirm.
+- **Status:** ACCEPTED (proposed)
+- **Context:** The trial loop needs the agent service, the baseline scenario builder, the base commit, a way to execute cases three times on fresh clones, and a budget. J03 (the runner) and J09 (the budget) are not buildable yet.
+- **Decision:** `trial.New(Config)` and `Deps.Handler()` take the agent client, `*stages.Deps` (as `Scenarios`), the file source, the clock and the id generator as interfaces. `CaseRunner` is an interface with no production implementation here: until J03 exists the `verify` stage fails with `worker.Permanent` ("no case runner"), and `defense` and `prosecute` work. The budget is interim: only the attempt cap and the investigation deadline are enforced; no agent call or token is reserved (J09, DEC-041). The Hypothesis status `EXPERIMENTALLY_SUPPORTED` is sent to the Defense as `SUPPORTED`, because the contract's enum has no other value. `sandbox_runs` and `test_executions` rows are the runner's (spec task 5.5).
+- **Consequence:** The wiring (RQ-8) can register the handler and set `TrialInstalled` now; a full investigation reaches VALIDATING and stops at the runner until J03 is built. J03 and J09 plug into `Config.Runner` and a budget field without changing the stages.
+- **Affects:** J05, R6.11 to R6.16, design 10.4, RQ-8, RQ-12

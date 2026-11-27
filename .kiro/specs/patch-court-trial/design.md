@@ -291,6 +291,31 @@ Event types are from `InvestigationEvent.event_type`: `agent_message` (payload: 
 | `investigations` | `verify` | `candidate_verdict`, `causal_confidence`, `infrastructure_status` |
 | `budget_reservations` | `Budget` | section 9 |
 
+### 10.4 Interfaces, wiring and interim parts (K-DEC-011)
+
+```go
+type Agents interface { Do(context.Context, agentclient.Call) (agentclient.Response, error) } // *agentclient.Client
+type Scenarios interface {                                                                    // *stages.Deps (RQ-1)
+    Scenario(manifest.Manifest, *queue.Lease) (replayengine.Scenario, error)
+    MockPlan(manifest.Manifest) (*mockrec.Plan, error)
+}
+type CaseRunner interface { Run(context.Context, RunRequest) ([]judge.Run, error) }          // J03: three fresh repeats per case
+type RunRequest struct { Lease *queue.Lease; Reg project.Registration; Manifest manifest.Manifest; Commit string; Overlay map[string][]byte; Cases []judge.Case }
+
+func New(Config) (*Deps, error)      // reads the three schemas under RepoRoot; wiring calls it once
+func (d *Deps) Handler() worker.Handler
+```
+
+`Config` carries the pool, the registrations, `RepoRoot`, `Agents`, `AgentConfig` (LLM mode, model, prompt versions, policy version, deadline), `Scenarios`, `Runner`, `Files` (default: `patch.FromRepository`), `Clock`, `NewID` and `Caps`. The worker wires it as `handlers[stages.JobTrial] = trial.Handler()` and sets `TrialInstalled` (RQ-8). `trial` does not import `stages`; the wiring passes `*stages.Deps` as `Scenarios`.
+
+Stage details that §10.1 leaves open:
+
+- **Attempt number** = highest stored patch attempt + 1 (a retried `defense` job computes the same number, because nothing was committed).
+- **Defense request**: `hypotheses` from the `hypotheses` table by rank, `editable_files` from `patch.EditableFiles` with contents, `feedback` from the previous verdict's `feedback_for_defense`. The replay key is `Call.Fields` plus the attempt.
+- **Prosecutor request**: `contract_yaml` (the pinned contract text), `captured_request` (method, path, body of the failing step), `baseline_summary` (the expected strict signature in one line), `candidate_diff` (each edit as `-` and `+` lines under its path), `max_cases` 8, and the candidate's tree hash as `CandidateHash`. No holdout and no protected case is sent (R8.4).
+- **Verdict assembly**: `judge.Input` from the investigation columns (`reproduction_status`, `replay_fidelity`, `human_decision`, `allow_approximate`), the manifest hash and pins, the frozen set (`Frozen.Validated`), the stored patch, the hypothesis statuses, `Retried` = lease attempts above 1. The Judge document is validated by `judge.DocumentValidator`; `scope` and `certificate` are added after.
+- **Interim, until J03**: the runner is injected. `sandbox_runs` and `test_executions` rows belong to the runner (spec task 5.5); `verify` writes the verdict, the policy, `case_result` events and the investigation columns.
+- **Interim, until J09**: only the attempt cap and the investigation deadline are enforced (R6.16).
 ## 11. Errors and what they become
 
 | Situation | Result |
