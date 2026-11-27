@@ -470,3 +470,7 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE
 - **Evidence:** Vitest: **12 files, 48 passed, 0 failed**. `npm run typecheck` passed; `npm run lint` passed; `npm run build` passed.
 - **Notes:** Added a shared `data-state-badge` marker to verdict/state/provenance badges and a test that asserts every shared status, fidelity, data-source and provenance badge has readable text. Added keyboard-order coverage for the skip link and primary navigation. The Gothic theme, global visible-focus rule, and reduced-motion overrides were already present and remain active.
+## Current session position — 2026-11-28
+- C16, C19 UI, C20 UI and C21 are committed on `feat/codex-agents`; the earlier `Now` notes above describe the pre-merge state.
+- Kiro follow-up remains recorded above: add fixture digest, DB row diffs and mock calls to results; implement the declared trial endpoint and return visible rejected-case details and literal warnings. The U05/U06 screens mark missing live evidence explicitly.
+- No merge into `main` or push was performed.
