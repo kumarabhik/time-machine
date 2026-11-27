@@ -1,0 +1,335 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import random
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from agents.contracts_gen.agent_io import DetectiveRequest
+from agents.gateway_log import GatewayLogger
+from agents.idempotency import IdempotencyStore
+from agents.provider import (
+    FakeProvider,
+    GroqProvider,
+    RetryingProvider,
+    create_provider,
+)
+from agents.service import AgentService
+
+REPLAY_KEY = "sha256:" + "f" * 64
+API_KEY = "groq-test-secret-do-not-log"
+MODEL_ID = "openai/gpt-oss-120b"
+
+
+class RecordingClock:
+    def __init__(self) -> None:
+        self.current = 0.0
+        self.delays: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.current
+
+    async def sleep(self, seconds: float) -> None:
+        self.delays.append(seconds)
+        self.current += seconds
+
+
+def payload(*, deadline_ms: int = 5000) -> dict[str, Any]:
+    return {
+        "role": "detective",
+        "meta": {
+            "investigation_id": "groq-test",
+            "prompt_version": "detective/v1",
+            "policy_version": "v1",
+            "llm_mode": "live",
+            "replay_key": REPLAY_KEY,
+            "idempotency_key": "groq-test-key-1",
+            "deadline_ms": deadline_ms,
+            "max_output_tokens": 321,
+        },
+        "incident_summary": "A request failed.",
+        "evidence": [{"id": "E001", "kind": "log", "content": "failure", "untrusted": True}],
+    }
+
+
+def completion_content() -> str:
+    request = DetectiveRequest.model_validate(payload())
+    output = FakeProvider._response(request)
+    return json.dumps(output)
+
+
+def completion_response(
+    content: str,
+    *,
+    status: int = 200,
+    model: str = "groq-returned-model",
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    return httpx.Response(
+        status,
+        headers=headers,
+        json={
+            "model": model,
+            "choices": [{"message": {"content": content}}],
+        },
+    )
+
+
+def service_for(
+    handler: Callable[[httpx.Request], httpx.Response | Any],
+    tmp_path: Path,
+    *,
+    api_key: str | None = API_KEY,
+    model: str | None = MODEL_ID,
+    deadline_ms: int = 5000,
+    idempotency: IdempotencyStore | None = None,
+) -> tuple[AgentService, RecordingClock, list[httpx.Request], dict[str, Any]]:
+    requests: list[httpx.Request] = []
+
+    async def transport_handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        result = handler(request)
+        if asyncio.iscoroutine(result):
+            return await result
+        return result
+
+    clock = RecordingClock()
+    provider = RetryingProvider(
+        GroqProvider(
+            api_key,
+            model,
+            transport=httpx.MockTransport(transport_handler),
+        ),
+        clock,
+        random.Random(7),
+    )
+    agent_service = AgentService(
+        provider,
+        idempotency=idempotency,
+        gateway_logger=GatewayLogger(tmp_path / "calls.jsonl"),
+    )
+    request_payload = payload(deadline_ms=deadline_ms)
+    return agent_service, clock, requests, request_payload
+
+
+def invoke(service: AgentService, request_payload: dict[str, Any]) -> dict[str, Any]:
+    return asyncio.run(service.invoke("detective", request_payload))
+
+
+def test_groq_success_sends_expected_request_and_uses_response_model(tmp_path: Path) -> None:
+    service, _, requests, request_payload = service_for(
+        lambda _request: completion_response(completion_content()), tmp_path
+    )
+
+    result = invoke(service, request_payload)
+
+    assert result["meta"]["provenance"] == "LIVE"
+    assert result["meta"]["model"] == "groq-returned-model"
+    assert result["meta"]["replay_key"] == REPLAY_KEY
+    sent = requests[0]
+    assert str(sent.url) == GroqProvider.endpoint
+    assert sent.headers["Authorization"] == f"Bearer {API_KEY}"
+    body = json.loads(sent.content)
+    assert body["model"] == MODEL_ID
+    assert body["temperature"] == 0
+    assert body["seed"] == 42
+    assert body["max_completion_tokens"] == 321
+    assert body["response_format"] == {"type": "json_object"}
+    assert "Authorization" not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+    assert API_KEY not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("retry_after", [None, "0.5"])
+def test_rate_limit_retries_and_honors_retry_after(tmp_path: Path, retry_after: str | None) -> None:
+    responses = [
+        completion_response(
+            "rate limited",
+            status=429,
+            headers={"retry-after": retry_after} if retry_after is not None else None,
+        ),
+        completion_response(completion_content()),
+    ]
+    service, clock, requests, request_payload = service_for(
+        lambda _request: responses.pop(0), tmp_path
+    )
+
+    result = invoke(service, request_payload)
+
+    assert result["hypotheses"]
+    assert len(requests) == 2
+    if retry_after is not None:
+        assert clock.delays[0] >= float(retry_after)
+    else:
+        assert len(clock.delays) == 1
+
+
+def test_rate_limit_retry_after_outside_deadline_is_not_retried(tmp_path: Path) -> None:
+    service, clock, requests, request_payload = service_for(
+        lambda _request: completion_response(
+            "rate limited", status=429, headers={"retry-after": "6"}
+        ),
+        tmp_path,
+        deadline_ms=5000,
+    )
+
+    result = invoke(service, request_payload)
+
+    assert result["error_code"] == "PROVIDER_RATE_LIMITED"
+    assert result["retryable"] is True
+    assert len(requests) == 1
+    assert clock.delays == []
+
+
+@pytest.mark.parametrize("status", [502, 503])
+def test_service_unavailable_retries_then_succeeds(tmp_path: Path, status: int) -> None:
+    responses = [
+        completion_response("unavailable", status=status),
+        completion_response(completion_content()),
+    ]
+    service, clock, requests, request_payload = service_for(
+        lambda _request: responses.pop(0), tmp_path
+    )
+
+    result = invoke(service, request_payload)
+
+    assert result["hypotheses"]
+    assert len(requests) == 2
+    assert len(clock.delays) == 1
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_unauthorized_is_non_retryable_and_does_not_expose_key(tmp_path: Path, status: int) -> None:
+    service, clock, requests, request_payload = service_for(
+        lambda _request: httpx.Response(status, json={"error": API_KEY}), tmp_path
+    )
+
+    result = invoke(service, request_payload)
+
+    assert result["error_code"] == "PROVIDER_UNAVAILABLE"
+    assert result["retryable"] is False
+    assert "not authorized" in result["message"]
+    assert API_KEY not in result["message"]
+    assert len(requests) == 1
+    assert clock.delays == []
+
+
+def test_missing_key_or_model_is_non_retryable_and_never_calls_transport(
+    tmp_path: Path,
+) -> None:
+    for api_key, model in [(None, MODEL_ID), (API_KEY, None)]:
+        service, clock, requests, request_payload = service_for(
+            lambda _request: pytest.fail("unconfigured Groq must not call HTTP"),
+            tmp_path / f"case-{api_key is None}",
+            api_key=api_key,
+            model=model,
+        )
+        result = invoke(service, request_payload)
+        assert result["error_code"] == "PROVIDER_UNAVAILABLE"
+        assert result["retryable"] is False
+        assert "not configured" in result["message"]
+        assert requests == []
+        assert clock.delays == []
+
+
+def test_http_timeout_past_deadline_returns_provider_timeout(tmp_path: Path) -> None:
+    async def hang(_request: httpx.Request) -> httpx.Response:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    service, _, requests, request_payload = service_for(hang, tmp_path, deadline_ms=25)
+
+    result = invoke(service, request_payload)
+
+    assert result["error_code"] == "PROVIDER_TIMEOUT"
+    assert len(requests) == 1
+
+
+def test_connection_drop_after_send_is_uncertain_and_not_retried(tmp_path: Path) -> None:
+    calls = 0
+
+    def drop(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadError("socket dropped")
+
+    store = IdempotencyStore(tmp_path / "calls.sqlite3")
+    service, _, requests, request_payload = service_for(drop, tmp_path, idempotency=store)
+
+    first = invoke(service, request_payload)
+    second = invoke(service, request_payload)
+
+    assert first["error_code"] == "PROVIDER_UNAVAILABLE"
+    assert "UNCERTAIN" in first["message"]
+    assert second == first
+    assert calls == 1
+    assert len(requests) == 1
+
+
+def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
+    responses = [
+        completion_response("not json"),
+        completion_response(completion_content()),
+    ]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    result = invoke(service, request_payload)
+
+    assert result["meta"]["repair_retry_used"] is True
+    assert len(requests) == 2
+    repair_messages = json.loads(requests[1].content)["messages"]
+    assert repair_messages[-1]["role"] == "user"
+    assert "previous output" in repair_messages[-1]["content"].lower()
+
+
+def test_invalid_json_twice_returns_schema_error(tmp_path: Path) -> None:
+    responses = [completion_response("not json"), completion_response("still not json")]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    result = invoke(service, request_payload)
+
+    assert result["error_code"] == "SCHEMA_INVALID_AFTER_RETRY"
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("configured_model", "expected_model"),
+    [(None, "openai/gpt-oss-120b"), ("openai/gpt-oss-20b", "openai/gpt-oss-20b")],
+)
+def test_factory_reads_groq_key_and_model_from_environment(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    configured_model: str | None,
+    expected_model: str,
+) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", API_KEY)
+    if configured_model is None:
+        monkeypatch.delenv("LLM_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("LLM_MODEL", configured_model)
+    requests: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return completion_response(completion_content())
+
+    factory_clock = RecordingClock()
+    provider = create_provider(
+        "groq",
+        factory_clock,
+        random.Random(4),
+        http_transport=httpx.MockTransport(handler),
+    )
+    service = AgentService(
+        provider,
+        gateway_logger=GatewayLogger(tmp_path / "calls.jsonl"),
+    )
+
+    result = asyncio.run(service.invoke("detective", payload()))
+
+    assert result["meta"]["model"] == "groq-returned-model"
+    assert json.loads(requests[0].content)["model"] == expected_model

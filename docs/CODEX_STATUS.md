@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C11 complete - align agent service with DEC-033 / A05, A08, R07
-- Plan: C1 through C11 completed on `feat/codex-agents`; final C11 checks and result recorded below.
+- Step: C12 complete - Groq live provider / A07, D09
+- Plan: C1 through C12 completed on `feat/codex-agents`; final C12 checks and result recorded below.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
 ## Requests to Claude Code
@@ -53,6 +53,23 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Prevention:** Run Python project checks from `agents/`; the script derives and switches to its own directory.
 
 ## Results (C-RES-###)
+
+### C-RES-012 — C12 Groq live provider (A07, D09)
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE (real Groq call deferred to Claude Code)
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 21 files; Ruff lint passed; strict Mypy passed, 12 source files; pytest **66 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-c12 .` → exit 0.
+- **Notes:** `LLM_PROVIDER=groq` reads `GROQ_API_KEY` and `LLM_MODEL` (default `openai/gpt-oss-120b`), sends JSON-object chat completions at temperature 0 with seed 42, and uses `meta.max_output_tokens` for `max_completion_tokens`. `httpx` was promoted from the dev group to runtime so the async adapter works in the production image and can use `MockTransport` in tests. Error mapping covers rate limits, 502/503 retries, auth/configuration failures, deadline timeout, and uncertain post-send disconnects. Service Pydantic validation and its single repair retry remain authoritative. All Groq tests use `httpx.MockTransport`; no real API call was made. Claude Code will run the first real Groq call.
+
+### C-ERR-011 — Initial Groq adapter and fake-transport test failures
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent provider / A07, D09
+- **Status:** FIXED
+- **Symptom:** The initial focused Groq test run exposed a misplaced provider method, an invalid nested event-loop helper, import/style findings, and resulting type errors.
+- **Error output:** Ruff found `I001`, `F811`, and `F401`; Mypy found a duplicate `repair`, missing `GroqProvider.name`, and an incomplete provider protocol; pytest reported **4 failed, 8 passed**, including `RuntimeError: asyncio.run() cannot be called from a running event loop` and an `AttributeError` for `GroqProvider.name`.
+- **Root cause:** The new provider class was inserted before `UnavailableProvider.repair`, and the fake response helper attempted to start an event loop from inside the transport handler.
+- **Fix:** Restored `UnavailableProvider.repair` to its class, removed the duplicate method, used the synchronous fake response factory, and fixed imports/types.
+- **Verification:** Focused Groq tests passed (**12 passed**); final `bash agents/scripts/check.sh` passed with **66 passed, 0 failed**.
+- **Prevention:** Keep provider implementations and test transport handlers independent of nested event loops; run the complete configured check script after changes.
 
 ### C-RES-001 — C1 service skeleton (A01)
 - **Date / Day:** 2026-11-26 / calendar Day 2

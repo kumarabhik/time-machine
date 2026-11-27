@@ -41,9 +41,14 @@ def request_payload() -> dict[str, Any]:
 class RecordingClock:
     def __init__(self) -> None:
         self.delays: list[float] = []
+        self.current = 0.0
+
+    def monotonic(self) -> float:
+        return self.current
 
     async def sleep(self, seconds: float) -> None:
         self.delays.append(seconds)
+        self.current += seconds
 
 
 class TransientTwiceProvider(FakeProvider):
