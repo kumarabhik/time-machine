@@ -1287,6 +1287,73 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `gofmt -l` clean, `go vet ./...` clean.
 - **Not run:** `-race`, `staticcheck`.
 
+### RES-070 — Codex's branch reviewed and merged (C14, U04, U07, U08, U10, C17, P2-02, P2-17)
+- **Date / Day:** 2026-11-28 / calendar Day 4. Reviewed and merged by Kiro (DEC-053).
+- **Outcome:** DONE (merge `08aea4c`, Codex head `353846d`). `agents/scripts/check.sh` on main is **0 failed** for the first time since RES-062 (the Detective recording now has the `f1ef0f69…` key).
+- **Review:**
+  - **Ownership:** 48 changed paths; all Codex's except `SYSTEMS.md` and `docs/WORK_SPLIT.md` (Codex wrote its own DEC-051, ERR-042). Both conflicted and were resolved to main's version; `git diff main` of the two files is empty.
+  - **C14 (live-recorded candidates):** the service stores a candidate only after contract and role validation, under `AGENT_DATA_DIR/recorded/<role>/` (not the recordings directory the replay reads), atomically (temp file + rename), with origin `live-recorded`, the response's own model, UTC time and a prompt hash of the exact messages. The key is the request's `meta.replay_key`, never computed. A provider error or invalid output writes nothing.
+  - **U04 courtroom:** the fixture feed is labeled "SCRIPTED FIXTURE FEED - illustrative events, not a live trial"; hand-authored agent output shows "SCRIPTED"; holdouts appear only as a count.
+  - **MCP server:** HTTP(S) only to the Time Machine API, an `Idempotency-Key` per start, no Docker or database access; an API failure is returned without echoing the body.
+- **Finding for Codex (not blocking; due before G3):** the courtroom reads event fields the backend does not send. Status events carry `from` / `to` / `investigation_status` (`investigation/events.go:48`), not `stage` or `active_stage`. Patch events carry `attempt`, not `attempt_number`. The holdout `case_result` carries `suite: "holdout"`, `total`, `passed`, `failed`, not `holdout_count` (`trial/verify.go caseEvents`). On real data the seats would not light from status changes, and the holdout count would not show.
+- **Evidence (on the merged tree, before the merge commit):**
+  - `agents/scripts/check.sh`: ruff and mypy strict clean (13 source files), **76 passed**, 0 failed.
+  - frontend: `npm run typecheck` 0, `npm run lint` 0, vitest **42 passed (10 files)**, from the uppercase `C:` path (ERR-029).
+  - `mcp`: `npm ci`, `npm test` → **4 passed, 0 failed**. `sdk/node`: **2 passed, 0 failed**. `sdk/python`: `uv run --with pytest pytest` → **2 passed** (the `uv.lock` that run created was removed, not committed).
+  - No backend path changed, so the backend was not re-run for this merge.
+- **Bonus code merged before G3 (disclosed):** `mcp/` (P2-02) and `sdk/python/`, `sdk/node/` (P2-17) are standalone packages that the demo path does not import or start. Per DEC-053 the submission still needs the full demo 3× with them on main.
+- **C- entries copied below:** C-RES-013 to C-RES-019 (Codex used C-RES-015 twice for two different results; both are kept as written) and C-ERR-012 to C-ERR-020.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
+
+### C-RES-015 — U07/U08/U10 counterfactual, accessible labels, and plain-English verdict screens
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE
+- **Evidence:** From the uppercase C: worktree path, `npm test` → **8 files, 35 tests passed**; `npm run typecheck` passed; `npm run lint` passed; `npm run build` produced 49 modules and completed successfully.
+- **Notes:** U07 compares previous commit, failing baseline, and candidate using typed trusted results; missing runs remain explicit, and no run-level fixture equality is claimed when the API lacks a fixture digest. U08 adds accessible provenance labels, forced-color focus, and reduced-motion styling. U10 reads the deterministic report and maps verdict codes through the existing plain-English copy; fixture report is NOT_EVALUATED and clearly labeled. No generated API type, contract, or Prettier changes.
+
+### C-RES-016 — P2-02 API-only Time Machine MCP server (§12.3)
+- **Date / Day:** 2026-11-27 / Day 3, bonus per DEC-045
+- **Outcome:** IMPLEMENTED (Kiro client configuration/use remains pending)
+- **Evidence:** From `C:\Users\kumar\Downloads\XOXO\time-machine-codex\mcp`, `npm test` → **4 passed, 0 failed**; strict TypeScript build completed as part of the command. Tests use a fake API fetch and an in-memory MCP client, including stdio startup; no live Time Machine API was called.
+- **Notes:** Added typed incident/investigation/replay/trial/report tools backed only by the HTTP API. No local Git, Docker, database, or filesystem inspection is exposed. Added MCP SDK runtime and client test dependencies because protocol transport/tool registration are the feature; Zod validates tool inputs.
+
+### C-RES-013 — ERR-036 Groq response-schema enforcement (A07, D09)
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE (live Groq verification intentionally left to the user)
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-err036 .` → exit 0; a container loaded the copied Detective contract schema successfully.
+- **Notes:** Role schemas derive from `contracts/agent-io.schema.json` with `role` and `meta` omitted; fixed objects require all contract properties and disallow extra fields, and optional fields are nullable. Open map/value schemas are preserved so cases retain contract semantics; if Groq rejects those or another schema keyword, the provider retries with `strict: false` and the identical schema. Repair messages include the schema. The service injects role and trusted LIVE metadata before validating with the generated Pydantic response model. Tests exercise success, fallback, repair, and service validation only through MockTransport; no real Groq request was made.
+
+### C-RES-014 — C14 Detective replay re-key and live recording candidates (A02, R07, D09)
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. The enabled replay-completeness test passed against the exact worker key.
+- **Notes:** Re-keyed the hand-authored Detective recording to DEC-044's exact key and updated `recordings/KEYS.md`. Groq completions hash the exact message list associated with the accepted output (including the repair request when repaired). After contract and role validation, the service atomically stores a replay-format candidate under `${AGENT_DATA_DIR}/recorded/<role>/sha256-<key>.json`, with `recording.origin=live-recorded`, the response's exact model, UTC timestamp, and prompt hash. Provider errors and invalid outputs write no candidate. All provider tests use `httpx.MockTransport`; no live API call was made.
+
+### C-RES-015 - C15 sync after merge and regression checks
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE
+- **Evidence:** Merged `main` into `feat/codex-agents` with Git's `ort` strategy, no conflicts. `agents/scripts/check.sh` via Git Bash: Ruff format, 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. `mcp/` `npm test`: **4 passed, 0 failed**. `sdk/node/` `npm test`: **2 passed, 0 failed**. `sdk/python/` `uv run pytest -q`: **2 passed**. `frontend/` `npm run typecheck` passed; `npm run lint` passed; `npm run test`: **35 passed, 0 failed (8 files)**.
+- **Notes:** Initial `bash` invocation resolved to a missing WSL executable; reran with `C:\Program Files\Git\bin\bash.exe`. The first Vitest run, launched concurrently with the other checks, timed out starting 8 workers; reran after the other checks completed and all 35 tests passed. No Prettier command was run. C15 mentions DEC-051, but `SYSTEMS.md` and `docs/WORK_SPLIT.md` contain DEC-050 and no DEC-051 entry; ownership followed the explicit C15 prompt and existing DEC-050 update.
+
+### C-RES-018 - C17 injection boundaries (D08, F-8; sections 32.9 and 33.14)
+- **Date / Day:** 2026-11-28 / v1
+- **Outcome:** DONE
+- **Evidence:** Added four fake-provider injection tests. Focused run: **4 passed**. `agents/scripts/check.sh`: Ruff format, 24 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **76 passed, 0 failed**. No real provider calls.
+- **Notes:** Defense editable-file and Prosecutor contract/candidate injection reached the fake provider and returned generated-schema-valid outputs with real evidence and contract-rule IDs; Defense edits stayed on the request allowlist. The feedback injection naming holdouts was rejected before provider invocation by the existing boundary guard. The gateway log retained the matching input hash and no raw injection text. A Defense output attempting to edit `demo/holdouts/secret.go` was rejected after the repair retry.
+
+### C-RES-019 - C18 courtroom live trial (U04, sections 17 and 28.6, DEC-051)
+- **Date / Day:** 2026-11-28 / calendar Day 4, v1
+- **Outcome:** DONE (frontend client; API stream contract exists, backend runtime not exercised)
+- **Evidence:** Focused U04 and event transport tests: **7 passed**. Full frontend Vitest: **10 files, 42 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
+- **Notes:** Added generated-type event handling with SSE `Last-Event-ID`, `?after=N` polling fallback, duplicate-sequence suppression, reconnect state, and fixture mode visibly labeled scripted. The screen has Detective, Defense, Prosecutor and Judge seats; agent messages show provenance and origin (hand-authored is `SCRIPTED`); holdout details are never rendered, only an optional numeric count. No live API or provider call was made. C16 remains gated: A09 fields and `PROVIDER_REQUEST_CAP_REACHED` are not on `main`.
+
+### C-RES-017 — P2-17 Python and Node failure-event middleware (§6.1, §32.2)
+- **Date / Day:** 2026-11-27 / Day 3, bonus per DEC-045
+- **Outcome:** DONE (provided-sink interface; production transport/queue is the host application's responsibility)
+- **Evidence:** `sdk/python`: **2 passed**; Ruff check passed; Ruff format check: **3 files already formatted**; strict Mypy: **2 source files, no issues**. `sdk/node`: TypeScript build passed; Node tests **2 passed, 0 failed**. No network calls were made.
+- **Notes:** Added Python ASGI and Node HTTP middleware that emits contract-shaped failure events for exceptions and HTTP 5xx responses, bounds body capture, allowlists request headers, omits query values, supports producer redaction, and delegates non-blocking enqueue/retry/drop accounting to the provided sink. Runtime dependencies were not added; Node's TypeScript compiler and Node type definitions are dev dependencies for strict compilation.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1997,6 +2064,107 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Root cause:** Codex's C18 prompt cited DEC-051 before it existed on main (Kiro wrote the prompt before logging the DEC), and Codex filled the gap itself.
 - **Fix:** Codex reverts both files to main's version in a new commit (no history rewrite), then merges main.
 - **Prevention:** a prompt never cites a DEC that is not yet on main; Codex records decisions only in docs/CODEX_STATUS.md.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
+
+### C-ERR-012 — ERR-036 schema helper formatting and lint findings
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent provider / A07, D09
+- **Status:** FIXED
+- **Symptom:** Initial checks found line-length and nested-condition style findings; the check script then stopped on a format-only difference in the nullable schema helper.
+- **Error output:** Ruff `E501` at `provider.py:186`; Ruff `SIM102` at `response_schema.py:115`; then `ruff format --check` reported `response_schema.py:115:8 File would be reformatted`.
+- **Root cause:** The schema text and nullable predicate needed Ruff's configured wrapping.
+- **Fix:** Extracted the serialized schema into a local variable, combined the predicate, and formatted the helper.
+- **Verification:** `bash agents/scripts/check.sh` → 23 files formatted, lint passed, strict Mypy passed for 13 files, pytest **72 passed, 0 failed**.
+- **Prevention:** Run the exact check script after formatting and schema-builder edits.
+
+### C-ERR-018 - C17 injection test formatting check
+- **Date / Day:** 2026-11-28 / v1
+- **Area / Roadmap ID:** Agent injection tests / D08, F-8
+- **Status:** FIXED
+- **Symptom:** The first full agent check stopped at Ruff formatting.
+- **Error output:** `1 file would be reformatted, 23 files already formatted`; Ruff showed three wrapping differences in `agents/tests/test_injection.py`.
+- **Root cause:** Initial multiline service invocations did not match the configured formatter layout.
+- **Fix:** Ran Ruff format on the new test file.
+- **Verification:** The full agent check then passed: 24 files formatted, Ruff lint passed, strict Mypy passed for 13 source files, pytest **76 passed, 0 failed**.
+- **Prevention:** Run the configured formatter before the full check script after adding multiline tests.
+
+### C-ERR-019 - C18 frontend type, effect and test findings
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Courtroom UI event feed / U04
+- **Status:** FIXED
+- **Symptom:** Initial typecheck, lint and UI tests found integration issues.
+- **Error output:** TypeScript `TS2769` rejected optional `Authorization` header objects in `investigationEvents.ts`; ESLint `react-hooks/set-state-in-effect` flagged synchronous state resets in `CourtroomPage.tsx`; the first component run reported **3 failed, 2 passed**, including a loading text query mismatch, an unnamed active seat and an immediate fixture-origin query.
+- **Root cause:** Optional header inference widened to `undefined`; state was reset directly inside the subscription effect; tests queried asynchronous rendered text before it arrived and relied on an unnamed list item.
+- **Fix:** Typed headers as `Record<string, string>`, keyed the snapshot by investigation and source, deferred stream startup, added an accessible seat label and awaited the rendered fixture messages.
+- **Verification:** `npm run typecheck`, `npm run lint`, and `npm run build` passed; full Vitest passed, **42 passed, 0 failed (10 files)**.
+- **Prevention:** Keep stream state keyed to its source, use explicit string header maps, and wait for asynchronous fixture updates in component tests.
+
+### C-ERR-020 - Used a Bash-only command in PowerShell
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Design source inspection / U04
+- **Status:** FIXED
+- **Symptom:** A source-inspection command failed while piping `rg` output to `head` in PowerShell.
+- **Error output:** `The term 'head' is not recognized as the name of a cmdlet, function, script file, or operable program.`
+- **Root cause:** The command used a Bash utility in the configured PowerShell shell.
+- **Fix:** Read the required design sections with `Get-Content` ranges.
+- **Verification:** The design excerpts for sections 17, 28.6 and 34.7 were read before implementation.
+- **Prevention:** Use PowerShell's `Select-Object -First` when limiting command output.
+
+### C-ERR-013 — C14 initial check found formatting differences
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent provider / A02, R07, D09
+- **Status:** FIXED
+- **Symptom:** The first full C14 check stopped at Ruff formatting checks.
+- **Error output:** `2 files would be reformatted, 21 files already formatted` (`src/agents/provider.py:222` and `tests/test_groq.py:159`); next run found Ruff `I001` in `provider.py` and `UP017` in `service.py`.
+- **Root cause:** The new prompt-hash expression and candidate assertions did not match Ruff's wrapping; import order and UTC alias also needed configured lint style.
+- **Fix:** Applied `ruff format`, sorted provider imports, and used `datetime.UTC`.
+- **Verification:** `bash agents/scripts/check.sh` passed: 23 files formatted, Ruff lint passed, strict Mypy passed for 13 files, pytest **72 passed, 0 failed**.
+- **Prevention:** Run Ruff formatting after editing multiline hashing and path expressions.
+
+### C-ERR-014 — Replay candidate test compared timestamp encodings literally
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent recording candidate / A02, R07, D09
+- **Status:** FIXED
+- **Symptom:** The full check reported **1 failed, 71 passed** in the candidate replay-load assertion.
+- **Error output:** `RecordingStore(...).load(...) == candidate` differed only in `recorded_at`: JSON candidate used `+00:00`; Pydantic serialization returned `Z`. The next check stopped because Ruff wanted one assertion reformatted.
+- **Root cause:** The test compared equivalent timezone-aware timestamps as literal JSON strings.
+- **Fix:** Asserted the recording origin and prompt hash after loading rather than comparing serialization spellings; applied Ruff formatting.
+- **Verification:** `bash agents/scripts/check.sh` passed: 23 files formatted, Ruff lint passed, strict Mypy passed for 13 files, pytest **72 passed, 0 failed**.
+- **Prevention:** Compare parsed date/time semantics or stable recording fields when serializers normalize UTC suffixes.
+
+### C-ERR-015 — Frontend tests unavailable before dependency installation
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Courtroom UI / U07, U08, U10
+- **Status:** FIXED
+- **Symptom:** `npm test` could not start from the uppercase `C:` worktree path.
+- **Error output:** `'vitest' is not recognized as an internal or external command, operable program or batch file.`
+- **Root cause:** `frontend/node_modules` was absent in this worktree.
+- **Fix:** Install the lockfile-pinned dependencies with `npm ci`.
+- **Verification:** `npm test` → **8 files, 35 tests passed**; `npm run typecheck`, `npm run lint`, and `npm run build` passed from the uppercase C: worktree path.
+- **Prevention:** Bootstrap the frontend dependencies before running its checks in a fresh worktree.
+
+### C-ERR-016 — U07 observation assertion and run-state wording
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Courtroom UI / U07
+- **Status:** FIXED
+- **Symptom:** Frontend tests reported **1 failed, 32 passed**; the U07 test could not match the displayed outcome string.
+- **Error output:** Testing Library `Unable to find an element with the text: HTTP_500_RECOVERED`; the status and outcome shared one `dd`. Review also found a completed run was being presented as a passing check.
+- **Root cause:** The assertion expected a standalone node, and the UI conflated run lifecycle completion with a verification check result.
+- **Fix:** Match the trusted outcome within the combined observation, and render lifecycle status as “Run completed”; reserve PASS/FAIL marks for case executions.
+- **Verification:** `npm test` → **8 files, 35 tests passed**; `npm run typecheck` and `npm run lint` passed from the uppercase C: worktree path.
+- **Prevention:** Keep run lifecycle and evidence check states as separate UI concepts.
+
+### C-ERR-017 — Initial SDK middleware check setup and TypeScript fixture errors
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Python/Node SDK middleware / P2-17
+- **Status:** FIXED
+- **Symptom:** The first Python and Node SDK verification attempts did not complete.
+- **Error output:** Node `tsc` reported TS2540 because the fake response assigned read-only `headersSent` and `writableEnded`; its first behavioral run then reported `PARTIAL_RESPONSE` where the test expected `HTTP_500_RECOVERED`. Python pytest first reported `ModuleNotFoundError: No module named 'time_machine_sdk'`, then 2 failed because allowlist entries are bytes and middleware tried to `.encode()` them. Ruff found unused `json` and formatting issues.
+- **Root cause:** The Node test double needed accessor-backed response state, and middleware had to distinguish app-committed responses from its generated 500. Python needed package installation and a byte-aware header allowlist.
+- **Fix:** Added accessor-backed Node response flags and captured commit state before emitting its generated 500. Installed the local Python package editable, made allowlist handling byte-safe, removed the unused import, and formatted sources with Ruff.
+- **Verification:** Node `npm test` → **2 passed, 0 failed**. Python `python -m pytest -q` → **2 passed**; Ruff check passed; Ruff format check reported **3 files already formatted**; strict Mypy reported **Success: no issues found in 2 source files**.
+- **Prevention:** Install the SDK package editable for tests and use the repository's pinned Python tooling; model Node response flags as read-only getters in the test double.
 
 ## Decisions
 
@@ -2825,6 +2993,20 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `PROVIDER_REQUEST_CAP_REACHED` is a new `AgentError` code.
 - **Consequence:** every existing recording and request stays valid. J09 (Kiro) always sends the allowance; C16 (Codex) always reports the count. `contracts/validate.py`: 57 checks (4 new positive, 5 new negative).
 - **Affects:** A09, J09, C16, `contracts/agent-io.schema.json`, `contracts/validate.py`, `agents/src/agents/contracts_gen/agent_io.py`
+
+### DEC-053 — Kiro merges Codex's branch after its own review, without a per-merge request
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** Process
+- **Decided by:** user ("You can always merge Codex when you have reviewed it from your side, you are free on that; add it in your rules too")
+- **Status:** ACCEPTED (replaces the "only when the user says merge Codex" rule of DEC-050 and DEC-051)
+- **Decision:** Kiro may merge `feat/codex-agents` into `main` whenever its review passes. The review has five steps, and a merge happens only when all pass:
+  1. **Ownership:** every changed path is Codex's (docs/WORK_SPLIT.md). A path outside it is an ERR, and main's version wins in the merge.
+  2. **Behavior:** read the diff of every service, agent and UI change against the design rules: fail closed, provenance labels, holdouts as counts only, replay keys never computed or loosened, no hardcoded success.
+  3. **Checks on the merged tree, before the merge commit:** `agents/scripts/check.sh`; frontend typecheck, lint and vitest; mcp and sdk tests; the backend if anything it uses changed. Exact counts go in the merge commit and a RES.
+  4. **Records:** copy the new `C-` entries into SYSTEMS.md verbatim.
+  5. **Findings:** anything that must change goes back to Codex as a prompt, logged in the RES.
+- **Consequence:** the PLAN merge rule for bonus work still governs the **submission**: before the submission tag, the full demo must pass 3× with everything that is on main. A bonus feature that breaks it is reverted for the submission, not kept. Pushing still needs the user (AGENTS.md Rule 9.4).
+- **Affects:** docs/WORK_SPLIT.md, DEC-050, DEC-051, DEC-045 (merge rule unchanged for the submission)
 
 ## Open decisions added in v3.1
 

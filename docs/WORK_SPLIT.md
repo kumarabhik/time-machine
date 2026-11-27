@@ -136,3 +136,15 @@ Decided by the user. This section overrides the tables above where they disagree
 - **Kiro** edits nothing under `frontend/` except regenerating `schema.d.ts` from `contracts/openapi.yaml`. API fields and endpoints the screens need are requests in `docs/CODEX_STATUS.md`.
 - **Claude Code** is unavailable (usage limit). Kiro reviews and merges `feat/codex-agents` when the user says "merge Codex".
 - Codex's prompts: docs/CODEX_TASKS.md, section "C15 to C22".
+
+## Update 2026-11-28 (DEC-053): Kiro merges Codex after its own review
+
+The user no longer needs to say "merge Codex". Kiro merges `feat/codex-agents` into `main` when all five review steps pass:
+
+1. **Ownership:** every changed path is Codex's. A path outside it is logged as an ERR, and main's version wins.
+2. **Behavior:** the diff respects the design rules (fail closed, provenance labels, holdouts as counts, replay keys never computed or loosened, no hardcoded success).
+3. **Checks on the merged tree before the merge commit:** `agents/scripts/check.sh`; frontend typecheck, lint and vitest; mcp and sdk tests; the backend when something it uses changed. Exact counts in the merge commit and a RES.
+4. **Records:** new `C-` entries copied verbatim into SYSTEMS.md.
+5. **Findings:** changes Codex must make go back as a prompt and are listed in the RES.
+
+Codex still never merges into `main`, and never edits Kiro's files (`SYSTEMS.md`, `ROADMAP.md`, `WHAT_AM_I_DOING_NOW.md`, this file, `contracts/`, generated clients). Pushing still needs the user.

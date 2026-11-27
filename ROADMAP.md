@@ -148,13 +148,13 @@ Rules:
 - [x] U01 React + TS + Tailwind; generated API types; recorded fixtures — Day 2
 - [x] U02 Docket — Day 3
 - [x] U03 Timeline scrubber — Day 4
-- [ ] U04 Courtroom live trial — Day 5
-- [ ] U05 Split timeline — Day 6
-- [ ] U06 Verdict + case report + certificate — Day 7
-- [ ] U07 Separate counterfactual 3-timeline screen — Day 7
-- [ ] U08 Gothic theme, a11y, reduced motion, REPLAY/RECORDED/LIVE labels — Day 7
+- [~] U04 Courtroom live trial — Day 5 (Codex, merged RES-070; reads three event fields the backend does not send, fix before G3)
+- [ ] U05 Split timeline — Day 6 (Codex, DEC-051)
+- [ ] U06 Verdict + case report + certificate — Day 7 (Codex, DEC-051; verdict page merged, certificate part is C20)
+- [~] U07 Separate counterfactual 3-timeline screen — Day 7 (Codex, merged RES-070; check on real data at G3)
+- [~] U08 Gothic theme, a11y, reduced motion, REPLAY/RECORDED/LIVE labels — Day 7 (Codex; finish is C21)
 - [x] U09 Feasibility analyzer screen — Day 5
-- [ ] U10 Plain-English verdict + provenance labels wired into courtroom and verdict screens (copy module done, `frontend/src/lib/verdictCopy.ts`) — Day 5–7
+- [~] U10 Plain-English verdict + provenance labels wired into courtroom and verdict screens (copy module done, `frontend/src/lib/verdictCopy.ts`) — Day 5–7 (Codex, merged RES-070)
 
 ### L. Tests (§22.4, §32.10, §33.19)
 
@@ -185,7 +185,7 @@ Rules:
 Days 9–10 take items in this order, starting only after **G4**. Anything not finished by Day 10 stays here for after the hackathon.
 
 - [ ] P2-01 Branching timelines: `POST /investigations/{id}/branches`, delta model, UI (§24.2) — **Day 9**
-- [ ] P2-02 Time Machine MCP server (Node/TS), used from Kiro (§12.3) — **Day 10**
+- [~] P2-02 Time Machine MCP server (Node/TS), used from Kiro (§12.3) — **Day 10** (Codex, merged RES-070; not yet registered or used from Kiro)
 - [ ] P2-03 Git bisect replay + bisect view (§24.1) — next if time remains
 - [ ] P2-04 Human-approved GitHub PR (FR16)
 - [ ] P2-05 Human jury with logged overrides (§28.1)
@@ -200,7 +200,7 @@ Days 9–10 take items in this order, starting only after **G4**. Anything not f
 - [ ] P2-14 Automatic incident monitoring within quota (FR19)
 - [ ] P2-15 GitHub webhook ingestion with signature verification (§15)
 - [ ] P2-16 OpenTelemetry trace correlation (§4.2, §6)
-- [ ] P2-17 Python and Node SDK middleware (§21)
+- [~] P2-17 Python and Node SDK middleware (§21) (Codex, merged RES-070)
 - [ ] P2-18 Remaining benchmark scenarios from §23.1 (config, gateway timeout, rounding, idempotency, migration, race)
 - [ ] P2-19 Evaluation metrics dashboard (§23.2)
 - [ ] P2-20 Rootless Docker (§10.4, §20.1)

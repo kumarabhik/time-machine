@@ -107,3 +107,9 @@ Entry format:
 - **Drove:** J03 (task 5.5), R4.5, R8.5, §35.2 rule 5 (stored `duration_ms`).
 - **Outcome:** judge 80/210, patch 26/101, trial 68/112 passed. Two full backend runs each had one `replayengine` failure in tests this change does not touch: ERR-040 (a race in the isolation test, fixed with a deterministic case) and ERR-041 (a memory bomb that timed out under load, logged as evidence for ERR-037).
 - **Evidence:** RES-069, ERR-040, ERR-041 in SYSTEMS.md; commit with trailer `Kiro-Spec: patch-court-trial/5.5`.
+
+### 2026-11-28 — Agent: Kiro reviews and merges Codex's branch (DEC-053)
+- **What:** Kiro checked all 48 changed paths against ownership, read the C14 service change, the courtroom and the MCP client, merged with `--no-commit`, resolved the two ownership conflicts to main's version, and ran every check on the merged tree before committing. It then copied Codex's new C- entries into SYSTEMS.md with a script.
+- **Drove:** RES-070, DEC-053, ERR-042; ROADMAP U04, U07, U08, U10, P2-02, P2-17 set to `[~]`.
+- **Outcome:** `agents/scripts/check.sh` 76 passed, 0 failed (its first clean run on main since RES-062); frontend 42 passed; mcp 4; sdk/node 2; sdk/python 2. The review found the courtroom reading three event fields the backend never sends; that went back to Codex as a prompt.
+- **Evidence:** merge `08aea4c`; RES-070.
