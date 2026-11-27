@@ -2600,6 +2600,24 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Consequence:** The Defense prompt cannot tell an experimentally supported cause from a merely supported one. That is a prompt-quality limit, not a verdict risk. Revisit only if live Defense output shows it matters.
 - **Affects:** K-DEC-011, J05, A04, `agents/prompts/defense/v1.md` (unchanged)
 
+### DEC-048 — S09 swaps the database, then waits out the driver's idle re-check before the case (ERR-038)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
+- **Category:** Architecture / sandbox (amends DEC-038 rule 2 and design §35.2 rule 2)
+- **Decided by:** user ("Swap + quiet period"), on Claude Code's measurement
+- **Status:** ACCEPTED
+- **Context:** ERR-038. §35.2 assumed the readiness probe proves a database round trip, but the demo's `/healthz` doesn't touch the database. After a fast swap the app reuses a connection the swap killed and answers 500 (measured 10 of 10), which would convict a correct patch.
+- **Options considered (measured in the ERR-038 harness):**
+  - A: swap, then a quiet period. Wait 0.6 s: 1 of 8 first requests failed; 1.1 s and 1.5 s: 8 of 8 correct.
+  - B: restart the app per case. Stop 0.6–0.9 s plus start-and-ready 1.0–1.4 s per case, about 126 s per attempt (estimate).
+  - C: make the demo's `/healthz` ping the database. That changes c0, so every demo SHA and the Detective key change again.
+- **Decision:** A.
+  - The service registration declares `database.idle_recheck_ms`: how long the app's driver lets a connection sit idle before it checks it again. For the demo it is 1000, read from the vendored pgx v5.13.0 (`pgxpool/pool.go:279`: `params.IdleDuration > time.Second`).
+  - After a swap, the case starts only once `idle_recheck_ms + 500 ms` have passed since the swap began. The swap terminates every connection, so no connection can have been used after that moment.
+  - A service whose registration declares no value runs restart per case (§35.2 rule 4's safe mode).
+  - Every other §35.2 rule stands: fixed database name, drop and rename, a failed step is an infrastructure ERROR, rotated case order, AST fallback for stateful patches.
+- **Consequence:** about 1.3 s more per case than §35.2's estimate. The new estimate, not quotable until measured: ⌈66 ÷ 2⌉ × (1.4 + 0.25 + 1.3) + 3 × 3.1 ≈ **107 s per attempt**. Two attempts plus baseline and agents still fit in 300 s; the S09 measurement (n ≥ 20) decides. Editing the protected registration `demo/services/payment-service.yaml` is approved by the user's choice of this option, which named the registration (as in DEC-019 and DEC-034).
+- **Affects:** S09, DEC-038, design §35.2, `contracts/service.schema.json`, `demo/services/payment-service.yaml`, `internal/project`, `internal/sandbox`, `internal/replayengine`, `cmd/runner`
+
 <!-- Kiro: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
 
 ### K-DEC-011 — The trial loop (J05) is built on interfaces; J03 and J09 are interim

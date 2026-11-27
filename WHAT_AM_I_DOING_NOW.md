@@ -16,7 +16,14 @@
 - [x] Step 1: Kiro J05 merged (`9ba6511`), J05 ticked (RES-063). K-RES-008 and K-DEC-011 copied into SYSTEMS.md.
 - [x] Step 2: RQ-12 (`7b6cbec`, DEC-046).
 - [x] Step 3: K-DEC-011 accepted (DEC-047). **Tell Kiro:** RQ-12 is on main (validate the whole stored document); fix the ignored JSON errors and the `panic` in `emptySetHash` (RES-063 review).
-- [~] Step 4: **S09** (`[~]` in ROADMAP). **Blocked on a user decision:** design §35.2 says the readiness probe after a DB swap makes a DB round trip, but the demo's `/healthz` never touches the database (`demo/payment-service-go/api/handler.go:26`), and the app's pgx pool re-checks a connection only after 1 s idle. A reused connection the swap killed would answer 500, which convicts a correct patch. Options: (A) swap as designed and wait out pgx's idle check before each case; (B) restart only the app container per case (network, runner, image kept; needs `stop` in the Docker proxy). Measure both, then ask.
+- [~] Step 4: **S09** (`[~]` in ROADMAP). ERR-038 found the swap breaks the first request; the user chose **swap + quiet period (DEC-048)**. Plan, each step test first and committed:
+  1. `cmd/runner`: `PUT /mock/case` (loopback control) replaces the plan and clears the recording; an invalid plan leaves no plan (fail closed).
+  2. Contract: `service.schema.json` `database.idle_recheck_ms`; `project.Database.IdleRecheckMS`; payment-service.yaml declares 1000.
+  3. `sandbox.Cloner.Swap(slot, fresh)`: terminate and drop the slot DB, rename the fresh clone, grant the slot role, drop the clone's role. Every failure is `ErrInfra`.
+  4. `replayengine.Slot`: `OpenSlot` / `RunCase` / `Close`; the step loop is shared with `ReplayScenario`; per case: swap, mock reset, quiet period, steps, host report.
+  5. `internal/caserun` (new): production `trial.CaseRunner`: 2 slots, 3 repeats (forward, reverse, seeded shuffle), AST check for stateful patches leading to restart per case (fresh `ReplayScenario` per run), returns `[]judge.Run`.
+  6. §35.8 tests: A inserts, B sees the template; zero-gap swap judged normally (ERR-038); stateful patch runs restart mode; order-dependent candidate disagrees across repeats.
+  7. RQ-8 wiring in `cmd/worker` + `TrialInstalled`; then measure one attempt n ≥ 20.
 - ERR-037 (OPEN): a request timeout under full-suite load; it matters for S09 (K-DEC-004 makes a "healthy" timeout FAIL).
 
 **Previous HANDOFF (written 2026-11-27, end of session 7):**
