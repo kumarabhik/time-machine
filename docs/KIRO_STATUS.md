@@ -5,8 +5,10 @@ Append only. Use the templates in SYSTEMS.md, with `K-` IDs.
 
 ## Now
 
-- Step: K8 done (2026-11-27): the trial loop (J05) is built: `trial.New(Config)` and `Deps.Handler()`, with the Judge's `scope` and `certificate` (spec task 7, K-RES-008). main merged first (RES-061). J03 (repeats) waits for S09; J09 (budget) waits for the DEC-041 contract change. RQ-8 (wiring) can be done now, with the caveat in K-RES-008.
-- Last command: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with `TM_TEST_DATABASE_URL` set: judge top-level 78 passed (201 subtests); patch 26 (101); trial 60 (110); 0 failed, 0 skipped. `go test ./...` (only that variable set): every package ok.
+- Step: K8 done (2026-11-27): the trial loop (J05) is built: `trial.New(Config)` and `Deps.Handler()`, with the Judge's `scope` and `certificate` (spec task 7, K-RES-008). main merged again (`ddf12e9`, DEC-044, DEC-045). The user accepted K-DEC-009 and K-DEC-011 and will add `scope` and `certificate` to the verdict schema (RQ-12).
+- **Plan (DEC-045), Kiro's order:** v1 first: J03 (repeats, order rotated per repeat, DEC-038) on top of Claude Code's `trial.CaseRunner` from S09; J09 budget after Claude Code's A09 contract change; J10 certificate `repeat_policy`; then courtroom UI U04, U05, U06. Bonus after that: P2-05 human jury, P2-09 mutation testing of Prosecutor tests, P2-24 more Kiro specs. G3 (full demo 3x in a row) is a hard stop for all bonus work.
+- **Blocked now:** J03 waits for S09 (no `CaseRunner` on main yet). J09 waits for A09. J10 needs `repeat_policy` in `verdict.schema.json#/$defs/Certificate`, which has `additionalProperties: false` and no such field: a contract change by Claude Code (request RQ-13).
+- Last command (after the merge of `ddf12e9`): `go build ./...` and `go vet` (judge, patch, trial, cmd/worker) clean; `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with `TM_TEST_DATABASE_URL` set: judge top-level 78 passed (201 subtests); patch 26 (101); trial 60 (110); 0 failed, 0 skipped.
 
 ## Questions for the user
 
@@ -36,6 +38,7 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **RQ-11** `scripts/kiro-hooks/guard-protected.sh` blocks any write whose payload text contains a protected path, even a comment or a read-only path in a Kiro-owned file (K-ERR-001). Suggested fix: match only the target path field of the tool call. Not blocking; Kiro works around it.
 
 - **RQ-12** `contracts/verdict.schema.json` has `additionalProperties: false` and no `scope` or `certificate` key, but `httpapi/report.go` reads `verdicts.document->'certificate'` and `->>'scope'`, and WORK_SPLIT says the Judge writes both. The trial stores the Judge document (validated against the schema) plus those two keys added afterwards. Please add `scope` (string) and `certificate` (the existing `Certificate` def) as optional top-level properties, so the stored document validates as a whole. Not blocking.
+- **RQ-13** J10 (DEC-039, design §35.3) puts `repeat_policy` on the certificate (repeats 3, detects a per-run failure rate of at least 0.63 at 95% confidence, independence assumed, order rotated). `verdict.schema.json#/$defs/Certificate` has `additionalProperties: false` and no `repeat_policy`, so the Judge cannot add it without the contract change. Please add it (for example `repeat_policy: {repeats: integer, detects_failure_rate_at_least: number, confidence: number, independence_assumed: boolean, order_rotated: boolean}`, your choice of shape) together with RQ-12. Blocks J10.
 
 ## Results (K-RES-###)
 
@@ -286,7 +289,7 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **Date / Day:** 2026-11-26
 - **Category:** Agents/Judge
 - **Decided by:** agent (Kiro), within design §33.3 ("cases are validated against the business contract, not the baseline") and DEC-033. For the user to confirm.
-- **Status:** ACCEPTED (proposed)
+- **Status:** ACCEPTED (user, 2026-11-27: the Judge checks the rule's own expectations either way)
 - **Context:** R3.2 names the checks on `allowed_status`, `error_code` and `outbound_calls`. The Prosecutor case also carries `row_effects` and `required_fields`, and a multi-step case has several requests.
 - **Decision:** A Prosecutor case is rejected when (1) its last step does not target the contract's route; (2) a row effect contradicts the named rule (`unchanged` needs a rule that leaves that table alone, `no_insert` a rule that inserts nothing, `insert_one` a rule that inserts exactly one row; `per_contract` always passes); (3) a required field is not one of the rule's `response_fields` (a field the contract does not promise could convict a correct patch); (4) it claims a rule that the request cannot trigger because an earlier stateless rule preempts it, or because a stateless rule's own predicate does not match. Stateful rules cannot be checked without a fixture and are accepted on their contract fields alone. A duplicate `case_id` and a ninth valid case are rejected. `error_code` and `outbound_calls` must equal the rule's only when the case states them; a case that omits them is accepted, because the Judge applies the contract's values anyway (R3.16).
 - **Consequence:** Rejections carry a reason that is stored and shown. Each rule is one function in `backend/internal/trial/`.
@@ -311,7 +314,7 @@ Numbers match section 12 of `.kiro/specs/patch-court-trial/design.md`.
 - **Date / Day:** 2026-11-27 / calendar Day 3
 - **Category:** Architecture / Agents-Judge
 - **Decided by:** agent (Kiro), within the user's instruction to build J05 now and to wait for S09 (J03) and the DEC-041 contract change (J09). For the user to confirm.
-- **Status:** ACCEPTED (proposed)
+- **Status:** ACCEPTED (user, 2026-11-27, for v1: the Defense is never an authority)
 - **Context:** The trial loop needs the agent service, the baseline scenario builder, the base commit, a way to execute cases three times on fresh clones, and a budget. J03 (the runner) and J09 (the budget) are not buildable yet.
 - **Decision:** `trial.New(Config)` and `Deps.Handler()` take the agent client, `*stages.Deps` (as `Scenarios`), the file source, the clock and the id generator as interfaces. `CaseRunner` is an interface with no production implementation here: until J03 exists the `verify` stage fails with `worker.Permanent` ("no case runner"), and `defense` and `prosecute` work. The budget is interim: only the attempt cap and the investigation deadline are enforced; no agent call or token is reserved (J09, DEC-041). The Hypothesis status `EXPERIMENTALLY_SUPPORTED` is sent to the Defense as `SUPPORTED`, because the contract's enum has no other value. `sandbox_runs` and `test_executions` rows are the runner's (spec task 5.5).
 - **Consequence:** The wiring (RQ-8) can register the handler and set `TrialInstalled` now; a full investigation reaches VALIDATING and stops at the runner until J03 is built. J03 and J09 plug into `Config.Runner` and a budget field without changing the stages.

@@ -68,8 +68,8 @@ Requirements: `requirements.md` (R1 to R9, rules FC-01 to FC-14). Design: `desig
   - [x] 4.5 Sealed suite loaders: protected suite and holdouts read from the registration paths, digest-checked against the manifest, kept in memory only; a mismatch gives an error and loads nothing (R5.10, R8.5).
 
 - [ ] 5. J03: execution with repeats (K6). Requirements: R4
-  - [ ] 5.1 A `Runner` interface owned by `trial` (`ReplayScenario`'s signature) with the real engine as its implementation and a fake for tests.
-  - [ ] 5.2 Scenario builder for a case: run IDs matching `stages.jobRun`, generation from the fencing token, request defaults, determinism env, mock plan (R4.3, design 8.2). Test that every run ID is unique and matches the pattern.
+  - [ ] 5.1 A `Runner` interface owned by `trial` (`ReplayScenario`'s signature) with the real engine as its implementation and a fake for tests. **Moved (DEC-045):** the production `trial.CaseRunner` is Claude Code's, part of S09; J03 builds on it.
+  - [ ] 5.2 Scenario builder for a case: run IDs matching `stages.jobRun`, generation from the fencing token, request defaults, determinism env, mock plan (R4.3, design 8.2). Test that every run ID is unique and matches the pattern. **Moved with 5.1 (DEC-045)**, to be confirmed against S09 when it lands.
   - [ ] 5.3 Three repeats per case, at most 2 at once, output order independent of timing (R4.1, R4.2, R4.6). Note (DEC-038, design §35.2): the order of the cases rotates from one repeat to the next, so a leak between cases shows up as NONDETERMINISTIC; the sandbox side (one sandbox per slot per repeat, database swap per case) is roadmap S09, built by Claude Code, and this task waits for it.
   - [ ] 5.4 NONDETERMINISTIC aggregation and the infra and admission paths (R4.4, R4.7).
   - [ ] 5.5 Persist `sandbox_runs` and `test_executions` rows (real tm-db test).
