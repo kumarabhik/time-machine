@@ -20,7 +20,9 @@
 - [x] Leftovers of attempt 20 removed: 4 containers and 2 networks of `job_8ba3ffc400000013_s{1,2}r2-g1` (sandbox-db detached from those two networks first), databases and roles `run_job_8ba3ffc400000013_s{1,2}r2_g1` and `run_pool1b647519n1299..1303_g0`. Left on purpose (not in the patterns): `run_g2_f6e7d638_g1`, `run_odb669af6_pool3f51d312n1..5_g0` and their roles, role `run_odb669af6_pool920423d0n3_g0`.
 - [x] S09 measurement n = 20 done (RES-065): p50 89.28 s, p95 157.05 s, min 84.64 s, max 221.58 s. S09 stays `[~]`: §35.2 rule 5 (estimate before an attempt) is not built.
 - [x] Stack rebuilt, deploy checks green (RES-066): check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
-- [ ] **Next (code, test first):** task 4 (`trial.New` default cap 480 s; Rule 6 findings: ignored JSON errors in `defense.go:169-171`, `env.go:112-113,212`, `verdict.go:86,92-93`, `freeze.go:118`, `panic` in `verdict.go:emptySetHash`; validate the whole stored verdict document, DEC-046). Then S09 rule 5 (attempt estimate, §35.2, §35.8 test), J03 rows, J10.
+- [x] Task 4 done (RES-067): 480 s default cap, no ignored JSON errors or panic in trial, the whole stored verdict validated (`judge.MarshalStored`). judge 79/206, patch 26/101, trial 66/112; full backend 29 packages ok.
+- [ ] **Next:** S09 rule 5 (attempt estimate before an attempt, §35.2, §35.8 test), then J03 rows (`sandbox_runs` CANDIDATE + `test_executions`, spec task 5.5), J10 `repeat_policy`, A09 contract, Q04 `/results` `/trial` `/patches`.
+- Waiting on the user: DEC-051 (move U04–U06 to Codex) and "merge Codex". Leftover `g2_f6e7d638` (from 18:16, session 8) not removed: outside the patterns.
 - [ ] Previously blocked (ERR-039), done. Steps kept for reference:
   1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
   2. Clean the killed attempt 20 (look first, remove only): containers and networks with `job_` in the name; sandbox-db databases `run_job_%`, `run_pool%` or containing `_job_`, plus same-named roles. Never touch `time-machine-*` compose containers or docviewer.

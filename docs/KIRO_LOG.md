@@ -94,3 +94,10 @@ Entry format:
 - **Drove:** S09 (timing part), RES-065, RES-066.
 - **Outcome:** n = 20: p50 89.28 s, p95 157.05 s. Every attempt is reported, none rerun. Reading the code for the Definition of Done showed §35.2 rule 5 (estimate before an attempt) is not built, so S09 stays open. check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
 - **Evidence:** commit `f37abb9` and the RES-066 commit; `%TEMP%\tm-s09-measure.log`.
+
+### 2026-11-27 — Spec R6.15 and the trial hardening (task 4), written in the Kiro CLI chat
+- **What:** Kiro wrote the failing tests first (`judge/stored_test.go`, `trial/hardening_test.go`), recorded the red output, then changed `judge/document.go` (`MarshalStored`), `trial/{deps,env,defense,prosecute,verify,verdict,freeze}.go`. It updated `requirements.md` R6.15 and R7.1 and `design.md` 5.3 and 10.4 to match DEC-046 and DEC-049.
+- **Honest note on order:** the spec text was edited after the code in the same session; it is committed first, in its own commit, so the history shows the spec before the code it describes.
+- **Drove:** J05 (R6.15), DEC-046, DEC-049, the RES-063 review findings.
+- **Outcome:** judge 79/206, patch 26/101, trial 66/112 passed, 0 failed; full backend 29 packages ok. A mutation of the new schema check was caught by 3 subtests.
+- **Evidence:** RES-067 in SYSTEMS.md; the spec commit and the code commit with trailer `Kiro-Spec: patch-court-trial/7`.

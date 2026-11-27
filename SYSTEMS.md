@@ -1241,6 +1241,27 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Evidence:** `bash scripts/build_images.sh` → `OK: tm-runner:latest tm-runtime:latest tm-warden:latest`, exit 0. `docker compose up -d --build --wait worker` → worker, docker-proxy, tm-db and sandbox-db Healthy, exit 0. `bash tests/deploy/check_isolation.sh` → **15 passed, 0 failed**. `bash tests/deploy/e2e_reproduce.sh` → investigation `inv_7bafe8c487dec178`, **final: COMPLETED MATCHED APPROXIMATE** (COLLECTING_EVIDENCE → BUILDING_MANIFEST → feasibility → REPRODUCING → replay_result MATCHED → COMPLETED), exit 0.
 - **Notes:** this run is `reproduce_only`; the full trial path in compose still waits for Defense and Prosecutor recordings or a user-approved live run.
 
+### RES-067 — Trial hardening: 8-minute default cap, no ignored JSON errors or panic, whole stored verdict validated (DEC-049, DEC-046, RES-063 review)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE (task 4 of the takeover list).
+- **What changed:**
+  - `trial.New` defaults `Caps.Investigation` to 480 s (DEC-049).
+  - `judge.DocumentValidator.MarshalStored(v, scope, cert)` builds the stored document (Judge document + `scope` + `certificate`) and validates it as a whole (FC-11, DEC-046). `trial.writeVerdict` stores only that; nothing is added after the check.
+  - No ignored errors left in trial production code: stored hypothesis `evidence_refs` / `contradicting_evidence`, stored patch `literal_warnings` (now parsed before any case runs), a stored case's `varies_from_capture`, the agent `recording`, and every `json.Marshal` (patch edits, violations, warnings, required checks, checks, observation hashes, a non-JSON case kept as a string). Corrupt stored data is `worker.Permanent`.
+  - `emptySetHash` returns an error instead of panicking.
+  - `judge.observationDigest`: a marshal failure now yields a non-sha256 value, so the schema check refuses the document (fail closed), instead of hashing empty bytes into a valid-looking digest.
+  - Kept on purpose: `trial/validate.go:217` (`_ = json.Unmarshal(raw, &head)`; a non-object input leaves both fields empty and validation rejects it later; the line says so).
+- **Evidence (test first):**
+  - Red, before the code: judge and trial did not compile against the new API (`dv.MarshalStored undefined`; `emptySetHash returns 1 value`; `recording returns 1 value`). With the new signatures in place, the behavior tests failed: `default investigation cap = 5m0s, want 8m0s (DEC-049)`; `CorruptStoredHypothesisEvidence/{evidence_refs,contradicting_evidence}: error = <nil>, want a permanent failure`; `CorruptStoredLiteralWarnings: error = <nil>`; `a non-boolean varies_from_capture must be an error`.
+  - Green: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with tm-db: **judge 79 top-level / 206 subtests passed**, **patch 26 / 101**, **trial 66 / 112**; 0 failed, 0 skipped. Golden G1–G10 and J-tests included.
+  - Mutation: dropping the schema check in `MarshalStored` failed 3 of its 5 subtests (empty scope, production deployment claimed, invalid verdict value); restored, marker search clean.
+  - `gofmt -l` clean, `go vet` (judge, trial, patch) clean, `go build ./...` clean.
+  - Full backend `go test -count=1 ./...` with both databases: **29 packages ok, exit 0** (caserun 244 s, replayengine 325 s, trial 374 s). No new sandbox leftovers afterwards. One older test run, `g2_f6e7d638` (containers created 2026-11-27 18:16, during Claude Code's session 8: 2 containers, 1 network, 1 database), is still there; it matches none of the cleanup patterns, so it was left for the user to decide. The `run_odb669af6_pool…` clones belong to the compose worker's pool.
+- **Existing tests changed (disclosed, Rule 7):**
+  1. `TestBudget_ADeadlineThatPassedIsABudgetStopWithNoCall`: it used the old 300 s default; its clock moves are now 8 min (past) and 460 s (inside) for the 480 s default. Same assertions; the boundary follows DEC-049 (user decision).
+  2. `validateVerdictDocument` (test helper) now validates the whole stored document instead of deleting `scope` and `certificate` first. Stricter, not weaker.
+- **Not run:** `-race` (ERR-004; Linux container only), `staticcheck` (not installed).
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
