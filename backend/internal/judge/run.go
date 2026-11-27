@@ -166,7 +166,9 @@ func (e *evaluator) evalRun(cs Case, run Run) runEval {
 		miss = append(miss, failure("evidence", "cannot select the contract rule: %v", err))
 	case err != nil:
 		errs = append(errs, failure("precondition", "%v", err))
-	case rule.ID != cs.ContractRule:
+	case rule.ID != cs.ContractRule && !(cs.Suite == SuiteReplay && cs.ContractRule == ""):
+		// The replay case is the captured request, written by nobody, so it makes no claim; every
+		// other case must name the rule the request selects (R5.1).
 		errs = append(errs, failure("precondition", "the case names rule %q but the request selects %q", cs.ContractRule, rule.ID))
 	default:
 		f, er, mi := e.checkRule(cs, rule, ctx, step)
