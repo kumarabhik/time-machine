@@ -4,13 +4,24 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-27 (session 8) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
-**Updated by:** Claude Code
+**Last updated:** 2026-11-27 (session 9) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
+**Updated by:** Kiro (owns this file since DEC-050)
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
 ---
 
 ## Now
+
+**Session 9 (2026-11-27), Kiro on main (DEC-050: Kiro takes over Claude Code's paths):**
+- [x] Rule 0: every `.md` file read.
+- [x] RES-064 committed (`98ab7db`). `slot.go` and `cmd/worker/main.go` have no diff against HEAD (the IDE report was stale). `agent_io.py` differs only in line endings; left alone.
+- [x] DEC-050 in SYSTEMS.md; docs/WORK_SPLIT.md "Update (DEC-050)"; KIRO_LOG entry.
+- [ ] **Blocked (ERR-039): Docker engine not running.** The user must start Docker Desktop. Then, in order:
+  1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
+  2. Clean the killed attempt 20 (look first, remove only): containers and networks with `job_` in the name; sandbox-db databases `run_job_%`, `run_pool%` or containing `_job_`, plus same-named roles. Never touch `time-machine-*` compose containers or docviewer.
+  3. S09 acceptance in the foreground, nothing else running: `cd backend; $env:TM_MEASURE="20"; $env:TM_SANDBOX_DATABASE_URL="postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable"; go test -count=1 -v -run TestMeasureOneAttempt -timeout 90m ./internal/caserun/` → RES-065 (n, p50, p95 nearest rank, min, max, machine, date), design §35.2 "As built", ROADMAP S09.
+  4. `bash scripts/build_images.sh`; `docker compose up -d --build --wait worker`; `bash tests/deploy/check_isolation.sh` (15/0); `bash tests/deploy/e2e_reproduce.sh` (COMPLETED / MATCHED).
+- Next after that (code, test first): `trial.New` default cap 480 s (DEC-049); RES-063 Rule 6 findings (ignored JSON errors in env.go, verify.go, verdict.go; `panic` in `emptySetHash`); validate the whole stored verdict document (DEC-046); J03 remainder (`sandbox_runs` CANDIDATE + `test_executions` rows, spec task 5.5); J10 `repeat_policy` with `caserun.ShuffleSeed`; ERR-037 proposal (ask before changing the Judge's timeout rule); A09 contract; X06; L01; U04–U06.
 
 **Session 8 (2026-11-27), Claude Code on main:**
 - [x] Step 1: Kiro J05 merged (`9ba6511`), J05 ticked (RES-063). K-RES-008 and K-DEC-011 copied into SYSTEMS.md.

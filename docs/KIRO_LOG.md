@@ -82,3 +82,9 @@ Entry format:
 - **Drove:** J05, R6, R8, FC-04, R6.15, RQ-8, K-DEC-011.
 - **Outcome:** `go test ./internal/judge/ ./internal/patch/ ./internal/trial/` with a real database: 78, 26 and 60 top-level tests passed, 0 failed, 0 skipped. Through the real worker and queue, a fake fix is GUILTY and the real fix PROVEN; three GUILTY attempts end UNRESOLVED; UNPROVEN ends the loop. Eight mutations of the handler: seven caught, one equivalent. J03 (case runner) and J09 (budget) are injected or interim; with `TrialInstalled` set and no runner the `verify` job fails permanently, as recorded in K-RES-008. `-race` and `staticcheck` were not run.
 - **Evidence:** the commits above and the J05 green commit with trailer `Kiro-Spec: patch-court-trial/7`; K-RES-008, K-DEC-011, RQ-12 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-27 — Agent: Kiro CLI takes over Claude Code's paths (DEC-050)
+- **What:** By the user's decision, Kiro (kiro-cli, model claude-opus-5.5) now works in the main checkout on `main` and owns Claude Code's paths and the tracking files. It read every `.md` file first (AGENTS.md Rule 0), committed Claude Code's pending RES-064 (`98ab7db`), and logged DEC-050 and the WORK_SPLIT update.
+- **Drove:** process only (DEC-050, docs/WORK_SPLIT.md).
+- **Outcome:** the IDE's report that `slot.go` and `cmd/worker/main.go` changed after `3b1e0aa` was checked: `git diff HEAD` on both files is empty (their mtimes, 18:47 and 19:07, are before the commits that contain them). The Docker engine was not running (ERR-039), so the leftover cleanup and the S09 measurement wait for the user.
+- **Evidence:** commit `98ab7db`; DEC-050 and ERR-039 in SYSTEMS.md.

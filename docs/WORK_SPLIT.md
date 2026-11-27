@@ -112,3 +112,20 @@ Errors that mean "infrastructure, no verdict": `sandbox.ErrInfra`, `inspector.Er
 - **Codex** owns a new top-level `mcp/` folder for P2-02 (Time Machine MCP server, Node/TS). It talks to the API only.
 - **Claude Code** builds the production `trial.CaseRunner` as part of S09. Kiro's J03 adds repeats and the rotated order on top of it.
 - Bonus order per agent and the G3 hard stop: see DEC-045 in SYSTEMS.md.
+
+## Update 2026-11-27 (DEC-050): Kiro takes over Claude Code's paths
+
+Decided by the user. This section overrides the tables above where they disagree.
+
+| | Kiro | Codex | Claude Code |
+|---|---|---|---|
+| Folder | `time-machine/` (main checkout) | `../time-machine-codex` (git worktree) | idle |
+| Branch | `main` | `feat/codex-agents` | — |
+| Status file | SYSTEMS.md (normal `RES-`, `ERR-`, `DEC-` IDs) and `docs/KIRO_LOG.md` | `docs/CODEX_STATUS.md` (`C-` IDs) | — |
+
+- **Kiro owns** everything Claude Code owned (the "Claude Code owns everything else" table, `contracts/` and every generated client, the tracking files, `README.md`, the design doc and this file), plus its own earlier paths (`judge/`, `patch/`, `trial/`, its spec, courtroom U04 to U06).
+- **Codex is unchanged:** `agents/` except `agents/src/agents/contracts_gen/`, `mcp/`, `sdk/python/`, `sdk/node/`, UI U07, U08, U10, and `docs/CODEX_STATUS.md`. Kiro never edits those paths.
+- **Claude Code** is called only for reviews or merges when the user asks.
+- **Merges:** Kiro merges Codex's branch only when the user asks, after a review, and copies the `C-` entries into SYSTEMS.md as before.
+- **Contract changes:** Kiro changes `contracts/`, runs `bash scripts/gen-contracts.sh`, logs a `DEC-###`, and tells Codex through the user.
+- **Trailers:** `Kiro-Spec:` only on commits driven by a spec task. Platform work taken over from Claude Code carries none.

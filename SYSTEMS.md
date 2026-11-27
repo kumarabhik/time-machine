@@ -1872,6 +1872,20 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** the same harness: zero-gap must give 404 on the first request N of N.
 - **Prevention:** a S09 integration test that runs two cases back to back on one slot with the shortest possible gap and expects the second case's first request to be judged normally.
 
+### ERR-039 — Docker engine not running at the start of Kiro's session
+- **Date / Day:** 2026-11-27 / calendar Day 3 (Kiro, after DEC-050)
+- **Area / Roadmap ID:** Environment / S09 measurement, leftover cleanup
+- **Status:** OPEN
+- **Symptom:** every Docker command fails; no Docker Desktop process is running, so the cleanup of the killed attempt 20 (RES-064) and the n ≥ 20 measurement cannot start.
+- **Error output:**
+  ```text
+  failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+  ```
+- **Root cause:** unconfirmed. Docker Desktop is not started (as in ERR-001).
+- **Fix:** the user starts Docker Desktop. Not done by the agent, because the user's docviewer containers share the engine (same reason as ERR-009).
+- **Verification:** `docker version` shows a server; then check each port reaches the right Postgres (ERR-016).
+- **Prevention:** the start-up block checks `docker version` first.
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
@@ -2654,6 +2668,23 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** `trial.New(Config)` and `Deps.Handler()` take the agent client, `*stages.Deps` (as `Scenarios`), the file source, the clock and the id generator as interfaces. `CaseRunner` is an interface with no production implementation here: until J03 exists the `verify` stage fails with `worker.Permanent` ("no case runner"), and `defense` and `prosecute` work. The budget is interim: only the attempt cap and the investigation deadline are enforced; no agent call or token is reserved (J09, DEC-041). The Hypothesis status `EXPERIMENTALLY_SUPPORTED` is sent to the Defense as `SUPPORTED`, because the contract's enum has no other value. `sandbox_runs` and `test_executions` rows are the runner's (spec task 5.5).
 - **Consequence:** The wiring (RQ-8) can register the handler and set `TrialInstalled` now; a full investigation reaches VALIDATING and stops at the runner until J03 is built. J03 and J09 plug into `Config.Runner` and a budget field without changing the stages.
 - **Affects:** J05, R6.11 to R6.16, design 10.4, RQ-8, RQ-12
+
+### DEC-050 — Kiro takes over Claude Code's paths; Claude Code is idle except for reviews or merges on request
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Process
+- **Decided by:** user
+- **Status:** ACCEPTED
+- **Context:** Claude Code's session ended with a broken shell, and the user wants to save its tokens. Until now Claude Code owned `main`, `contracts/`, the platform packages and the tracking files (DEC-024, DEC-029, DEC-045).
+- **Decision:**
+  - Kiro takes over every path and duty Claude Code had, including `contracts/` and every generated client, `ROADMAP.md`, `SYSTEMS.md`, `WHAT_AM_I_DOING_NOW.md`, `README.md`, the design doc and `docs/WORK_SPLIT.md`.
+  - Kiro works in the main checkout on branch `main`, not in `../time-machine-kiro`.
+  - Kiro writes results, errors and decisions directly into SYSTEMS.md with normal IDs (`RES-`, `ERR-`, `DEC-`). `docs/KIRO_STATUS.md` keeps its history; new `K-` entries are no longer needed.
+  - Codex's ownership is unchanged (`agents/` except `contracts_gen/`, `mcp/`, `sdk/python/`, `sdk/node/`, UI U07, U08, U10).
+  - Claude Code is called only for a review or a merge when the user asks.
+  - Merging another agent's branch (Codex's `feat/codex-agents`) still needs the user's explicit request.
+  - `Kiro-Spec:` trailers go only on commits driven by a spec task (AGENTS.md Rule 9.2). Platform work taken over from Claude Code carries no trailer.
+- **Consequence:** the README must say which agent built which part; work before this date stays attributed to the agent that did it. `docs/KIRO_LOG.md` records the takeover.
+- **Affects:** docs/WORK_SPLIT.md, DEC-024, DEC-045, docs/KIRO_STATUS.md
 
 ## Open decisions added in v3.1
 
