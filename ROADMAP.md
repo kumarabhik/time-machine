@@ -124,10 +124,10 @@ Rules:
 
 ### I. Patch Court & Judge (§28, §33.2–33.5, §33.15–33.17)
 
-- [ ] J01 Patch applier: allowlist, atomic, tree hash, AST literal warning — Day 5
-- [ ] J02 Case validation vs contract; frozen set; adequacy (≥3/branch, ≥6 total) — Day 6
+- [x] J01 Patch applier: allowlist, atomic, tree hash, AST literal warning — Day 5
+- [x] J02 Case validation vs contract; frozen set; adequacy (≥3/branch, ≥6 total) — Day 6
 - [ ] J03 3 repeats per case on fresh clones; NONDETERMINISTIC blocks PROVEN — Day 6
-- [ ] J04 Fail-closed Judge, status dimensions, MITIGATED — Day 6
+- [x] J04 Fail-closed Judge, status dimensions, MITIGATED — Day 6
 - [ ] J05 Trial loop GUILTY → retry (max 3) → UNRESOLVED — Day 6
 - [x] J06 Causal experiments → EXPERIMENTALLY_SUPPORTED — Day 7
 - [x] J07 Previous-commit counterfactual — Day 6
@@ -158,7 +158,7 @@ Rules:
 
 ### L. Tests (§22.4, §32.10, §33.19)
 
-- [ ] X01 Judge golden G1–G10 + [v1] J-tests — Day 6
+- [x] X01 Judge golden G1–G10 + [v1] J-tests — Day 6
 - [x] X02 Warden chaos C1–C6 — Day 3
 - [ ] X03 [v1] T-tests — Days 6–8
 - [ ] X04 [v1] S-tests — Day 7

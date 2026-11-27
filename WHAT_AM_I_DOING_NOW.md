@@ -23,7 +23,7 @@
 1. S09 (DEC-038): sandbox reuse per repeat + DB swap, then measure one attempt n ≥ 20. This is the demo's time budget.
 2. A09 contract part (DEC-041): `max_provider_requests` / `provider_requests` / `PROVIDER_REQUEST_CAP_REACHED` in `contracts/agent-io.schema.json`, regenerate, then hand to Codex.
 3. First real Groq call done (RES-060): it fails closed with `SCHEMA_INVALID_AFTER_RETRY` because the prompts never send the response schema (ERR-036, Codex C13). Before recording D09, pass `LLM_MODEL` to the worker so live keys name the real model (RES-060 open finding).
-4. "Merge Kiro" when the user says so (review list below still applies), then RQ-8.
+4. (Done 2026-11-27, RES-061: Kiro K2–K5 merged; J01, J02, J04, X01 ticked.) RQ-8 still waits for Kiro's trial loop (`trial.Handler`/`Deps`, J05).
 
 **State at handoff (2026-11-26, end of session 6).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md). Nothing is pushed (push only when the user asks).
 - **Claude Code (main):** session 6 done; nothing in flight. Commits `015eb8a`..HEAD. See RES-053 to RES-055, ERR-030 to ERR-034, DEC-032 to DEC-036.
