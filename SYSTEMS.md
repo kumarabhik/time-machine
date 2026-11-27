@@ -113,7 +113,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 | PD-26 | Prosecutor emits **declarative HTTP cases**, not code. Cases are validated against the contract, frozen per investigation, run 3×, with adequacy minimums (≥3 per branch, ≥6 total) | No untrusted generated code in v1; target can't move | Generated test code ([P2]) | §28.4, §32.8, §33.5 | Accepted |
 | PD-27 | **Sealed human-written holdouts** (≥5 per route), never shown to Defense | Prevents overfitting to visible cases | Visible-only suite (allowed only as a disclosed weaker policy) | §33.5 | Accepted |
 | PD-28 | Defense returns **search/replace edits**. The applier enforces an allowlist, applies atomically and records a tree hash. The replay-literal check is a warning (Go AST), not a verdict | LLM unified diffs often fail to apply | Unified diffs; literal check as a blocker | §32.5, §33.8 | Accepted |
-| PD-29 | Max 3 Defense attempts; global budget with atomic reservations (12 agent calls, 5-min investigation, 2 sandboxes) | Bounded cost and time | Per-step caps only | §13.3, §33.15 | Accepted |
+| PD-29 | Max 3 Defense attempts; global budget with atomic reservations (12 agent calls, 5-min investigation, 2 sandboxes) | Bounded cost and time | Per-step caps only | §13.3, §33.15 | Superseded by DEC-049 (investigation cap 8 min; rest unchanged) |
 | PD-30 | `LLM_MODE=live\|replay`, temperature 0, canonical replay key; a miss returns `RECORDED_RESPONSE_UNAVAILABLE`; recorded output always labeled | Deterministic demo without an API key | Prompt-hash or near-match replay | §32.6, §33.14 | Accepted |
 | PD-31 | Previous-commit counterfactual is in v1 (one factor changed per branch) | It's the product's namesake | Branching only in [P2] | §33.16 | Accepted |
 | PD-32 | Evidence ledger is an append-only table plus a certificate; verdicts link to ledger entries, not agent narrative | Auditability | Blockchain; narrative-only reports | §33.17 | Accepted |
@@ -2617,6 +2617,17 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Every other §35.2 rule stands: fixed database name, drop and rename, a failed step is an infrastructure ERROR, rotated case order, AST fallback for stateful patches.
 - **Consequence:** about 1.3 s more per case than §35.2's estimate. The new estimate, not quotable until measured: ⌈66 ÷ 2⌉ × (1.4 + 0.25 + 1.3) + 3 × 3.1 ≈ **107 s per attempt**. Two attempts plus baseline and agents still fit in 300 s; the S09 measurement (n ≥ 20) decides. Editing the protected registration `demo/services/payment-service.yaml` is approved by the user's choice of this option, which named the registration (as in DEC-019 and DEC-034).
 - **Affects:** S09, DEC-038, design §35.2, `contracts/service.schema.json`, `demo/services/payment-service.yaml`, `internal/project`, `internal/sandbox`, `internal/replayengine`, `cmd/runner`
+
+### DEC-049 — The investigation cap is 8 minutes (was 5)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
+- **Category:** Scope / budget (changes PD-29 and design §33.15)
+- **Decided by:** user ("Raise cap to 8 minutes"), on Claude Code's measurement
+- **Status:** ACCEPTED
+- **Context:** S09 measured one full attempt (66 runs on 2 reused sandboxes) at about 150 s on the demo laptop: 174, 161, 153 and 148 s across n = 1 runs while tuning (n = 20 pending). That is down from about 200 s fresh per run, but the design's 64 s and 107 s estimates did not hold. The rest is `docker exec` latency with two slots on Docker Desktop and the 1.5 s post-swap quiet floor (DEC-048). The headline demo needs 2 attempts, which with baseline, counterfactual and agents is more than 300 s, so attempt 2 would end UNRESOLVED.
+- **Options considered:** raise the cap to 8 minutes; allow 3 sandboxes per investigation (unmeasured, more daemon load, ERR-037 risk); keep 5 minutes and measure on the L02 VM (G3 risk); shorten the quiet margin (about 10 s, not enough alone).
+- **Decision:** `TM_INVESTIGATION_TIMEOUT_SECONDS` defaults to **480** (worker and `.env.example`). Every verification rule is unchanged: 3 repeats, a fresh clone per case, 2 sandboxes, 12 provider requests, 3 attempts.
+- **Consequence:** a full GUILTY → PROVEN demo takes several minutes of real time. The video shows it sped up with a visible label (Rule 5.10, §32.6). Kiro's `trial.New` still defaults to 300 s when no cap is passed; the worker always passes 480. Kiro should change that default to match (not blocking). Re-measure on the L02 VM before quoting a time.
+- **Affects:** PD-29, §33.15, §35.2, S09, J09, L02, L05, `backend/cmd/worker/main.go`, `.env.example`
 
 <!-- Kiro: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
 
