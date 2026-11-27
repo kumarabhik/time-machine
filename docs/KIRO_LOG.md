@@ -25,3 +25,53 @@ Entry format:
 - **Drove:** F04
 - **Outcome:** Pending. Run `/hooks` in kiro-cli 3.5 to confirm all three load, then try writing to `demo/holdouts/` to see the block.
 - **Evidence:** guard script tested on 8 payloads (SYSTEMS.md RES-015)
+
+### 2026-11-26 — Spec: `patch-court-trial` (written by the Kiro agent in the IDE chat, `/spec new` not run)
+- **What:** The Kiro agent read AGENTS.md, WORK_SPLIT.md and design §28, §32.5, §32.8, §32.10, §33.2 to §33.5, §33.15, §33.19, §34.3, then wrote `.kiro/specs/patch-court-trial/requirements.md`, `design.md` and `tasks.md` with its file-write tools in the chat. The `/spec new` command and Kiro's spec UI were **not** used: the agent cannot run slash commands. If the hackathon write-up says "generated with `/spec new`", this entry contradicts it, so decide before submission (AGENTS Rule 10.2, design §32.14). Regenerating the three files through `/spec new` from the same prompt would settle it.
+- **Drove:** F03 (spec), J01 to J05, J09, X01. Requirement 1 holds the §33.2 rules as 14 EARS criteria (FC-01 to FC-14) and a traceability table of G1 to G10 and the v1 J-tests. That table is the golden-suite test list for task 1.
+- **Outcome:** Reading the code against the design surfaced ten requests to Claude Code (`docs/KIRO_STATUS.md`, RQ-1 to RQ-10). Two matter most: the manifest has no mock fixtures yet, so no candidate can reach PROVEN (RQ-2), and the agent client does not key Defense and Prosecutor calls by their request content (RQ-10). It also surfaced five assumptions the design leaves open (A-1 to A-5 in requirements.md).
+- **Evidence:** the three spec files and the commit that adds them (before any code, design §34.3). No tests have been run: no code exists.
+
+### 2026-11-26 — Spec task 1 (X01): golden tests, written in the Kiro agent chat
+- **What:** The Kiro agent followed `.kiro/specs/patch-court-trial/tasks.md` task 1. It first recorded the user's answers to A-1 to A-5 in the spec (commit `e581dd6`, before any code, design §34.3), then created `backend/internal/judge/` with a stub API and 61 failing tests (G1 to G10, J01 to J25 [v1], FC-06 to FC-14, A-2, A-3, A-5, four properties). Commit `4a328fb`, trailer `Kiro-Spec: patch-court-trial/1`. `/spec` commands were not used; the agent worked from the spec files directly.
+- **Drove:** X01, J04 (task 2 must make these pass without editing them).
+- **Outcome:** `go test ./internal/judge/`: 61 top-level tests, 0 passed, 61 failed (117 with subtests). Writing the builders against the real observer types showed three gaps in the first design: the Judge needs `StopReason` for budget stops, `ForbiddenEdits` paths for the verdict, and a document validator that takes the schema bytes (the Judge must stay pure). It also hit the `protected-guard` hook once: the hook blocked a Go comment that only named a protected folder (K-ERR-001). The hook worked as designed, and no protected file was written.
+- **Evidence:** commits `e581dd6`, `4a328fb`; K-RES-002, K-ERR-001 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 2 (J04): the Judge, written in the Kiro agent chat
+- **What:** The Kiro agent followed `.kiro/specs/patch-court-trial/tasks.md` task 2 and wrote `backend/internal/judge/` (`rules.go`, `run.go`, `evaluate.go`, `document.go`, and `ParseContract` validation) so the 61 failing tests of task 1 pass without editing any of them. `/spec` commands were not used.
+- **Drove:** J04, X01 (the suite is now the guard for any later Judge change).
+- **Outcome:** `go test -count=1 ./internal/judge/`: 61 top-level tests passed, 0 failed (61 subtests passed). The tests written first fixed the shape of the API before the logic existed, and the code did not need a test changed. `-race` and `staticcheck` were not run (ERR-004; not installed). The user's answers to the two open questions went in as written: pin mismatch is ERROR and no contract is MISSING (kept), and app events are `AppEvent{Type}` with only `"panic"` counted (K-DEC-005, provisional).
+- **Evidence:** commit with trailer `Kiro-Spec: patch-court-trial/2`; K-RES-003 and K-DEC-005 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 2b: coverage of untested Judge paths, written in the Kiro agent chat
+- **What:** The Kiro agent added task 2b to `.kiro/specs/patch-court-trial/tasks.md` (commit `20536fb`, before the tests), then wrote `backend/internal/judge/coverage_test.go`: the contract rules that read the fixture state, rule order, `$saved`, multi-step cases and `ClassOf`. No existing test and no Judge code was changed. `/spec` commands were not used.
+- **Drove:** X01, J04 (the guard around the Judge now reaches code the golden suite did not).
+- **Outcome:** `go test -count=1 ./internal/judge/`: 70 top-level tests passed, 0 failed (142 subtests passed). A quick mutation check (seven predicates broken one at a time, then restored) showed the tests fail when the code is wrong. Three design questions are open in `docs/KIRO_STATUS.md` (Q-1 to Q-3). `-race` and `staticcheck` were not run.
+- **Evidence:** the commit with trailer `Kiro-Spec: patch-court-trial/2`; K-RES-004 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Merge of main, DEC-036 and the Q-2 rule (Judge), written in the Kiro agent chat
+- **What:** The Kiro agent merged `main` into `feat/kiro-patch-court-trial` (commit `243b99b`, no conflicts), read DEC-036, then wrote the new tests first (`events_test.go`: 3 test functions failing) and changed `judge/run.go` until they passed (commit `f91afe9`, trailer `Kiro-Spec: patch-court-trial/2`). The provisional `AppEvent{Type}` is replaced by the SDK event shape. An earlier step of a multi-step case that panics, fails to respond or times out now makes the case ERROR (K-DEC-007). Q-1 became K-DEC-006 (no code change).
+- **Honest note on order:** the spec text (R5.8 and the new R5.14, R5.15 in requirements.md) was updated after the code, in the same later docs commit, not before it. The tests were written before the code, as the testing rules require.
+- **Test data change:** one existing test, `TestRun_AppReportedDataMayAddAFailureAndNeverRemoveOne`, now uses a real SDK event instead of the placeholder. Same assertion. Approved by the user.
+- **Trailer slip from task 2b:** the spec commit `20536fb` that added task 2b carries `Kiro-Spec: patch-court-trial/2b` instead of `patch-court-trial/2`. It is left as it is, by the user's decision.
+- **Outcome:** `go test ./internal/judge/`: 72 top-level tests passed, 0 failed (168 subtests passed). `-race` and `staticcheck` were not run.
+- **Evidence:** commits `243b99b`, `f91afe9`; K-DEC-006, K-DEC-007 and K-RES-005 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 3 (J01, K4): the patch applier, written in the Kiro agent chat
+- **What:** The Kiro agent followed `.kiro/specs/patch-court-trial/tasks.md` task 3. Tests first: commit `4a309ee` has 22 test functions (57 subtests) against a stub, all failing (0 passed). Then `backend/internal/patch/` (`glob.go`, `patch.go`, `goast.go`, `gitfiles.go`, `memfiles.go`). Task 3.8 (the base commit from git, refusing symlinks with `repository.Tree`) was unblocked by Claude Code's RQ-4 and is tested against a real temporary git repository built with plumbing. `/spec` commands were not used.
+- **Drove:** J01, G6, G9, J11, R2.1 to R2.9.
+- **Outcome:** `go test -count=1 ./internal/patch/`: 22 top-level tests passed, 0 failed (63 subtests passed). A mutation check (seven rules broken one at a time, then restored) showed each rule is held by a test. Seven applier rules the design leaves open are recorded as K-DEC-008 for the user to confirm. `-race` and `staticcheck` were not run.
+- **Evidence:** commits `4a309ee` and the K4 green commit; K-RES-005, K-DEC-008 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-26 — Spec task 4 (J02, K5): case validation, frozen case set, adequacy, sealed suites; written in the Kiro agent chat
+- **What:** The Kiro agent followed "spec text first". It first wrote R3.10 to R3.16, the design 8.1 changes and K-DEC-009 into `.kiro/specs/patch-court-trial/` (commits `b5cc48e`, `6598583`), then wrote the tests against stubs (commit `70c6284`: 22 trial test functions and 2 judge test functions failing), then `backend/internal/trial/` and two helpers in `judge` (`StatelessConflict`, `AdequacyState`). The two K-DEC-008 conditions went into `patch` first (commit `5bc7016`). `/spec` commands were not used.
+- **Drove:** J02, R3, R8.5, DEC-033, K-DEC-008, K-DEC-009.
+- **Outcome:** `go test ./internal/judge/ ./internal/patch/ ./internal/trial/` with a real database: 74, 26 and 22 top-level tests passed, 0 failed, 0 skipped. The real demo suites (protected and holdout, create and refund) load against their contracts. About 20 mutations of the new code were caught by the tests; one survived (insert_one against a rule that inserts two rows) and now has a test. A tool timeout once left a mutated line in a source file; it was found with a marker search and restored before the commit. `-race` and `staticcheck` were not run.
+- **Evidence:** the K5 commit with trailer `Kiro-Spec: patch-court-trial/4`; K-RES-006, K-DEC-009 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-27 — Branch-balanced 8-case cap (DEC-043), written in the Kiro agent chat
+- **What:** The Kiro agent merged `main` (v3.2, DEC-038 to DEC-043), then, spec text first, updated R3.13 and R3.14, design 8.1 and K-DEC-010 in `.kiro/specs/patch-court-trial/` (commit `2648568`). Tests next, failing (commit `ceb995a`), then `selectBalanced` in `backend/internal/trial/validate.go`. `/spec` commands were not used. The notes on DEC-038 (rotated case order per repeat, sandbox side is S09) and DEC-041 (J09 waits for the user's contract change) went into `tasks.md` and `docs/KIRO_STATUS.md`; no code for J03 or J09 was written.
+- **Drove:** J02, R3.13, R3.14, DEC-043.
+- **Outcome:** `go test ./internal/judge/ ./internal/patch/ ./internal/trial/` with a real database: 74, 26 and 31 top-level tests passed, 0 failed, 0 skipped. 7 invalid then 3 valid now keeps 3 valid and 5 invalid. Two existing test expectations changed by the user's decision, both listed in K-RES-007. A mutation check caught five of six selection mutants; the sixth is equivalent. One of my mutants looped forever, the tool timed out and left a mutated line, which I found and restored before committing. `-race` and `staticcheck` were not run.
+- **Evidence:** the follow-up commit with trailer `Kiro-Spec: patch-court-trial/4`; K-RES-007 and K-DEC-010 in `docs/KIRO_STATUS.md`.
