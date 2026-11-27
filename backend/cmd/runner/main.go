@@ -8,6 +8,7 @@
 //	             [-control-listen 127.0.0.1:9002]  loopback only: load the mock plan, read the recording
 //	runner wait-ready -url URL [-timeout 30s] poll a readiness endpoint every 200 ms
 //	runner request                           read a RequestSpec on stdin, print an Observation on stdout
+//	runner request-mock                      the same, then print it with the mock recording (one exec)
 //	runner mock-plan                         read a mockrec.Plan on stdin and load it (once per container)
 //	runner mock-case                         start a new case on a reused sandbox: read a plan on stdin,
 //	                                         drop the old plan and recording (S09, DEC-048)
@@ -36,6 +37,7 @@ import (
 	"sync"
 	"time"
 
+	"timemachine/backend/internal/mockrec"
 	"timemachine/backend/internal/runnerapi"
 )
 
@@ -58,6 +60,8 @@ func main() {
 		err = waitReady(os.Args[2:])
 	case "request":
 		err = request(os.Stdin, os.Stdout)
+	case "request-mock":
+		err = requestWithMocks(os.Stdin, os.Stdout, http.DefaultTransport, localRecording)
 	case "mock-plan":
 		err = control(http.MethodPut, "/mock/plan", os.Stdin, os.Stdout)
 	case "mock-case":
@@ -180,6 +184,34 @@ func request(in io.Reader, out io.Writer) error {
 	}
 	obs := Do(spec, http.DefaultTransport)
 	return json.NewEncoder(out).Encode(obs)
+}
+
+// requestWithMocks sends the request, then reads the mock recording, and prints both. A
+// recording that cannot be read fails the command: it is never reported as empty.
+func requestWithMocks(in io.Reader, out io.Writer, transport http.RoundTripper, recording func() (mockrec.Recording, error)) error {
+	var spec RequestSpec
+	if err := json.NewDecoder(in).Decode(&spec); err != nil {
+		return fmt.Errorf("read spec: %w", err)
+	}
+	obs := Do(spec, transport)
+	rec, err := recording()
+	if err != nil {
+		return fmt.Errorf("mock recording: %w", err)
+	}
+	return json.NewEncoder(out).Encode(runnerapi.ObservedRequest{Observation: obs, Recording: &rec})
+}
+
+// localRecording reads the recording through the loopback control listener.
+func localRecording() (mockrec.Recording, error) {
+	var buf bytes.Buffer
+	if err := control(http.MethodGet, "/mock/recording", nil, &buf); err != nil {
+		return mockrec.Recording{}, err
+	}
+	var rec mockrec.Recording
+	if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
+		return mockrec.Recording{}, err
+	}
+	return rec, nil
 }
 
 // Do sends the request and classifies what happened. Exported for tests.

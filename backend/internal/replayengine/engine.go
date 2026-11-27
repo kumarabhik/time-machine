@@ -277,6 +277,10 @@ func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox
 	observeDB := e.Inspector != nil && len(tables) > 0
 	vars := map[string]string{}
 	mockSeen := 0
+	// When the failing step is the last one, its app state comes from the host report's
+	// docker inspect, taken a moment later (never earlier), instead of a second inspect.
+	var lateSig *Step
+	var lateObs runnerapi.Observation
 	for i, step := range sc.Steps {
 		so := StepOutcome{ID: step.ID}
 		if so.Request, err = resolve(step.Request, vars); err != nil {
@@ -289,7 +293,13 @@ func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox
 				return err
 			}
 		}
-		if so.Observation, err = sb.Request(ctx, so.Request); err != nil {
+		var rec mockrec.Recording
+		if hasPlan {
+			// One exec for the request and the recording read right after it (S09 timing).
+			if so.Observation, rec, err = sb.RequestWithMocks(ctx, so.Request); err != nil {
+				return err
+			}
+		} else if so.Observation, err = sb.Request(ctx, so.Request); err != nil {
 			return err
 		}
 		if observeDB {
@@ -309,16 +319,14 @@ func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox
 			}
 		}
 		if hasPlan {
-			rec, err := sb.MockRecording(ctx, 0)
-			if err != nil {
-				return err
-			}
 			stepRec := rec.Since(mockSeen)
 			mockSeen = len(rec.Calls)
 			so.Mocks = &stepRec
 			out.Mocks = &rec
 		}
-		if i == failing {
+		if i == failing && i == len(sc.Steps)-1 {
+			lateSig, lateObs = &sc.Steps[i], so.Observation
+		} else if i == failing {
 			state, err := sb.AppState(ctx)
 			if err != nil {
 				return err
@@ -353,6 +361,11 @@ func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox
 	}
 	if out.Host, err = sb.HostReport(ctx, sampled); err != nil {
 		return err
+	}
+	if lateSig != nil {
+		h := out.Host
+		out.AppState = sandbox.ContainerState{Running: h.Running, ExitCode: h.ExitCode, OOMKilled: h.OOMKilled, Status: h.Status}
+		out.Signature = ObservedSignature(commitSHA, lateSig.Operation, lateObs, out.AppState)
 	}
 	mark("observe")
 	return nil
