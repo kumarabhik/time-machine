@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
+import tempfile
 from collections.abc import Awaitable
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypeVar, cast
 
@@ -71,6 +74,7 @@ class AgentService:
         clock: Clock | None = None,
         prosecutor_validator: ProsecutorValidator | None = None,
         gateway_logger: GatewayLogger | None = None,
+        recording_candidates_dir: Path | None = None,
     ) -> None:
         self._provider = provider
         self._recordings = recordings
@@ -78,6 +82,7 @@ class AgentService:
         self._clock = clock or SystemClock()
         self._prosecutor_validator = prosecutor_validator or ProsecutorValidator()
         data_dir = Path(os.environ.get("AGENT_DATA_DIR", "var/agents"))
+        self._recording_candidates_dir = recording_candidates_dir or data_dir / "recorded"
         self._gateway_logger = gateway_logger or GatewayLogger(data_dir / "calls.jsonl")
 
     @staticmethod
@@ -247,6 +252,13 @@ class AgentService:
                             replay_key=request.meta.replay_key,
                         ).model_dump(mode="json", exclude_none=True)
                 response["meta"]["repair_retry_used"] = retry_used
+                if isinstance(output, ProviderCompletion):
+                    self._store_recording_candidate(
+                        role,
+                        request.meta.replay_key,
+                        response,
+                        output,
+                    )
                 return response
         except ProviderTimeoutError:
             return self._timeout_error()
@@ -270,6 +282,44 @@ class AgentService:
                 retryable=False,
             ).model_dump(mode="json", exclude_none=True)
         raise AssertionError("Output validation loop did not return")
+
+    def _store_recording_candidate(
+        self,
+        role: str,
+        replay_key: str,
+        response: dict[str, Any],
+        completion: ProviderCompletion,
+    ) -> None:
+        candidate = json.loads(json.dumps(response))
+        candidate_meta = candidate["meta"]
+        candidate_meta["provenance"] = "REPLAY"
+        candidate_meta["model"] = completion.model
+        candidate_meta["recording"] = {
+            "origin": "live-recorded",
+            "model": completion.model,
+            "recorded_at": datetime.now(UTC).isoformat(),
+            "prompt_hash": completion.prompt_hash,
+        }
+        filename = replay_key.replace(":", "-") + ".json"
+        target = self._recording_candidates_dir / role / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=target.parent,
+                prefix=f".{target.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as temporary_file:
+                temporary_path = Path(temporary_file.name)
+                json.dump(candidate, temporary_file, ensure_ascii=False, indent=2)
+                temporary_file.write("\n")
+            os.replace(temporary_path, target)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
 
     @staticmethod
     def _response_candidate(

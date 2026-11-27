@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: ERR-036 fix complete - provider response schemas / A07, D09
-- Plan: C1 through C12 and the ERR-036 provider-schema follow-up are complete on `feat/codex-agents`; results are recorded below.
+- Step: C14 complete — Detective replay re-key and live recording candidates / A02, R07, D09
+- Plan: `agents/scripts/check.sh` passed after adding candidate write, MockTransport coverage, and the DEC-044 key. Ready for Claude Code to merge.
 - Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
 
 ## Requests to Claude Code
@@ -76,6 +76,12 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE (live Groq verification intentionally left to the user)
 - **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. `docker build -f agents/Dockerfile -t time-machine-agents-err036 .` → exit 0; a container loaded the copied Detective contract schema successfully.
 - **Notes:** Role schemas derive from `contracts/agent-io.schema.json` with `role` and `meta` omitted; fixed objects require all contract properties and disallow extra fields, and optional fields are nullable. Open map/value schemas are preserved so cases retain contract semantics; if Groq rejects those or another schema keyword, the provider retries with `strict: false` and the identical schema. Repair messages include the schema. The service injects role and trusted LIVE metadata before validating with the generated Pydantic response model. Tests exercise success, fallback, repair, and service validation only through MockTransport; no real Groq request was made.
+
+### C-RES-014 — C14 Detective replay re-key and live recording candidates (A02, R07, D09)
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE
+- **Evidence:** `bash agents/scripts/check.sh` → Ruff format: 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. The enabled replay-completeness test passed against the exact worker key.
+- **Notes:** Re-keyed the hand-authored Detective recording to DEC-044's exact key and updated `recordings/KEYS.md`. Groq completions hash the exact message list associated with the accepted output (including the repair request when repaired). After contract and role validation, the service atomically stores a replay-format candidate under `${AGENT_DATA_DIR}/recorded/<role>/sha256-<key>.json`, with `recording.origin=live-recorded`, the response's exact model, UTC timestamp, and prompt hash. Provider errors and invalid outputs write no candidate. All provider tests use `httpx.MockTransport`; no live API call was made.
 
 ### C-ERR-012 — ERR-036 schema helper formatting and lint findings
 - **Date / Day:** 2026-11-27 / Day 3
@@ -257,3 +263,25 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Status:** ACCEPTED
 - **Decision:** Retry known transient provider failures for at most three total attempts, using exponential full jitter starting at a 200 ms cap. Temperature stays at 0. Ambiguous outcomes are persisted as `UNCERTAIN` and never silently retried (design §33.9).
 - **Affects:** A07/A08, `agents/src/agents/provider.py`, `agents/src/agents/idempotency.py`
+
+### C-ERR-013 — C14 initial check found formatting differences
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent provider / A02, R07, D09
+- **Status:** FIXED
+- **Symptom:** The first full C14 check stopped at Ruff formatting checks.
+- **Error output:** `2 files would be reformatted, 21 files already formatted` (`src/agents/provider.py:222` and `tests/test_groq.py:159`); next run found Ruff `I001` in `provider.py` and `UP017` in `service.py`.
+- **Root cause:** The new prompt-hash expression and candidate assertions did not match Ruff's wrapping; import order and UTC alias also needed configured lint style.
+- **Fix:** Applied `ruff format`, sorted provider imports, and used `datetime.UTC`.
+- **Verification:** `bash agents/scripts/check.sh` passed: 23 files formatted, Ruff lint passed, strict Mypy passed for 13 files, pytest **72 passed, 0 failed**.
+- **Prevention:** Run Ruff formatting after editing multiline hashing and path expressions.
+
+### C-ERR-014 — Replay candidate test compared timestamp encodings literally
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Agent recording candidate / A02, R07, D09
+- **Status:** FIXED
+- **Symptom:** The full check reported **1 failed, 71 passed** in the candidate replay-load assertion.
+- **Error output:** `RecordingStore(...).load(...) == candidate` differed only in `recorded_at`: JSON candidate used `+00:00`; Pydantic serialization returned `Z`. The next check stopped because Ruff wanted one assertion reformatted.
+- **Root cause:** The test compared equivalent timezone-aware timestamps as literal JSON strings.
+- **Fix:** Asserted the recording origin and prompt hash after loading rather than comparing serialization spellings; applied Ruff formatting.
+- **Verification:** `bash agents/scripts/check.sh` passed: 23 files formatted, Ruff lint passed, strict Mypy passed for 13 files, pytest **72 passed, 0 failed**.
+- **Prevention:** Compare parsed date/time semantics or stable recording fields when serializers normalize UTC suffixes.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import random
 from collections.abc import Callable
@@ -19,6 +20,7 @@ from agents.provider import (
     RetryingProvider,
     create_provider,
 )
+from agents.replay import RecordingStore
 from agents.response_schema import load_response_schema
 from agents.service import AgentService
 
@@ -115,6 +117,7 @@ def service_for(
         provider,
         idempotency=idempotency,
         gateway_logger=GatewayLogger(tmp_path / "calls.jsonl"),
+        recording_candidates_dir=tmp_path / "recorded",
     )
     request_payload = payload(deadline_ms=deadline_ms)
     return agent_service, clock, requests, request_payload
@@ -154,6 +157,24 @@ def test_groq_success_sends_expected_request_and_uses_response_model(tmp_path: P
     assert json_schema["schema"]["additionalProperties"] is False
     assert "Authorization" not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
     assert API_KEY not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+    candidate_path = tmp_path / "recorded" / "detective" / f"{REPLAY_KEY.replace(':', '-')}.json"
+    candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
+    loaded_candidate = RecordingStore(tmp_path / "recorded").load("detective", REPLAY_KEY)
+    assert loaded_candidate["meta"]["recording"]["origin"] == "live-recorded"
+    assert (
+        loaded_candidate["meta"]["recording"]["prompt_hash"]
+        == (candidate["meta"]["recording"]["prompt_hash"])
+    )
+    assert candidate["meta"]["provenance"] == "REPLAY"
+    assert candidate["meta"]["model"] == "groq-returned-model"
+    recording = candidate["meta"]["recording"]
+    assert recording["origin"] == "live-recorded"
+    assert recording["model"] == "groq-returned-model"
+    assert recording["recorded_at"].endswith("+00:00")
+    prompt_bytes = json.dumps(body["messages"], ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    assert recording["prompt_hash"] == "sha256:" + hashlib.sha256(prompt_bytes).hexdigest()
 
 
 @pytest.mark.parametrize("retry_after", [None, "0.5"])
@@ -251,6 +272,7 @@ def test_unauthorized_is_non_retryable_and_does_not_expose_key(tmp_path: Path, s
     assert API_KEY not in result["message"]
     assert len(requests) == 1
     assert clock.delays == []
+    assert not (tmp_path / "recorded").exists()
 
 
 def test_missing_key_or_model_is_non_retryable_and_never_calls_transport(
@@ -321,6 +343,14 @@ def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
     assert "previous output" in repair_messages[-1]["content"].lower()
     assert "required response schema" in repair_messages[-1]["content"].lower()
     assert "hypotheses" in repair_messages[-1]["content"]
+    candidate_path = tmp_path / "recorded" / "detective" / f"{REPLAY_KEY.replace(':', '-')}.json"
+    candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
+    prompt_bytes = json.dumps(repair_messages, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    assert candidate["meta"]["recording"]["prompt_hash"] == (
+        "sha256:" + hashlib.sha256(prompt_bytes).hexdigest()
+    )
 
 
 def test_invalid_json_twice_returns_schema_error(tmp_path: Path) -> None:
@@ -331,6 +361,7 @@ def test_invalid_json_twice_returns_schema_error(tmp_path: Path) -> None:
 
     assert result["error_code"] == "SCHEMA_INVALID_AFTER_RETRY"
     assert len(requests) == 2
+    assert not (tmp_path / "recorded").exists()
 
 
 @pytest.mark.parametrize(
@@ -364,6 +395,7 @@ def test_factory_reads_groq_key_and_model_from_environment(
     service = AgentService(
         provider,
         gateway_logger=GatewayLogger(tmp_path / "calls.jsonl"),
+        recording_candidates_dir=tmp_path / "recorded",
     )
 
     result = asyncio.run(service.invoke("detective", payload()))
