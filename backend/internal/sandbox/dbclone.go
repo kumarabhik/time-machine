@@ -106,6 +106,37 @@ func (c *Cloner) New(ctx context.Context, runID string) (Clone, error) {
 	return cl, nil
 }
 
+// Swap gives a reused sandbox the next case's database (S09, design §35.2 rule 2, DEC-048):
+// fresh, a never-used clone, takes over slot's database name, and slot's role is the only run
+// role that can connect to it. Dropping slot's database terminates every connection to it, so
+// the app cannot read a previous case's rows. fresh's role is removed. A missing fresh clone is
+// detected before anything is dropped. Every failure is ErrInfra: never a case result.
+func (c *Cloner) Swap(ctx context.Context, slot, fresh Clone) error {
+	var exists bool
+	if err := c.Admin.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)", fresh.Database).Scan(&exists); err != nil {
+		return fmt.Errorf("%w: swap: look up %s: %v", ErrInfra, fresh.Database, err)
+	}
+	if !exists {
+		return fmt.Errorf("%w: swap: clone %s does not exist", ErrInfra, fresh.Database)
+	}
+	steps := []struct {
+		f    string
+		args []any
+	}{
+		{"DROP DATABASE %I WITH (FORCE)", []any{slot.Database}},
+		{"ALTER DATABASE %I RENAME TO %I", []any{fresh.Database, slot.Database}},
+		{"REVOKE CONNECT ON DATABASE %I FROM %I", []any{slot.Database, fresh.Role}},
+		{"GRANT CONNECT ON DATABASE %I TO %I, inspector", []any{slot.Database, slot.Role}},
+		{"DROP ROLE IF EXISTS %I", []any{fresh.Role}},
+	}
+	for _, s := range steps {
+		if err := c.exec(ctx, s.f, s.args...); err != nil {
+			return fmt.Errorf("%w: swap %s into %s: %v", ErrInfra, fresh.Database, slot.Database, err)
+		}
+	}
+	return nil
+}
+
 // Drop removes the clone and its role (idempotent).
 func (c *Cloner) Drop(ctx context.Context, cl Clone) error {
 	if err := c.exec(ctx, "DROP DATABASE IF EXISTS %I WITH (FORCE)", cl.Database); err != nil {
