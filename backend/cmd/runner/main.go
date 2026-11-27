@@ -9,6 +9,8 @@
 //	runner wait-ready -url URL [-timeout 30s] poll a readiness endpoint every 200 ms
 //	runner request                           read a RequestSpec on stdin, print an Observation on stdout
 //	runner mock-plan                         read a mockrec.Plan on stdin and load it (once per container)
+//	runner mock-case                         start a new case on a reused sandbox: read a plan on stdin,
+//	                                         drop the old plan and recording (S09, DEC-048)
 //	runner mock-mark                         print the current call count
 //	runner mock-recording [-since N]         print the mockrec.Recording
 //
@@ -58,6 +60,8 @@ func main() {
 		err = request(os.Stdin, os.Stdout)
 	case "mock-plan":
 		err = control(http.MethodPut, "/mock/plan", os.Stdin, os.Stdout)
+	case "mock-case":
+		err = control(http.MethodPut, "/mock/case", os.Stdin, os.Stdout)
 	case "mock-mark":
 		err = control(http.MethodGet, "/mock/mark", nil, os.Stdout)
 	case "mock-recording":
