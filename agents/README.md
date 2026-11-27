@@ -21,6 +21,13 @@ Groq; `LLM_MODEL` selects the model and defaults to `openai/gpt-oss-120b`. The A
 in the authorization header and is not included in service logs. `LLM_PROVIDER=fake` uses the
 deterministic no-network test provider.
 
+After a Groq live response passes the service's schema and role checks, the service writes a
+copyable recording candidate to `${AGENT_DATA_DIR}/recorded/<role>/sha256-<key>.json` (in Docker,
+`/var/lib/agents/recorded/`). It carries `recording.origin: "live-recorded"`, the response model,
+UTC capture time, and a hash of the exact messages sent. Invalid outputs and provider errors do not
+produce candidates. The candidate is already in replay format; copy only reviewed responses into
+`recordings/`.
+
 Run formatting, lint, strict typing, and tests with `sh agents/scripts/check.sh` from the repository
 root, or `sh scripts/check.sh` from this directory. The replay completeness test reads
 [`recordings/required-keys.txt`](recordings/required-keys.txt) and fails if any required worker key

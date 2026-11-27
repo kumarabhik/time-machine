@@ -4,6 +4,12 @@
 import { fixtureIncidents } from '../fixtures/incidents'
 import { fixtureFeasibility, fixtureInvestigation } from '../fixtures/investigation'
 import { fixtureTimeline } from '../fixtures/timeline'
+import { fixtureCourtroomEvents } from '../fixtures/courtroomEvents'
+import {
+  type EventStreamListener,
+  type InvestigationEvent,
+  watchLiveInvestigationEvents,
+} from './investigationEvents'
 import {
   type ApiClient,
   type FeasibilityReport,
@@ -13,6 +19,12 @@ import {
   type TimelinePage,
   createApiClient,
 } from './client'
+import { fixtureCounterfactual, fixtureReport } from '../fixtures/courtroom'
+import type { components } from './schema'
+
+export type ResultsBundle = components['schemas']['ResultsBundle']
+export type Report = components['schemas']['Report']
+export type { EventStreamListener, InvestigationEvent }
 
 export type SourceKind = 'fixtures' | 'live'
 
@@ -24,6 +36,9 @@ export interface DataSource {
   startInvestigation(incidentId: string): Promise<string>
   getInvestigation(id: string): Promise<Investigation>
   getFeasibility(id: string): Promise<FeasibilityReport>
+  getResults(id: string): Promise<ResultsBundle>
+  getReport(id: string): Promise<Report>
+  watchInvestigationEvents(id: string, listener: EventStreamListener): () => void
   /** Explicitly accepts an APPROXIMATE replay (POST /context with proceed_approximate). */
   proceedApproximate(id: string): Promise<Investigation>
 }
@@ -37,6 +52,20 @@ export function fixtureSource(): DataSource {
     startInvestigation: async () => investigation.id,
     getInvestigation: async () => investigation,
     getFeasibility: async () => fixtureFeasibility,
+    getResults: async () => fixtureCounterfactual,
+    getReport: async () => fixtureReport,
+    watchInvestigationEvents: (_id, listener) => {
+      let active = true
+      const timer = setTimeout(() => {
+        if (!active) return
+        for (const event of fixtureCourtroomEvents) listener.onEvent(event)
+        listener.onState('connected')
+      }, 0)
+      return () => {
+        active = false
+        clearTimeout(timer)
+      }
+    },
     proceedApproximate: async () => {
       investigation = { ...investigation, state: 'BUILDING_MANIFEST', version: investigation.version + 1 }
       return investigation
@@ -66,7 +95,10 @@ function fail(status: number, error: unknown): never {
   )
 }
 
-export function liveSource(client: ApiClient): DataSource {
+export function liveSource(
+  client: ApiClient,
+  options: { token?: string; fetchImpl?: typeof fetch; eventBaseUrl?: string } = {},
+): DataSource {
   return {
     kind: 'live',
     async listIncidents() {
@@ -110,6 +142,27 @@ export function liveSource(client: ApiClient): DataSource {
       if (!data) fail(response.status, error)
       return data
     },
+    async getResults(id) {
+      const { data, error, response } = await client.GET('/investigations/{investigationId}/results', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    async getReport(id) {
+      const { data, error, response } = await client.GET('/investigations/{investigationId}/report', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    watchInvestigationEvents(id, listener) {
+      return watchLiveInvestigationEvents(id, listener, {
+        token: options.token,
+        fetchImpl: options.fetchImpl,
+        baseUrl: options.eventBaseUrl,
+      })
+    },
     async proceedApproximate(id) {
       const { data, error, response } = await client.POST('/investigations/{investigationId}/context', {
         params: { path: { investigationId: id } },
@@ -122,5 +175,7 @@ export function liveSource(client: ApiClient): DataSource {
 }
 
 export function sourceFromEnv(env: Record<string, string | undefined> = import.meta.env): DataSource {
-  return env.VITE_DATA_SOURCE === 'live' ? liveSource(createApiClient(env.VITE_TM_TOKEN)) : fixtureSource()
+  return env.VITE_DATA_SOURCE === 'live'
+    ? liveSource(createApiClient(env.VITE_TM_TOKEN), { token: env.VITE_TM_TOKEN })
+    : fixtureSource()
 }

@@ -6,6 +6,9 @@ import { Layout } from './components/Layout'
 import { DocketPage } from './features/docket/DocketPage'
 import { FeasibilityPage } from './features/feasibility/FeasibilityPage'
 import { TimelinePage } from './features/timeline/TimelinePage'
+import { CounterfactualPage } from './features/counterfactual/CounterfactualPage'
+import { VerdictPage } from './features/verdict/VerdictPage'
+import { CourtroomPage } from './features/courtroom/CourtroomPage'
 
 const routes: RouteObject[] = [
   {
@@ -15,6 +18,9 @@ const routes: RouteObject[] = [
       { index: true, element: <DocketPage /> },
       { path: 'timeline', element: <TimelinePage /> },
       { path: 'investigations/:id/feasibility', element: <FeasibilityPage /> },
+      { path: 'investigations/:id/courtroom', element: <CourtroomPage /> },
+      { path: 'investigations/:id/counterfactual', element: <CounterfactualPage /> },
+      { path: 'investigations/:id/verdict', element: <VerdictPage /> },
     ],
   },
 ]

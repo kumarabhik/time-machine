@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -71,6 +72,7 @@ class ProviderCompletion:
 
     output: object
     model: str
+    prompt_hash: str
 
 
 class FakeProvider:
@@ -217,6 +219,12 @@ class GroqProvider:
         ]
         if repair is not None:
             messages.append({"role": "user", "content": repair})
+        prompt_hash = (
+            "sha256:"
+            + hashlib.sha256(
+                json.dumps(messages, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+        )
         payload: dict[str, Any] = {
             "model": self._model,
             "messages": messages,
@@ -293,7 +301,11 @@ class GroqProvider:
             output = json.loads(content)
         except json.JSONDecodeError:
             output = content
-        return ProviderCompletion(output=output, model=response_model)
+        return ProviderCompletion(
+            output=output,
+            model=response_model,
+            prompt_hash=prompt_hash,
+        )
 
     @staticmethod
     def _rejects_strict_schema(response: httpx.Response) -> bool:

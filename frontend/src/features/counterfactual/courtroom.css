@@ -1,0 +1,67 @@
+.courtroom-screen {
+  --courtroom-paper: #efe3c8;
+  --courtroom-muted: #c9b994;
+  color: var(--courtroom-paper);
+}
+
+.courtroom-panel {
+  border: 1px solid rgb(201 185 148 / 35%);
+  border-radius: 0.5rem;
+  background: #1a1613;
+}
+
+.courtroom-heading {
+  font-family: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+}
+
+.courtroom-eyebrow {
+  color: var(--courtroom-muted, #c9b994);
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.courtroom-provenance {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #6ba47c;
+  border-radius: 9999px;
+  padding: 0.2rem 0.55rem;
+  color: #b8e0c2;
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 0.7rem;
+}
+
+.courtroom-provenance--caution {
+  border-color: #f2a93b;
+  color: #ffe0a3;
+}
+
+.courtroom-screen :focus-visible {
+  outline: 3px solid #f2a93b;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .courtroom-screen *,
+  .courtroom-screen *::before,
+  .courtroom-screen *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .courtroom-panel,
+  .courtroom-provenance {
+    border: 1px solid CanvasText;
+  }
+
+  .courtroom-screen :focus-visible {
+    outline-color: Highlight;
+  }
+}
