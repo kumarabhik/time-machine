@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: P2-02 MCP implemented and verified; P2-07 is waiting on the contract/API update request below; proceeding with P2-17 SDK middleware under DEC-045's G3 stop.
-- Current objective (Day 3, v1): U07/U08/U10 are implemented after C14. Bonus sequence: P2-02 complete, P2-07 API request pending Claude Code, P2-17 in progress. Pause all bonus work if the trial path slips; bonus features merge only after the full demo passes 3x.
+- Step: U07/U08/U10, P2-02, and P2-17 are implemented and verified. P2-07 is waiting on the contract/API update request below; resume it after Claude Code regenerates the API types and implements the exporter.
+- Current objective (Day 3, v1): U07/U08/U10 are implemented after C14. P2-02 implementation and P2-17 are complete; P2-07 is blocked on Claude Code's API contract/backend ownership. Pause all bonus work if the trial path slips; bonus features merge only after the full demo passes 3x.
 - Current files: `frontend/` screen additions, `mcp/`, `sdk/python/`, `sdk/node/`, and this status file.
 
 ## Requests to Claude Code
