@@ -203,9 +203,48 @@ func Evaluate(in Input) Result {
 
 	verdict := decide(in.StopReason, checks, policy.RequiredChecks)
 	res := Result{Checks: checks, Cases: results, NondeterministicCases: nondeterministic}
+	res.Runs = runResults(in, results, evals)
 	res.Feedback = feedback(in, results)
 	res.Verdict = buildDocument(in, policy, verdict, checks, results, evals, nondeterministic, res.Feedback)
 	return res
+}
+
+// runResults reports every input run in input order (J03). A run of an evaluated case carries the
+// Judge's reading of that run; a run of a case that could not be judged carries the case's state;
+// a run that belongs to no listed case is MISSING. Nothing here feeds a check or the verdict.
+func runResults(in Input, results []CaseResult, evals [][]runEval) []RunResult {
+	type key struct {
+		suite Suite
+		id    string
+	}
+	first := map[key]int{}
+	for i, cs := range in.Cases {
+		k := key{cs.Suite, cs.CaseID}
+		if _, ok := first[k]; !ok {
+			first[k] = i
+		}
+	}
+	pos := map[key]int{}
+	out := make([]RunResult, 0, len(in.Runs))
+	for _, r := range in.Runs {
+		k := key{r.Suite, r.CaseID}
+		rr := RunResult{Suite: r.Suite, CaseID: r.CaseID, Repeat: r.Repeat, OutcomeClass: ClassOf(r.Outcome)}
+		ci, listed := first[k]
+		switch {
+		case !listed:
+			rr.State, rr.Failures = Missing, []Failure{failure("evidence", "the run belongs to no listed case")}
+		case pos[k] >= len(evals[ci]): // the case was not judged run by run
+			rr.State, rr.Failures = results[ci].State.Effective(), slices.Clone(results[ci].Failures)
+		default:
+			ev := evals[ci][pos[k]]
+			rr.State, rr.OutcomeClass, rr.Failures = ev.state.Effective(), ev.class, slices.Clone(ev.fails)
+		}
+		if listed {
+			pos[k]++
+		}
+		out = append(out, rr)
+	}
+	return out
 }
 
 func decide(stop string, checks map[CheckName]Check, required []CheckName) VerdictValue {

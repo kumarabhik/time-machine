@@ -53,6 +53,7 @@ type env struct {
 	reg          project.Registration
 	route        project.Route
 	m            manifest.Manifest
+	manifestID   string
 	manifestHash string
 	hyps         []hypothesis
 }
@@ -81,8 +82,8 @@ func (d *Deps) loadRest(ctx context.Context, e *env) error {
 	}
 	e.reg = d.cfg.Regs[idx]
 	var content []byte
-	err := d.cfg.Pool.QueryRow(ctx, `SELECT content, content_hash FROM replay_manifests WHERE investigation_id = $1
-		ORDER BY manifest_version DESC LIMIT 1`, e.id).Scan(&content, &e.manifestHash)
+	err := d.cfg.Pool.QueryRow(ctx, `SELECT id, content, content_hash FROM replay_manifests WHERE investigation_id = $1
+		ORDER BY manifest_version DESC LIMIT 1`, e.id).Scan(&e.manifestID, &content, &e.manifestHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return worker.Permanent(errors.New("trial: the investigation has no manifest"))
 	}

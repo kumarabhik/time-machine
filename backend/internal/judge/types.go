@@ -177,6 +177,18 @@ type Result struct {
 	Verdict               Verdict
 	Checks                map[CheckName]Check
 	Cases                 []CaseResult
+	Runs                  []RunResult // one per input run, in input order (J03, R4.5)
 	Feedback              []string
 	NondeterministicCases []string
+}
+
+// RunResult is the Judge's reading of one run: what a test_executions row stores. It exposes a
+// decision already made; it never changes a case or the verdict.
+type RunResult struct {
+	Suite        Suite
+	CaseID       string
+	Repeat       int
+	State        CheckState
+	OutcomeClass string
+	Failures     []Failure
 }

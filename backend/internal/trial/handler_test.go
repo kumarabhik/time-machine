@@ -64,6 +64,10 @@ func (fx *fixture) allText() string {
 		`SELECT COALESCE(string_agg(edits::text || policy_violations::text || literal_warnings::text, ' '), '') FROM patches WHERE investigation_id = 'inv_1'`,
 		`SELECT COALESCE(string_agg(payload::text, ' '), '') FROM jobs WHERE investigation_id = 'inv_1'`,
 		`SELECT COALESCE(string_agg(case_json::text, ' '), '') FROM prosecutor_tests WHERE investigation_id = 'inv_1'`,
+		`SELECT COALESCE(string_agg(coalesce(r.outcome::text,'') || coalesce(r.resource_usage::text,''), ' '), '') FROM sandbox_runs r
+		  JOIN replay_manifests m ON m.id = r.manifest_id WHERE m.investigation_id = 'inv_1'`,
+		`SELECT COALESCE(string_agg(x.case_id || x.outcome_class || x.failures::text, ' '), '') FROM test_executions x
+		  JOIN sandbox_runs r ON r.id = x.run_id JOIN replay_manifests m ON m.id = r.manifest_id WHERE m.investigation_id = 'inv_1'`,
 	} {
 		b.WriteString(fx.scalar(q))
 		b.WriteString("\n")
