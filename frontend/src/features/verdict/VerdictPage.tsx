@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 
 import { useDataSource } from '../../api/dataSourceCtx'
+import type { Trial } from '../../api/source'
 import { useAsync } from '../../api/useAsync'
 import { ProvenanceLegend } from '../../components/ProvenanceBadge'
 import { ErrorState, Loading } from '../../components/States'
@@ -11,23 +12,32 @@ const dimensionLabels = [
   ['Investigation', 'investigation_status'],
   ['Baseline reproduction', 'reproduction_status'],
   ['Replay fidelity', 'replay_fidelity'],
+  ['Candidate verdict', 'candidate_verdict'],
   ['Causal confidence', 'causal_confidence'],
   ['Infrastructure', 'infrastructure_status'],
   ['Human decision', 'human_decision'],
 ] as const
 
-/** Verdict page wired to the deterministic report endpoint and plain-English copy. */
+/** Verdict page wired to the deterministic report, trial and certificate endpoints. */
 export function VerdictPage() {
   const { id = '' } = useParams()
   const source = useDataSource()
-  const state = useAsync(() => source.getReport(id), [source, id])
+  const reportState = useAsync(() => source.getReport(id), [source, id])
+  const trialState = useAsync(() => source.getTrial(id), [source, id])
 
-  if (state.status === 'loading') return <Loading what="case report" />
-  if (state.status === 'error') return <ErrorState error={state.error} />
+  if (reportState.status === 'loading') return <Loading what="case report" />
+  if (reportState.status === 'error') return <ErrorState error={reportState.error} />
 
-  const report = state.data
+  const report = reportState.data
+  const trial = trialState.status === 'ready' ? trialState.data : undefined
   const verdict = report.dimensions.candidate_verdict
   const copy = verdictCopy[verdict]
+  const certificate = asRecord(report.certificate)
+  const hashes = asRecord(certificate?.hashes)
+  const contractChecks = asRecord(certificate?.contract_checks)
+  const forbiddenEdits = stringArray(certificate?.forbidden_edits)
+  const literalWarnings = trial ? latestLiteralWarnings(trial) : undefined
+  const repeatPolicy = stringValue(certificate?.repeat_policy)
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="verdict-title">
@@ -50,8 +60,26 @@ export function VerdictPage() {
         </section>
       )}
 
-      <section className="courtroom-panel p-4" aria-labelledby="dimensions-title">
-        <h2 id="dimensions-title" className="courtroom-heading text-xl">Evidence status</h2>
+      <section className="courtroom-panel p-4" aria-labelledby="summary-title">
+        <h2 id="summary-title" className="courtroom-heading text-xl">Evidence at a glance</h2>
+        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm">
+          {[0, 1, 2].map((index) => {
+            const entry = report.ledger[index]
+            return (
+              <li key={entry?.id ?? `missing-${index}`}>
+                {entry ? (
+                  <><strong>{entry.id} · {entry.source} ({entry.result}):</strong> {entry.observed ?? 'Observation not reported.'}</>
+                ) : (
+                  <strong>Evidence not recorded for this summary item.</strong>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <details className="courtroom-panel p-4" aria-label="Evidence dimensions">
+        <summary className="cursor-pointer font-semibold">Evidence dimensions</summary>
         <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {dimensionLabels.map(([label, key]) => (
             <div key={key} className="rounded border border-parchment-dim/20 p-3">
@@ -60,25 +88,33 @@ export function VerdictPage() {
             </div>
           ))}
         </dl>
-        {report.root_cause && (
-          <div className="mt-4 border-t border-parchment-dim/20 pt-4">
-            <h3 className="text-sm font-semibold">Reported root cause</h3>
-            <p className="mt-1 text-sm">{report.root_cause}</p>
-            <p className="mt-2 text-xs text-parchment-dim">
-              Agent explanations support the record; only the deterministic Judge issues the verdict.
-            </p>
-          </div>
-        )}
-      </section>
+      </details>
 
-      <section className="courtroom-panel p-4" aria-labelledby="ledger-title">
-        <h2 id="ledger-title" className="courtroom-heading text-xl">Evidence ledger</h2>
+      {report.root_cause && (
+        <section className="courtroom-panel p-4" aria-labelledby="root-cause-title">
+          <h2 id="root-cause-title" className="courtroom-heading text-xl">Reported root cause</h2>
+          <p className="mt-2 text-sm">{report.root_cause}</p>
+          <p className="mt-2 text-xs text-parchment-dim">
+            Agent explanations support the record; only the deterministic Judge issues the verdict.
+          </p>
+        </section>
+      )}
+
+      <section className="courtroom-panel p-4" aria-labelledby="checks-title">
+        <h2 id="checks-title" className="courtroom-heading text-xl">Every verification check</h2>
+        {contractChecks && Object.keys(contractChecks).length > 0 && (
+          <ul className="mt-3 space-y-1 text-sm">
+            {Object.entries(contractChecks).sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => (
+              <li key={name} className="flex gap-2"><strong>{String(value)}</strong><span>{name}</span></li>
+            ))}
+          </ul>
+        )}
         {report.ledger.length === 0 ? (
-          <p className="mt-3 text-sm text-parchment-dim">No ledger entries are available in this report.</p>
+          <p className="mt-3 text-sm text-parchment-dim">No evidence ledger checks are available in this report.</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[36rem] text-left text-sm">
-              <caption className="sr-only">Expected and observed evidence for each check</caption>
+              <caption className="sr-only">Expected and observed evidence for every ledger check</caption>
               <thead className="text-xs text-parchment-dim">
                 <tr>
                   <th scope="col" className="py-2">Evidence</th>
@@ -104,6 +140,64 @@ export function VerdictPage() {
         )}
       </section>
 
+      <section className="courtroom-panel p-4" aria-labelledby="rejected-cases-title">
+        <h2 id="rejected-cases-title" className="courtroom-heading text-xl">Rejected Prosecutor cases</h2>
+        {trialState.status === 'loading' ? (
+          <p role="status" className="mt-2 text-sm text-parchment-dim">Loading trial cases…</p>
+        ) : trialState.status === 'error' ? (
+          <p role="status" className="mt-2 text-sm text-parchment-dim">Rejected cases are unavailable: {trialState.error.message}</p>
+        ) : trialState.data.prosecutor_cases.filter((item) => item.status === 'rejected').length === 0 ? (
+          <p className="mt-2 text-sm text-parchment-dim">No rejected visible cases are reported.</p>
+        ) : (
+          <ul className="mt-2 space-y-2 text-sm">
+            {trialState.data.prosecutor_cases.filter((item) => item.status === 'rejected').map((item) => (
+              <li key={item.case_id} className="rounded border border-parchment-dim/20 p-3">
+                <strong className="font-mono">{item.case_id}</strong>
+                {item.intent && <span> · {item.intent}</span>}
+                <p className="mt-1">{item.reject_reason ?? 'Rejection reason not reported.'}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-xs text-parchment-dim">Holdout inputs remain sealed; only aggregate counts may be shown.</p>
+      </section>
+
+      <section className="courtroom-panel p-4" aria-labelledby="patch-review-title">
+        <h2 id="patch-review-title" className="courtroom-heading text-xl">Patch review findings</h2>
+        <FindingList title="Forbidden edits" values={forbiddenEdits} />
+        <FindingList
+          title="Literal warnings"
+          values={literalWarnings ?? []}
+          unavailable={literalWarnings === undefined}
+        />
+      </section>
+
+      <section className="courtroom-panel p-4" aria-labelledby="certificate-title">
+        <h2 id="certificate-title" className="courtroom-heading text-xl">Certificate</h2>
+        {hashes && Object.keys(hashes).length > 0 ? (
+          <dl className="mt-3 space-y-2 text-sm">
+            {Object.entries(hashes).sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => (
+              <div key={name}>
+                <dt className="text-xs text-parchment-dim">{name} hash</dt>
+                <dd className="break-all font-mono">{value === null ? 'Not produced' : String(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="mt-2 text-sm text-parchment-dim">Certificate hashes are not available.</p>
+        )}
+        {repeatPolicy && <p className="mt-3 text-sm">{repeatPolicy}</p>}
+        <p className="mt-3 rounded border border-candle/50 p-3 text-sm">
+          Production deployment: <strong>{report.production_deployment ?? 'not performed'}</strong>
+        </p>
+        <a
+          className="mt-3 inline-block text-sm text-candle underline underline-offset-4"
+          href={`/api/v1/investigations/${encodeURIComponent(id)}/certificate.pdf`}
+        >
+          Open certificate.pdf
+        </a>
+      </section>
+
       {report.limitations && report.limitations.length > 0 && (
         <section className="courtroom-panel p-4" aria-labelledby="limitations-title">
           <h2 id="limitations-title" className="courtroom-heading text-xl">Limitations</h2>
@@ -113,13 +207,46 @@ export function VerdictPage() {
         </section>
       )}
 
-      <p className="rounded border border-candle/50 p-3 text-sm">
-        Production deployment: <strong>{report.production_deployment ?? 'Not reported'}</strong>
-      </p>
       <ProvenanceLegend />
       <Link className="text-sm text-candle underline underline-offset-4" to={`/investigations/${id}/counterfactual`}>
         Compare the three timelines
       </Link>
     </section>
   )
+}
+
+function FindingList({ title, values, unavailable = false }: { title: string; values: string[]; unavailable?: boolean }) {
+  return (
+    <div className="mt-3">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {unavailable ? (
+        <p className="mt-1 text-sm text-parchment-dim">Not reported by the trial endpoint.</p>
+      ) : values.length === 0 ? (
+        <p className="mt-1 text-sm text-parchment-dim">None reported.</p>
+      ) : (
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{values.map((value) => <li key={value}>{value}</li>)}</ul>
+      )}
+    </div>
+  )
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
+}
+
+function latestLiteralWarnings(trial: Trial): string[] | undefined {
+  const attempt = [...trial.attempts].sort((a, b) => b.attempt_number - a.attempt_number)[0]
+  if (!attempt) return undefined
+  const warnings = asRecord(attempt.verdict)?.literal_warnings
+  return Array.isArray(warnings) ? warnings.filter((item): item is string => typeof item === 'string') : undefined
 }

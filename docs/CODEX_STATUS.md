@@ -426,3 +426,42 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** UI DONE; trusted row-diff and mock-call fields pending Kiro's contract update
 - **Evidence:** Vitest: **11 files, 44 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
 - **Notes:** Added an original-vs-candidate screen using the generated results API, textual status and outcome class, signature/case failure evidence, explicit unavailable states for fixture digest/row diff/mock calls, and a link from the counterfactual screen. Fixture mode remains visibly labeled. The contract update request is above.
+## Requests to Kiro — C20
+- Implement the already-declared `GET /investigations/{investigationId}/trial` endpoint (the generated backend interface currently routes it to `unimplemented.GetTrial`) and return visible accepted/rejected Prosecutor cases with their reasons, plus each attempt's trusted Judge document including `literal_warnings`. U06 consumes the generated `Trial` type and keeps the report visible if this endpoint fails. Do not expose holdout inputs. Once J10 adds `repeat_policy` to the certificate, the UI will render its sentence.
+
+### C-ERR-022 — Verdict fixture was mutated across tests
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Verdict screen / U06
+- **Status:** FIXED
+- **Symptom:** One test expected the fixture verdict `NOT_EVALUATED`, but another test had changed the shared fixture to `GUILTY`.
+- **Error output:** Vitest reported **1 failed, 45 passed**; it could not find the heading `Not judged yet` and rendered `Guilty` instead.
+- **Root cause:** `fixtureSource().getReport()` returned the mutable singleton report object.
+- **Fix:** Return a `structuredClone` of the fixture report for each request.
+- **Verification:** Full Vitest passed: **11 files, 46 passed**; typecheck, lint and build passed.
+- **Prevention:** Fixture data sources return isolated copies for mutable response objects.
+
+### C-ERR-023 — Certificate test expected evidence absent from its fixture
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Verdict screen / U06
+- **Status:** FIXED
+- **Symptom:** The certificate UI test asserted an evidence-ledger message that its report fixture did not contain.
+- **Error output:** Vitest reported **1 failed, 45 passed**; `Unable to find an element with the text: /contract check failed/i`.
+- **Root cause:** The case configured `certificate.contract_checks` but had no matching ledger entry.
+- **Fix:** Assert the certificate's actual `business_contract: FAIL` status.
+- **Verification:** Full Vitest passed: **11 files, 46 passed**; typecheck, lint and build passed.
+- **Prevention:** Assert certificate fields against certificate fixtures and ledger rows against ledger fixtures.
+
+### C-DEC-005 — Keep the report available when trial details fail
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** UI failure handling
+- **Decided by:** agent, following fail-closed and generated-contract rules
+- **Status:** ACCEPTED
+- **Context:** The report endpoint works independently of trial details, but `GET /trial` is declared and its backend implementation is currently unavailable.
+- **Decision:** Load report and trial independently. Show a clear trial-data unavailable state while keeping the deterministic report visible; do not infer rejected cases or literal warnings.
+- **Affects:** U06, `frontend/src/features/verdict/VerdictPage.tsx`, `GET /investigations/{id}/trial`
+
+### C-RES-022 — C20 verdict and certificate screen (U06, §34.7)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** UI DONE; live rejected-case/literal-warning details await Kiro's trial endpoint
+- **Evidence:** Vitest: **11 files, 46 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
+- **Notes:** Shows the deterministic headline and sentence, three evidence bullets, every ledger and certificate check, rejected visible cases with reasons when available, forbidden edits, literal warnings when returned, certificate hashes, production deployment status, PDF link, all seven dimensions under details, and a conditional repeat-policy sentence. Fixture and error states remain explicit. The missing live endpoint is requested above.
