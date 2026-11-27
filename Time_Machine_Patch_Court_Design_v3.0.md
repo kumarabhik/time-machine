@@ -3090,7 +3090,7 @@ Reserved atomically before each call or run; a budget stop keeps partial evidenc
 | Causal experiments | 3 |
 | Accepted adversarial cases | 8, selected branch-balanced (v3.2, §35.7) |
 | Agent calls including retries | 12 **provider requests** (v3.2, §35.5): every generate, repair and transport retry counts; each call gets a reserved allowance |
-| Whole investigation | 5 minutes; an attempt starts only if its measured estimate fits (v3.2, §35.2) |
+| Whole investigation | ~~5 minutes~~ **8 minutes** (DEC-049: one attempt measured ~150 s on the demo laptop); an attempt starts only if its measured estimate fits (v3.2, §35.2) |
 | Concurrent sandboxes per investigation | 2 |
 | Tokens and cost | Configurable global cap |
 | Public demo | Global spend cap + per-session cap |
@@ -3554,6 +3554,13 @@ The headline demo is baseline + counterfactual + 2 attempts + agent calls, which
 **Estimate, not quotable until measured:** ⌈66 ÷ 2⌉ × (1.4 s + about 0.25 s swap) + 3 × 3.1 s ≈ **64 s per attempt** (59 s for refund). The headline demo then fits inside 5 minutes with margin.
 
 **Acceptance:** one full attempt measured with `TM_MEASURE`, n ≥ 20, p50 and p95 (nearest rank), cold and warm, on the demo machine. Plus the isolation tests in §35.8.
+
+**As built (2026-11-27, DEC-048, DEC-049, ERR-038):**
+- Rule 2's readiness round trip does not hold for the demo: `/healthz` never touches the database, and right after a swap the app reused a connection the swap had killed (HTTP 500, 10 of 10). Instead, the registration declares `database.idle_recheck_ms`, the driver's own re-check (1000 ms for pgx v5.13). A case starts only once that plus 500 ms has passed since the swap began. A service that declares nothing runs restart per case.
+- The used database is renamed to a trash name and dropped in the background. The swap starts as soon as a case's last after-snapshot is taken, so the quiet period overlaps the rest of its observation.
+- **Measured** on the demo laptop (Windows 11, Docker Desktop, 2 slots, pool depth 4): one attempt of 66 runs takes about 150 s (n = 1 runs during tuning: 174, 161, 153, 148 s; the n = 20 result is in SYSTEMS.md). The 64 s estimate above did not hold. Per case, `docker exec` latency with two slots running at once and the 1.5 s quiet floor dominate.
+- **Measured, n = 20 (RES-065, 2026-11-27, same laptop, Docker Desktop 29.2.1):** one attempt p50 **89.3 s**, p95 **157.1 s** (nearest rank), min 84.6 s, max 221.6 s. 18 of 20 attempts took 85–100 s; the last two took 157 s and 222 s (cause unconfirmed). Rule 5 (estimate before an attempt) is not built yet.
+- §33.15's investigation cap is therefore 8 minutes (DEC-049).
 
 ### 35.3 What 3 repeats can and cannot detect (N-2)
 

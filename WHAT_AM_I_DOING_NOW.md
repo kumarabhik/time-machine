@@ -4,15 +4,50 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-27 (session 7) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
-**Updated by:** Claude Code
+**Last updated:** 2026-11-27 (session 9) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
+**Updated by:** Kiro (owns this file since DEC-050)
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
 ---
 
 ## Now
 
-**HANDOFF for the next Claude Code session (written 2026-11-27, end of session 7). Start here after Rule 0.**
+**Session 9 (2026-11-27), Kiro on main (DEC-050: Kiro takes over Claude Code's paths):**
+- [x] Rule 0: every `.md` file read.
+- [x] RES-064 committed (`98ab7db`). `slot.go` and `cmd/worker/main.go` have no diff against HEAD (the IDE report was stale). `agent_io.py` differs only in line endings; left alone.
+- [x] DEC-050 in SYSTEMS.md; docs/WORK_SPLIT.md "Update (DEC-050)"; KIRO_LOG entry.
+- [x] ERR-039: the user started Docker Desktop (server 29.2.1). Ports checked: 55432 → tm/timemachine, 55433 → sandbox/sandbox.
+- [x] Leftovers of attempt 20 removed: 4 containers and 2 networks of `job_8ba3ffc400000013_s{1,2}r2-g1` (sandbox-db detached from those two networks first), databases and roles `run_job_8ba3ffc400000013_s{1,2}r2_g1` and `run_pool1b647519n1299..1303_g0`. Left on purpose (not in the patterns): `run_g2_f6e7d638_g1`, `run_odb669af6_pool3f51d312n1..5_g0` and their roles, role `run_odb669af6_pool920423d0n3_g0`.
+- [x] S09 measurement n = 20 done (RES-065): p50 89.28 s, p95 157.05 s, min 84.64 s, max 221.58 s. S09 stays `[~]`: §35.2 rule 5 (estimate before an attempt) is not built.
+- [x] Stack rebuilt, deploy checks green (RES-066): check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
+- [ ] **Next (code, test first):** task 4 (`trial.New` default cap 480 s; Rule 6 findings: ignored JSON errors in `defense.go:169-171`, `env.go:112-113,212`, `verdict.go:86,92-93`, `freeze.go:118`, `panic` in `verdict.go:emptySetHash`; validate the whole stored verdict document, DEC-046). Then S09 rule 5 (attempt estimate, §35.2, §35.8 test), J03 rows, J10.
+- [ ] Previously blocked (ERR-039), done. Steps kept for reference:
+  1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
+  2. Clean the killed attempt 20 (look first, remove only): containers and networks with `job_` in the name; sandbox-db databases `run_job_%`, `run_pool%` or containing `_job_`, plus same-named roles. Never touch `time-machine-*` compose containers or docviewer.
+  3. S09 acceptance in the foreground, nothing else running: `cd backend; $env:TM_MEASURE="20"; $env:TM_SANDBOX_DATABASE_URL="postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable"; go test -count=1 -v -run TestMeasureOneAttempt -timeout 90m ./internal/caserun/` → RES-065 (n, p50, p95 nearest rank, min, max, machine, date), design §35.2 "As built", ROADMAP S09.
+  4. `bash scripts/build_images.sh`; `docker compose up -d --build --wait worker`; `bash tests/deploy/check_isolation.sh` (15/0); `bash tests/deploy/e2e_reproduce.sh` (COMPLETED / MATCHED).
+- Next after that (code, test first): `trial.New` default cap 480 s (DEC-049); RES-063 Rule 6 findings (ignored JSON errors in env.go, verify.go, verdict.go; `panic` in `emptySetHash`); validate the whole stored verdict document (DEC-046); J03 remainder (`sandbox_runs` CANDIDATE + `test_executions` rows, spec task 5.5); J10 `repeat_policy` with `caserun.ShuffleSeed`; ERR-037 proposal (ask before changing the Judge's timeout rule); A09 contract; X06; L01; U04–U06.
+
+**Session 8 (2026-11-27), Claude Code on main:**
+- [x] Step 1: Kiro J05 merged (`9ba6511`), J05 ticked (RES-063). K-RES-008 and K-DEC-011 copied into SYSTEMS.md.
+- [x] Step 2: RQ-12 (`7b6cbec`, DEC-046).
+- [x] Step 3: K-DEC-011 accepted (DEC-047). **Tell Kiro:** RQ-12 is on main (validate the whole stored document); fix the ignored JSON errors and the `panic` in `emptySetHash` (RES-063 review).
+- [~] Step 4: **S09** (`[~]` in ROADMAP). ERR-038 found the swap breaks the first request; the user chose **swap + quiet period (DEC-048)**. Plan, each step test first and committed:
+  1. `cmd/runner`: `PUT /mock/case` (loopback control) replaces the plan and clears the recording; an invalid plan leaves no plan (fail closed).
+  2. Contract: `service.schema.json` `database.idle_recheck_ms`; `project.Database.IdleRecheckMS`; payment-service.yaml declares 1000.
+  3. `sandbox.Cloner.Swap(slot, fresh)`: terminate and drop the slot DB, rename the fresh clone, grant the slot role, drop the clone's role. Every failure is `ErrInfra`.
+  4. `replayengine.Slot`: `OpenSlot` / `RunCase` / `Close`; the step loop is shared with `ReplayScenario`; per case: swap, mock reset, quiet period, steps, host report.
+  5. `internal/caserun` (new): production `trial.CaseRunner`: 2 slots, 3 repeats (forward, reverse, seeded shuffle), AST check for stateful patches leading to restart per case (fresh `ReplayScenario` per run), returns `[]judge.Run`.
+  6. §35.8 tests: A inserts, B sees the template; zero-gap swap judged normally (ERR-038); stateful patch runs restart mode; order-dependent candidate disagrees across repeats.
+  7. RQ-8 wiring in `cmd/worker` + `TrialInstalled`; then measure one attempt n ≥ 20.
+  - **Status (later in session 8):** steps 1–7 done. RQ-8 wired (`1c544c1`, TrialInstalled). Tuning: trash-rename swap plus early swap (`526a0d0`), one exec for request plus recording (`400f77c`). One attempt measured about 150 s, so the user chose an 8-minute cap (DEC-049, `94261df`). **n = 20 measurement running** (`TestMeasureOneAttempt`, `TM_MEASURE=20`). When it lands: RES-064 with p50/p95, tick S09, rebuild the compose worker (`docker compose up -d --build worker`) and re-run the deploy checks.
+  - **A full trial cannot run in replay mode yet:** Defense and Prosecutor recordings are placeholders, so the first Defense call returns RECORDED_RESPONSE_UNAVAILABLE (fail closed). Needs a user-approved live run (captures D09 candidates through Codex C14) or recordings.
+  - **Codex** has C14 (Detective re-key, live candidates), U07/U08/U10, the MCP server and the Python/Node SDKs on `feat/codex-agents`, **not merged** (review when the user says "merge Codex").
+  - **Tell Kiro:** RQ-12 is on main; S09's runner is `caserun.New` (3 repeats, rotated order, `ShuffleSeed`, `Runner.Mode` for the report); J03's remaining part is persisting `sandbox_runs`/`test_executions` rows; change `trial.New`'s 300 s default to 480 (DEC-049); the RES-063 Rule 6 findings.
+  - **Checkpoint (earlier):** steps 1–5 done and committed (`4c391a3` runner mock-case, `18c952b` idle_recheck_ms, `ad6bdb1` Cloner.Swap, `55b99a0` Slot, `6d61bba` caserun). `tm-runner` image rebuilt. Next: a caserun Docker test (real cases on c0 plus an order-dependent candidate that keeps state in /tmp, which the AST check cannot see), then step 7.
+- ERR-037 (OPEN): a request timeout under full-suite load; it matters for S09 (K-DEC-004 makes a "healthy" timeout FAIL).
+
+**Previous HANDOFF (written 2026-11-27, end of session 7):**
 
 State:
 - main is at the commit that added this note. Nothing is pushed (push only when the user asks).

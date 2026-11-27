@@ -183,6 +183,22 @@ if {"service", "case_suite"} <= loaded.keys():
         rel = path.relative_to(REPO).as_posix()
         check(f"service + suites: {rel}", lambda rel=rel: check_service(rel))
 
+    # DEC-048 (ERR-038): a reused sandbox waits out the app driver's idle re-check after each DB
+    # swap. The demo declares it; a bad value is refused (a service that omits it restarts per case).
+    demo_service = yaml.safe_load((REPO / "demo" / "services" / "payment-service.yaml").read_text(encoding="utf-8"))
+
+    def demo_declares_idle_recheck() -> None:
+        if demo_service["database"].get("idle_recheck_ms") != 1000:
+            raise AssertionError("payment-service must declare database.idle_recheck_ms: 1000 (pgx v5.13 pings after 1 s idle)")
+
+    check("payment-service declares database.idle_recheck_ms (DEC-048)", demo_declares_idle_recheck)
+    for bad in (0, -1, "1000", 60001):
+        def refused(bad: Any = bad) -> None:
+            doc = copy.deepcopy(demo_service)
+            doc["database"]["idle_recheck_ms"] = bad
+            assert_invalid(loaded["service"], doc)
+        check(f"service with idle_recheck_ms={bad!r} is rejected (DEC-048)", refused)
+
 # ---------- 4. Examples ----------
 if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     manifest_example = load_json("examples/manifest.zero-installments.json")
@@ -209,6 +225,25 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     check("AgentError IDEMPOTENCY_KEY_REUSED validates (DEC-033)",
           lambda: assert_valid(loaded["agent_io"], reused))
 
+    # RQ-12 (DEC-046): the stored verdict document carries the scope sentence and the certificate
+    # that GET /report and /certificate.pdf read, so the whole stored document validates.
+    certificate_example = {
+        "investigation_id": verdict_example["investigation_id"],
+        "verdict": verdict_example["verdict"],
+        "policy_name": "full",
+        "scope": "payment-service POST /api/payments, policy full",
+        "baseline_match": "MATCHED",
+        "fidelity": "APPROXIMATE",
+        "contract_checks": {"business_contract": "PASS"},
+        "counts": verdict_example["counts"],
+        "production_deployment": "not performed",
+        "hashes": {"manifest_hash": verdict_example["hashes"]["manifest_hash"]},
+        "issued_at": verdict_example["issued_at"],
+    }
+    stored_verdict = {**verdict_example, "scope": certificate_example["scope"], "certificate": certificate_example}
+    check("verdict with scope and certificate validates (RQ-12)",
+          lambda: assert_valid(loaded["verdict"], stored_verdict))
+
     # ---------- 5. Negative tests ----------
     def mutated(doc: Any, fn: Callable[[Any], None]) -> Any:
         out = copy.deepcopy(doc)
@@ -230,6 +265,15 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
          mutated(verdict_example, lambda d: d["checks"]["baseline_matched"].__setitem__("state", "SKIPPED"))),
         ("verdict with unknown check name is rejected", loaded["verdict"],
          mutated(verdict_example, lambda d: d["checks"].__setitem__("vibes_ok", {"state": "PASS"}))),
+        # RQ-12 (DEC-046): the two new keys are typed, and nothing else may be added.
+        ("verdict with a non-string scope is rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d.__setitem__("scope", 42))),
+        ("verdict whose certificate claims a production deployment is rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d["certificate"].__setitem__("production_deployment", "performed"))),
+        ("verdict with a certificate missing its scope is rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d["certificate"].pop("scope"))),
+        ("verdict with an unknown top-level key is still rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d.__setitem__("narrative", "trust me"))),
         ("agent cannot claim EXPERIMENTALLY_SUPPORTED", loaded["agent_io"],
          mutated(agent_examples[0], lambda d: d["hypotheses"][0].__setitem__("status", "EXPERIMENTALLY_SUPPORTED"))),
         ("hypothesis without evidence is rejected", loaded["agent_io"],

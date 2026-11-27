@@ -41,6 +41,20 @@ func (sb *Sandbox) loadMockPlan(ctx context.Context, plan mockrec.Plan) error {
 	return nil
 }
 
+// NewMockCase starts the next case on a reused sandbox (S09, DEC-048): the runner drops the
+// previous plan and every recorded call, then loads plan. A refused plan leaves no plan, so the
+// case's calls are all unexpected.
+func (sb *Sandbox) NewMockCase(ctx context.Context, plan mockrec.Plan) error {
+	in, err := json.Marshal(plan)
+	if err != nil {
+		return err
+	}
+	if _, err := sb.d.Run(ctx, bytes.NewReader(in), "exec", "-i", sb.Runner, "/usr/local/bin/runner", "mock-case"); err != nil {
+		return fmt.Errorf("%w: new mock case: %v", ErrInfra, err)
+	}
+	return nil
+}
+
 // MockMark returns the number of recorded calls so far (for per-step recordings).
 func (sb *Sandbox) MockMark(ctx context.Context) (int, error) {
 	out, err := sb.d.Run(ctx, nil, "exec", sb.Runner, "/usr/local/bin/runner", "mock-mark")

@@ -75,3 +75,22 @@ Entry format:
 - **Drove:** J02, R3.13, R3.14, DEC-043.
 - **Outcome:** `go test ./internal/judge/ ./internal/patch/ ./internal/trial/` with a real database: 74, 26 and 31 top-level tests passed, 0 failed, 0 skipped. 7 invalid then 3 valid now keeps 3 valid and 5 invalid. Two existing test expectations changed by the user's decision, both listed in K-RES-007. A mutation check caught five of six selection mutants; the sixth is equivalent. One of my mutants looped forever, the tool timed out and left a mutated line, which I found and restored before committing. `-race` and `staticcheck` were not run.
 - **Evidence:** the follow-up commit with trailer `Kiro-Spec: patch-court-trial/4`; K-RES-007 and K-DEC-010 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-27 — The trial loop (J05), written in the Kiro agent chat
+- **What:** The Kiro agent merged `main` (fast-forward to `36b0e2c`), wrote the spec text first (R6.11 to R6.16, design 10.4, K-DEC-011, RQ-12; commit `265b15a`), then built in this order, each part tests first: the Judge's `scope` and `certificate` (commit `0582ed1`), `FreezeTx`, and the handler tests against a stub (commit `ed4d420`, 28 test functions failing), then `backend/internal/trial/` (`deps.go`, `env.go`, `defense.go`, `prosecute.go`, `verify.go`, `verdict.go`). `/spec` commands were not used.
+- **Honest notes on order:** (1) After the code I removed the `Scenarios` interface from the trial's config, because the baseline scenario and mock plan are the case runner's dependency (J03), and then updated R6.11 and design 10.4 to say so: that spec edit came after the code. (2) The tool session was cut off once after `verdict.go`; the work continued from the files on disk, nothing was redone from memory.
+- **Drove:** J05, R6, R8, FC-04, R6.15, RQ-8, K-DEC-011.
+- **Outcome:** `go test ./internal/judge/ ./internal/patch/ ./internal/trial/` with a real database: 78, 26 and 60 top-level tests passed, 0 failed, 0 skipped. Through the real worker and queue, a fake fix is GUILTY and the real fix PROVEN; three GUILTY attempts end UNRESOLVED; UNPROVEN ends the loop. Eight mutations of the handler: seven caught, one equivalent. J03 (case runner) and J09 (budget) are injected or interim; with `TrialInstalled` set and no runner the `verify` job fails permanently, as recorded in K-RES-008. `-race` and `staticcheck` were not run.
+- **Evidence:** the commits above and the J05 green commit with trailer `Kiro-Spec: patch-court-trial/7`; K-RES-008, K-DEC-011, RQ-12 in `docs/KIRO_STATUS.md`.
+
+### 2026-11-27 — Agent: Kiro CLI takes over Claude Code's paths (DEC-050)
+- **What:** By the user's decision, Kiro (kiro-cli, model claude-opus-5.5) now works in the main checkout on `main` and owns Claude Code's paths and the tracking files. It read every `.md` file first (AGENTS.md Rule 0), committed Claude Code's pending RES-064 (`98ab7db`), and logged DEC-050 and the WORK_SPLIT update.
+- **Drove:** process only (DEC-050, docs/WORK_SPLIT.md).
+- **Outcome:** the IDE's report that `slot.go` and `cmd/worker/main.go` changed after `3b1e0aa` was checked: `git diff HEAD` on both files is empty (their mtimes, 18:47 and 19:07, are before the commits that contain them). The Docker engine was not running (ERR-039), so the leftover cleanup and the S09 measurement wait for the user.
+- **Evidence:** commit `98ab7db`; DEC-050 and ERR-039 in SYSTEMS.md.
+
+### 2026-11-27 — Agent: S09 acceptance measurement and stack recheck (Kiro CLI)
+- **What:** Kiro cleaned only the leftovers matching the user's patterns, ran `TestMeasureOneAttempt` with `TM_MEASURE=20` as a detached process (the tool's 30-minute command limit is shorter than the 33-minute run), rebuilt the images and the compose worker, and ran both deploy checks.
+- **Drove:** S09 (timing part), RES-065, RES-066.
+- **Outcome:** n = 20: p50 89.28 s, p95 157.05 s. Every attempt is reported, none rerun. Reading the code for the Definition of Done showed §35.2 rule 5 (estimate before an attempt) is not built, so S09 stays open. check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
+- **Evidence:** commit `f37abb9` and the RES-066 commit; `%TEMP%\tm-s09-measure.log`.

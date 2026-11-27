@@ -63,6 +63,9 @@ type Registration struct {
 		Fixture         string   `json:"fixture"`
 		InspectedTables []string `json:"inspected_tables"`
 		AppEnvVar       string   `json:"app_env_var"`
+		// IdleRecheckMS is how long the app's driver lets a pooled connection sit idle before it
+		// checks it; 0 means undeclared, and the service then restarts per case (DEC-048).
+		IdleRecheckMS int `json:"idle_recheck_ms,omitempty"`
 	} `json:"database"`
 	Routes        []Route           `json:"routes"`
 	Dependencies  []Dependency      `json:"dependencies"`

@@ -54,6 +54,9 @@ database:
   fixture: demo/fixtures/payment-pre-state-v1.sql
   inspected_tables: [customers, accounts, payments, refunds, ledger_entries]
   app_env_var: DATABASE_URL
+  # pgx v5.13.0 pings a pooled connection only after 1 s idle (pgxpool/pool.go:279); a reused
+  # sandbox waits this plus a margin after each database swap (DEC-048, ERR-038).
+  idle_recheck_ms: 1000
 
 routes:
   - route: POST /api/payments

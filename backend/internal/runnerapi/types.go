@@ -2,7 +2,11 @@
 // (cmd/runner). Both sides import it so the formats cannot drift.
 package runnerapi
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"timemachine/backend/internal/mockrec"
+)
 
 // RequestSpec is one HTTP request to send.
 type RequestSpec struct {
@@ -31,4 +35,11 @@ type Observation struct {
 	// AppEvents are failure events the app emitted for this request. App-reported: usable as
 	// baseline evidence (DEC-018), never as verification of a candidate patch (§33.7).
 	AppEvents []json.RawMessage `json:"app_events,omitempty"`
+}
+
+// ObservedRequest is the output of `runner request-mock`: the observation and the strict mock's
+// recording read right after the request, in one call (S09 timing).
+type ObservedRequest struct {
+	Observation Observation        `json:"observation"`
+	Recording   *mockrec.Recording `json:"recording"`
 }

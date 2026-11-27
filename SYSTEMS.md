@@ -113,7 +113,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 | PD-26 | Prosecutor emits **declarative HTTP cases**, not code. Cases are validated against the contract, frozen per investigation, run 3×, with adequacy minimums (≥3 per branch, ≥6 total) | No untrusted generated code in v1; target can't move | Generated test code ([P2]) | §28.4, §32.8, §33.5 | Accepted |
 | PD-27 | **Sealed human-written holdouts** (≥5 per route), never shown to Defense | Prevents overfitting to visible cases | Visible-only suite (allowed only as a disclosed weaker policy) | §33.5 | Accepted |
 | PD-28 | Defense returns **search/replace edits**. The applier enforces an allowlist, applies atomically and records a tree hash. The replay-literal check is a warning (Go AST), not a verdict | LLM unified diffs often fail to apply | Unified diffs; literal check as a blocker | §32.5, §33.8 | Accepted |
-| PD-29 | Max 3 Defense attempts; global budget with atomic reservations (12 agent calls, 5-min investigation, 2 sandboxes) | Bounded cost and time | Per-step caps only | §13.3, §33.15 | Accepted |
+| PD-29 | Max 3 Defense attempts; global budget with atomic reservations (12 agent calls, 5-min investigation, 2 sandboxes) | Bounded cost and time | Per-step caps only | §13.3, §33.15 | Superseded by DEC-049 (investigation cap 8 min; rest unchanged) |
 | PD-30 | `LLM_MODE=live\|replay`, temperature 0, canonical replay key; a miss returns `RECORDED_RESPONSE_UNAVAILABLE`; recorded output always labeled | Deterministic demo without an API key | Prompt-hash or near-match replay | §32.6, §33.14 | Accepted |
 | PD-31 | Previous-commit counterfactual is in v1 (one factor changed per branch) | It's the product's namesake | Branching only in [P2] | §33.16 | Accepted |
 | PD-32 | Evidence ledger is an append-only table plus a certificate; verdicts link to ledger entries, not agent narrative | Auditability | Blockchain; narrative-only reports | §33.17 | Accepted |
@@ -1164,6 +1164,83 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Expected failure until Codex re-keys:** `check.sh` is **1 failed, 71 passed**. The one failure is `test_all_worker_recordings_exist`, because the hand-authored Detective recording still has the old key. Replay mode misses the Detective call until then.
 - **Gap found:** live mode does not store the response it got. Design §32.6 says "every prompt and response is stored with a hash". Only the hypothesis rows survive, so a real answer cannot become a `live-recorded` recording. That is Codex C14.
 
+<!-- Kiro: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### K-RES-008 — J05: the trial loop, `trial.New` and `Deps.Handler()` (spec task 7, RQ-8)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Outcome:** DONE for J05, with J03 and J09 as the injected or interim parts of K-DEC-011. Order: merge `main` (fast-forward to `36b0e2c`), spec text (`265b15a`: R6.11 to R6.16, design 10.4, K-DEC-011, RQ-12), Judge slice with its own failing tests (`0582ed1`), `FreezeTx` test then code, handler tests red (`ed4d420`, 28 test functions failing against a stub), then the stages.
+- **What exists:** `backend/internal/trial/`: `deps.go` (`Config`, `New`, `Handler`, the interfaces `Agents`, `CaseRunner`), `env.go` (state loading, the guard, deadline and budget stop, agent call classification, the pinned inputs), `defense.go`, `prosecute.go`, `verify.go`, `verdict.go` (Judge input, verdict storage, next stage). In `judge`: `ScopeOf` and `CertificateOf`, and the replay case no longer needs a rule claim. In `trial`: `FreezeTx` (freeze inside the worker's completion transaction).
+- **Flow** (design 10.1): a `trial` job with no `StageID` starts attempt 1 at `defense`. `defense` asks the Defense for edits and applies them; a rejected patch is judged GUILTY at once (no sandbox) and either queues the next `defense` or ends UNRESOLVED; an applied patch queues `prosecute` (no case set yet) or moves to VALIDATING and queues `verify` (a case set is frozen). `prosecute` calls the Prosecutor once per investigation, validates and freezes the cases, moves to VALIDATING. `verify` re-applies the patch (the tree hash must equal the stored one), loads the contract, protected suite, holdouts and fixture only through their pins, runs the cases through `CaseRunner`, and the Judge decides. GUILTY with attempts left goes back to GENERATING_PATCH and queues `defense`; GUILTY on the last attempt is UNRESOLVED; PROVEN, MITIGATED and UNPROVEN complete.
+- **Rules that held in tests:** every stage write starts with a guard on the investigation's state and version, so a cancel that won the race discards the stage and leaves nothing; a wrong state, an unknown stage, a missing runner, a tampered patch and every non-retryable agent error are `worker.Permanent`; a timeout or an infrastructure error is retried and writes nothing; `sandbox.ErrAdmission` and a passed deadline are a budget stop (error event, UNRESOLVED, no verdict for the interrupted attempt); holdouts reach the database, events, ledger and agent calls only as counts (searched for their intents and inputs in every table); agent output carries its provenance and recording origin; the Defense gets only hypotheses, editable files and sanitized feedback (a holdout failure is the single string `holdout failed`); the Prosecutor gets the pinned contract text, the captured request, the baseline summary and the candidate's diff, and its replay key includes the candidate's tree hash.
+- **Evidence** (from `backend/`, `TM_TEST_DATABASE_URL` set to the tm-db, so every database test ran): `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/`:
+  - judge: 78 top-level passed, 0 failed, 0 skipped; 201 subtests passed (74 + 4 new).
+  - patch: 26 top-level passed, 101 subtests passed (unchanged).
+  - **trial: 60 top-level passed, 0 failed, 0 skipped; 110 subtests passed** (31 + 29 new: 28 handler, end-to-end and failure tests, 1 for `FreezeTx`).
+  - `gofmt -l` clean, `go vet` on the three packages clean, `go build ./...` clean. `go test ./...` with only that variable set: every package ok (including `stages`, `httpapi`, `investigation`, `queue`, `worker`). `-race` was not run (ERR-004); `staticcheck` is not installed.
+  - End to end through the real worker and queue: a fake fix is GUILTY and the real fix is PROVEN (5 jobs, 2 Defense calls, 1 Prosecutor call, 2 verdicts, both patches VERIFIED, COMPLETED); three GUILTY attempts end UNRESOLVED with 3 verdicts kept; UNPROVEN ends the loop after one attempt; a policy-rejected first patch (a protected test) then a good one gives GUILTY, PROVEN with the first verdict naming the empty case set's hash.
+- **Do the tests bite?** Eight mutations of the handler, one at a time, each restored: the guard in the write, the status mapping to the Defense, the deadline check, the last-attempt rule, retry on UNPROVEN, the tree-hash check, the pin early return, the `scope` of the document. Seven failed at least one test. The eighth (the early return in `loadInputs`) is an equivalent mutant: `verify` has a second guard that also stops execution when the contract or fixture pin fails. For the Judge slice: six mutations, five caught, the sixth did not compile and a marker search confirmed nothing stayed mutated.
+- **Decisions in the code worth a second look:**
+  1. A pin that fails (a contract, fixture, protected suite or holdout file that is missing or does not hash to the manifest) gives a verdict (UNPROVEN, with the check at ERROR), not a permanent failure; nothing from that file is executed. The one exception is `prosecute`: a contract that is not the pinned one is a permanent failure, because no case can be validated against it.
+  2. The policy version of a verdict is `investigations.policy_version` (`v1` in the tests), not the agent config's policy version, which only feeds the replay key.
+  3. `candidate_diff` is each edit as `-` and `+` lines under its path (not a unified diff).
+  4. `baseline_summary` is a one-line description of the strict signature.
+  5. The empty case set's hash (`SetHash(nil)`) is what a verdict names when the patch was rejected before any case was frozen.
+  6. `case_result` events: one per visible case, one count-only event for the holdouts.
+- **Wiring (RQ-8), for Claude Code:** `trial.New(trial.Config{Pool, Regs, RepoRoot, Agents: agentClient, Agent: trial.AgentConfig{LLMMode, Model, PromptVersions: {"defense": "defense/v1", "prosecutor": "prosecutor/v1"}, PolicyVersion, Deadline}, Caps})`, then `handlers[stages.JobTrial] = td.Handler()` and `stagesDeps.TrialInstalled = true`. `Config.Runner` is nil until J03: **with `TrialInstalled` set and no runner, an investigation runs `defense` and `prosecute`, then the `verify` job fails permanently**. Do not enable it in a demo before the runner exists, or wire a runner of your own that satisfies `trial.CaseRunner` (it returns three repeats per case, each on a fresh clone, as `[]judge.Run`).
+- **Not done:** J03 (the production `CaseRunner`, `sandbox_runs` and `test_executions` rows), J09 (reservations, token cap), `repeat_policy` on the certificate (DEC-039), `-race`, `staticcheck`. The `scope` and `certificate` keys are added to the stored document after the schema check until RQ-12 lands.
+
+### RES-063 — Kiro J05 merged: the trial loop; RQ-12 and K-DEC-011 answered
+- **Date / Day:** 2026-11-27 / calendar Day 3. Reviewed and merged by Claude Code (session 8).
+- **Outcome:** DONE for J05 (merge `9ba6511`, Kiro head `ddf12e9` = `cc6f890` plus a merge of main). RQ-12 done (`7b6cbec`, DEC-046). K-DEC-011 accepted (DEC-047). RQ-8 is **not** wired yet, on purpose: with `TrialInstalled` and no runner the `verify` job fails permanently (K-RES-008). The production `trial.CaseRunner` is S09.
+- **Review:**
+  - Every changed path is in Kiro's ownership (19 files: `judge`, `trial`, its spec, KIRO_LOG and KIRO_STATUS).
+  - Every stage write starts with `guard` (status and version, `SELECT … FOR UPDATE`), so a cancel that won the race discards the stage.
+  - Holdouts reach events only as a count-only `case_result` (total, passed, failed). Defense feedback says only `holdout failed`.
+  - `verify` re-applies the stored edits and refuses to run unless tree hash and patch hash equal the stored ones. A contract or fixture pin that fails runs nothing and the Judge's pin is false (ERROR, UNPROVEN).
+  - Small findings for Kiro (Rule 6, not blocking): ignored errors from `json.Unmarshal`/`json.Marshal` (`env.go` hypothesis evidence, `verify.go` warnings, `verdict.go` required checks, checks, observation hashes), and `panic` in `emptySetHash`. With DEC-046, `writeVerdict` can validate the whole stored document (scope and certificate included) instead of adding the keys after the check.
+- **Evidence (run by Claude Code on the merged tree):**
+  - `go build ./...`, `go vet ./...` clean; `gofmt -l` 0 files.
+  - `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with tm-db: judge **78 top-level / 201 subtests passed**, patch **26 / 101**, trial **60 / 110**; 0 failed, 0 skipped. Same as K-RES-008.
+  - Full `go test -count=1 ./...` with both databases: **26 packages ok, 1 failed** (`replayengine` `TestScenarioDuplicateRefundCorrectCommit`, a request timeout under the full suite's load, ERR-037). Re-run alone: the package ok (127 s), and that test `-count=3` ok. `replayengine` is not touched by the merge.
+  - After RQ-12: `bash scripts/gen-contracts.sh` 43 passed, 0 failed; judge, trial and httpapi verdict/report tests ok; `agents/scripts/check.sh` 1 failed, 71 passed (the known C14 re-key failure, RES-062).
+- **Not done:** `-race` (ERR-004; Linux container only) and staticcheck (not installed), as for every earlier Kiro merge.
+
+### RES-064 — S09 built: reused sandboxes with a DB swap per case; one attempt measured (n = 19)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8). Claude Code.
+- **Outcome:** BUILT and tested. MEASURED with n = 19, one short of the n ≥ 20 acceptance (§35.4), so **S09 stays `[~]`** and no p95 is quoted.
+- **What exists:** `cmd/runner` `mock-case` and `request-mock`; `contracts/service.schema.json` `database.idle_recheck_ms` (payment-service 1000); `sandbox.Cloner.Swap` (terminate, rename to trash, rename fresh in, background drop); `replayengine.Slot` (DEC-048 quiet period, early swap, ErrSlotDead, ErrSlotUnsupported); `internal/caserun` (production `trial.CaseRunner`: 2 slots, one sandbox per slot per repeat, forward/reverse/seeded-shuffle order, AST stateful check leading to restart per case); worker wiring with `TrialInstalled` (RQ-8); cap 8 minutes (DEC-049).
+- **Evidence:** unit and Docker tests listed in commits `4c391a3` to `400f77c`. `go test -race -count=3` for caserun and runner in golang:1.26-bookworm: ok. Full replayengine Docker suite after the refactor: ok. Compose: check_isolation 15/0, e2e_reproduce COMPLETED / MATCHED.
+- **Measurement:** `TM_MEASURE=20 go test -run TestMeasureOneAttempt ./internal/caserun/`. Create route, 1 replay + 6 protected + 8 adversarial + 7 holdouts = 22 cases × 3 = 66 runs, 2 slots, clone pool 4, commit c0, Windows 11 + Docker Desktop laptop, 2026-11-27. The process was killed during attempt 20 (exit 4, the background task's limit), so 19 attempts completed:
+
+  | n | median (nearest rank) | min | max |
+  |---|---|---|---|
+  | 19 | **91.6 s** | 88.5 s | 170.9 s |
+
+  Raw, in order (s): 143.6, 170.9, 140.2, 95.5, 90.3, 96.2, 88.9, 91.2, 105.9, 91.0, 89.1, 92.4, 88.5, 95.1, 90.0, 95.2, 91.6, 90.2, 90.0. The first three ran while the laptop was still busy (image rebuilds and test runs just before), like the n = 1 tuning runs (148–174 s). Fresh sandbox per run was about 200 s (RES-034 arithmetic).
+- **Open:** one more run to reach n ≥ 20 (then p95); leftovers of the killed attempt 20 must be checked (test runs have no owner, so no reaper removes them); a full trial end to end needs Defense/Prosecutor recordings or a user-approved live run. Mutation note: dropping the quiet period survives the Docker test on this machine (observation already exceeds 1 s); `TestQuietLeftCountsFromTheSwapStart` pins the rule.
+
+### RES-065 — S09 one attempt measured, n = 20 (design §35.2 acceptance, timing part)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro (DEC-050).
+- **Outcome:** MEASURED. The timing acceptance of §35.2 is met (n ≥ 20, p50 and p95 by nearest rank). **S09 stays `[~]`:** §35.2 rule 5 ("start an attempt only if its measured estimate fits the remaining budget") and its §35.8 test are not built (searched: no estimate code anywhere in `backend/`).
+- **Evidence:** `go test -count=1 -v -run TestMeasureOneAttempt -timeout 90m ./internal/caserun/` with `TM_MEASURE=20` and the sandbox-db URL → `--- PASS: TestMeasureOneAttempt (2002.72s)`, `ok timemachine/backend/internal/caserun 2002.950s`. Run as a detached PowerShell process (the tool's command limit is 30 minutes, shorter than the run), output in `%TEMP%\tm-s09-measure.log`. Nothing else was started during the run; the compose stack and the user's docviewer containers were up and idle.
+- **Setup:** create route, 1 replay + 6 protected + 8 adversarial + 7 holdouts = 22 cases × 3 repeats = 66 runs per attempt, 2 slots, clone pool 4, commit c0. Windows 11 laptop, Docker Desktop (server 29.2.1), 2026-11-27, 22:20 to 22:54 IST. LLM not involved.
+
+  | n | p50 (nearest rank) | p95 (nearest rank) | min | max |
+  |---|---|---|---|---|
+  | 20 | **89.28 s** | **157.05 s** | 84.64 s | 221.58 s |
+
+  Raw, in order (s): 84.64, 86.62, 87.46, 87.76, 88.25, 89.11, 90.88, 90.74, 92.56, 88.45, 89.23, 88.62, 89.70, 89.28, 90.69, 92.53, 92.56, 100.43, 157.05, 221.58. Per case run: p50 2.14 s, max 18.73 s. Mean per phase: start 3.491 s (×120), step 980 ms (×1380), observe 721 ms (×1320), quiet 738 ms (×1200), build 420 ms (×120), clone 225 ms (×120), admission and swap 0 s.
+- **Notes:**
+  - No attempt was discarded or rerun. Unlike RES-064, the first attempts were not slow; the **last two** were (157 s and 222 s). The cause is unconfirmed: right after the run `docker stats` showed every container near idle and no `job_`, trash or pool leftovers. So p95 is set by that tail, and the max is 2.5× the median.
+  - Against the 8-minute cap (DEC-049): two attempts at the p50 are about 179 s; at the max about 443 s before baseline, counterfactual and agent calls. That tail is why rule 5 (do not start an attempt that cannot finish) matters.
+  - Leftovers of RES-064's killed attempt 20 were removed before this run: 4 containers and 2 networks (`job_8ba3ffc400000013_s{1,2}r2-g1`; sandbox-db was detached from those networks first), databases and roles `run_job_8ba3ffc400000013_s{1,2}r2_g1` and `run_pool1b647519n1299` to `n1303_g0`. Not matching the patterns and kept: `run_g2_f6e7d638_g1`, `run_odb669af6_pool3f51d312n1` to `n5_g0` with their roles, and role `run_odb669af6_pool920423d0n3_g0`.
+
+### RES-066 — Stack rebuilt on main after S09; deploy checks green
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE
+- **Evidence:** `bash scripts/build_images.sh` → `OK: tm-runner:latest tm-runtime:latest tm-warden:latest`, exit 0. `docker compose up -d --build --wait worker` → worker, docker-proxy, tm-db and sandbox-db Healthy, exit 0. `bash tests/deploy/check_isolation.sh` → **15 passed, 0 failed**. `bash tests/deploy/e2e_reproduce.sh` → investigation `inv_7bafe8c487dec178`, **final: COMPLETED MATCHED APPROXIMATE** (COLLECTING_EVIDENCE → BUILDING_MANIFEST → feasibility → REPRODUCING → replay_result MATCHED → COMPLETED), exit 0.
+- **Notes:** this run is `reproduce_only`; the full trial path in compose still waits for Defense and Prosecutor recordings or a user-approved live run.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1781,6 +1858,55 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix used:** reworded the comment; the tests build the contract and verdict-schema read paths from separate path elements, and the "edits a protected test" golden case concatenates its path string. No protected file was written, no hook was changed.
 - **Status:** WORKED AROUND. Request RQ-11 below asks Claude Code to match the target path only.
 - **Prevention:** do not write the protected path prefixes as one literal in Kiro-owned files.
+
+### ERR-037 — A replay request timed out under the full suite's load
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
+- **Area / Roadmap ID:** Replay engine tests / S09, J03
+- **Status:** OPEN (test flake under load; not reproduced alone)
+- **Symptom:** the full backend run after the J05 merge failed one test. Every other package passed.
+- **Error output:**
+  ```text
+  --- FAIL: TestScenarioDuplicateRefundCorrectCommit (66.66s)
+      scenario_integration_test.go:69: step pay: POST /api/payments -> 0  | rows: | calls: map[]
+      scenario_integration_test.go:71: incomplete: "step pay: no response to save 1 variables from (timeout)" (1 steps)
+  FAIL	timemachine/backend/internal/replayengine	378.911s
+  ```
+- **Root cause:** unconfirmed. The first request hit the runner's 10 s request timeout while 27 packages ran Docker and database tests in parallel (stages, trial, investigation and httpapi each ran several minutes). Re-run alone: the package passes (127 s), and the test passes 3 of 3.
+- **Why it matters beyond the test:** under K-DEC-004 a request that times out on every repeat while the host looks healthy is FAIL, so host overload could convict a correct patch. A loaded host must not look healthy. To check in S09: what the host monitor reports during an overload timeout, and whether the 10 s request timeout is right.
+- **Fix:** none yet.
+- **Verification:** `go test -count=1 ./internal/replayengine/` ok; `-count=3 -run TestScenarioDuplicateRefundCorrectCommit` ok.
+- **Prevention:** to decide in S09 (above).
+
+### ERR-038 — Design §35.2's DB swap makes the first request after a swap fail (false GUILTY risk)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
+- **Area / Roadmap ID:** Sandbox / S09, DEC-038
+- **Status:** OPEN (design decision needed from the user)
+- **Symptom:** §35.2 rule 2 says "the readiness probe must then complete a database round trip". The demo's `/healthz` returns `{"status":"ok"}` without touching the database (`demo/payment-service-go/api/handler.go:26`). The app's pgx pool re-checks a connection only after it has been idle about 1 s, so the first request after a fast swap reuses a connection the swap killed.
+- **Error output** (throwaway harness in the scratchpad: internal network, template clone, c0 app with the S02 flags, request to an unknown customer that must answer 404 after a DB read):
+  ```text
+  A-zero-gap (request, swap, request ms apart, inside one script):
+  AZ1 first=500 second=404   ... AZ10 first=500 second=404      (10 of 10)
+  A-fast (one-exec swap ~0.8 s, ~1.2 s idle): first_request=404 (15 of 15)
+  B (docker stop -t 2, swap, docker start, wait-ready): stop 574-906 ms, start+ready 1039-1403 ms, first_request=404 (10 of 10)
+  ```
+- **Root cause (verified):** the design assumed the readiness probe touches the database. It doesn't here, and nothing else flushes the app's dead connections. A 500 on a case would be judged FAIL, which convicts a correct patch.
+- **Fix:** not chosen yet. Options are in WHAT_AM_I_DOING_NOW.md (S09).
+- **Verification:** the same harness: zero-gap must give 404 on the first request N of N.
+- **Prevention:** a S09 integration test that runs two cases back to back on one slot with the shortest possible gap and expects the second case's first request to be judged normally.
+
+### ERR-039 — Docker engine not running at the start of Kiro's session
+- **Date / Day:** 2026-11-27 / calendar Day 3 (Kiro, after DEC-050)
+- **Status:** FIXED (2026-11-27: the user started Docker Desktop; `docker version` → server 29.2.1; 55432 → tm/timemachine and 55433 → sandbox/sandbox, checked from a container through host.docker.internal)
+- **Area / Roadmap ID:** Environment / S09 measurement, leftover cleanup
+- **Symptom:** every Docker command fails; no Docker Desktop process is running, so the cleanup of the killed attempt 20 (RES-064) and the n ≥ 20 measurement cannot start.
+- **Error output:**
+  ```text
+  failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+  ```
+- **Root cause:** unconfirmed. Docker Desktop is not started (as in ERR-001).
+- **Fix:** the user starts Docker Desktop. Not done by the agent, because the user's docviewer containers share the engine (same reason as ERR-009).
+- **Verification:** `docker version` shows a server; then check each port reaches the right Postgres (ERR-016).
+- **Prevention:** the start-up block checks `docker version` first.
 
 ## Decisions
 
@@ -2501,6 +2627,86 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Not attempted: the rest of P2 (production items such as RBAC, S3, multi-worker queue, rootless Docker); they stay after the hackathon.
 - **Consequence:** Codex gains `frontend/` paths for U07, U08 and U10 and a new `mcp/` folder for P2-02; see docs/WORK_SPLIT.md. PLAN_10_DAYS Days 9–10 become finishing and polish days.
 - **Affects:** PLAN_10_DAYS.md, docs/WORK_SPLIT.md, ROADMAP owners, AGENTS.md Rule 3 (deviation logged here)
+
+### DEC-046 — The verdict document may carry `scope` and `certificate` (Kiro RQ-12)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** API/Contract
+- **Decided by:** agent (Claude Code), answering Kiro's RQ-12 as the user asked
+- **Status:** ACCEPTED
+- **Context:** `contracts/verdict.schema.json` has `additionalProperties: false` and no `scope` or `certificate`, but `httpapi/report.go` reads `verdicts.document->'certificate'` and `->>'scope'`, and docs/WORK_SPLIT.md says the Judge writes both. Kiro's trial therefore validated the Judge document and added the two keys afterwards, so the stored document as a whole did not validate.
+- **Options considered:** A: two optional top-level properties, `scope` (non-empty string) and `certificate` (the existing `$defs/Certificate`). B: store them in separate columns. That changes the table, the report query and Kiro's write, for no gain.
+- **Decision:** A. Both are optional, so a bare Judge document still validates. `additionalProperties: false` stays, so no other key can be added.
+- **Consequence:** Kiro can validate the whole stored document (`scope` and `certificate` included) before the insert, instead of adding them after the check. No generated client changes: `openapi.yaml` does not reference the verdict schema, and Go validates it at runtime (DEC-007). `contracts/validate.py`: 1 new positive and 4 new negative checks (non-string scope, a certificate claiming a production deployment, a certificate without its scope, an unknown top-level key still refused).
+- **Affects:** RQ-12, J05, J08, `contracts/verdict.schema.json`, `contracts/validate.py`, Kiro `internal/trial/verdict.go`
+
+### DEC-047 — The Defense sees an EXPERIMENTALLY_SUPPORTED hypothesis as SUPPORTED (Kiro K-DEC-011)
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Agents/Judge
+- **Decided by:** agent (Claude Code), on the user's recommended answer ("acceptable for v1, log a DEC")
+- **Status:** ACCEPTED
+- **Context:** `agent-io.schema.json` limits the hypothesis status an agent sends or receives to `SUSPECTED` and `SUPPORTED`; that enum is what stops an agent from claiming `EXPERIMENTALLY_SUPPORTED` (RES-050). The Defense request reuses the same hypothesis shape, so the trial cannot send the stronger status.
+- **Options considered:** A: send it as `SUPPORTED` (Kiro's choice). B: widen the enum for requests only. Two hypothesis shapes, and a mistake in either would let an agent claim the Judge's status.
+- **Decision:** A for v1. The Defense is never an authority: the status only ranks what it reads, and the Judge reads `hypotheses.status` from the database, never from an agent (R5.13). The rest of K-DEC-011 is also accepted: J05 is built on interfaces, and the case runner (J03, on Claude Code's S09 runner) and the budget (J09, after A09) plug in later.
+- **Consequence:** The Defense prompt cannot tell an experimentally supported cause from a merely supported one. That is a prompt-quality limit, not a verdict risk. Revisit only if live Defense output shows it matters.
+- **Affects:** K-DEC-011, J05, A04, `agents/prompts/defense/v1.md` (unchanged)
+
+### DEC-048 — S09 swaps the database, then waits out the driver's idle re-check before the case (ERR-038)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
+- **Category:** Architecture / sandbox (amends DEC-038 rule 2 and design §35.2 rule 2)
+- **Decided by:** user ("Swap + quiet period"), on Claude Code's measurement
+- **Status:** ACCEPTED
+- **Context:** ERR-038. §35.2 assumed the readiness probe proves a database round trip, but the demo's `/healthz` doesn't touch the database. After a fast swap the app reuses a connection the swap killed and answers 500 (measured 10 of 10), which would convict a correct patch.
+- **Options considered (measured in the ERR-038 harness):**
+  - A: swap, then a quiet period. Wait 0.6 s: 1 of 8 first requests failed; 1.1 s and 1.5 s: 8 of 8 correct.
+  - B: restart the app per case. Stop 0.6–0.9 s plus start-and-ready 1.0–1.4 s per case, about 126 s per attempt (estimate).
+  - C: make the demo's `/healthz` ping the database. That changes c0, so every demo SHA and the Detective key change again.
+- **Decision:** A.
+  - The service registration declares `database.idle_recheck_ms`: how long the app's driver lets a connection sit idle before it checks it again. For the demo it is 1000, read from the vendored pgx v5.13.0 (`pgxpool/pool.go:279`: `params.IdleDuration > time.Second`).
+  - After a swap, the case starts only once `idle_recheck_ms + 500 ms` have passed since the swap began. The swap terminates every connection, so no connection can have been used after that moment.
+  - A service whose registration declares no value runs restart per case (§35.2 rule 4's safe mode).
+  - Every other §35.2 rule stands: fixed database name, drop and rename, a failed step is an infrastructure ERROR, rotated case order, AST fallback for stateful patches.
+- **Consequence:** about 1.3 s more per case than §35.2's estimate. The new estimate, not quotable until measured: ⌈66 ÷ 2⌉ × (1.4 + 0.25 + 1.3) + 3 × 3.1 ≈ **107 s per attempt**. Two attempts plus baseline and agents still fit in 300 s; the S09 measurement (n ≥ 20) decides. Editing the protected registration `demo/services/payment-service.yaml` is approved by the user's choice of this option, which named the registration (as in DEC-019 and DEC-034).
+- **Affects:** S09, DEC-038, design §35.2, `contracts/service.schema.json`, `demo/services/payment-service.yaml`, `internal/project`, `internal/sandbox`, `internal/replayengine`, `cmd/runner`
+
+### DEC-049 — The investigation cap is 8 minutes (was 5)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
+- **Category:** Scope / budget (changes PD-29 and design §33.15)
+- **Decided by:** user ("Raise cap to 8 minutes"), on Claude Code's measurement
+- **Status:** ACCEPTED
+- **Context:** S09 measured one full attempt (66 runs on 2 reused sandboxes) at about 150 s on the demo laptop: 174, 161, 153 and 148 s across n = 1 runs while tuning (n = 20 pending). That is down from about 200 s fresh per run, but the design's 64 s and 107 s estimates did not hold. The rest is `docker exec` latency with two slots on Docker Desktop and the 1.5 s post-swap quiet floor (DEC-048). The headline demo needs 2 attempts, which with baseline, counterfactual and agents is more than 300 s, so attempt 2 would end UNRESOLVED.
+- **Options considered:** raise the cap to 8 minutes; allow 3 sandboxes per investigation (unmeasured, more daemon load, ERR-037 risk); keep 5 minutes and measure on the L02 VM (G3 risk); shorten the quiet margin (about 10 s, not enough alone).
+- **Decision:** `TM_INVESTIGATION_TIMEOUT_SECONDS` defaults to **480** (worker and `.env.example`). Every verification rule is unchanged: 3 repeats, a fresh clone per case, 2 sandboxes, 12 provider requests, 3 attempts.
+- **Consequence:** a full GUILTY → PROVEN demo takes several minutes of real time. The video shows it sped up with a visible label (Rule 5.10, §32.6). Kiro's `trial.New` still defaults to 300 s when no cap is passed; the worker always passes 480. Kiro should change that default to match (not blocking). Re-measure on the L02 VM before quoting a time.
+- **Affects:** PD-29, §33.15, §35.2, S09, J09, L02, L05, `backend/cmd/worker/main.go`, `.env.example`
+
+<!-- Kiro: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md) -->
+
+### K-DEC-011 — The trial loop (J05) is built on interfaces; J03 and J09 are interim
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Architecture / Agents-Judge
+- **Decided by:** agent (Kiro), within the user's instruction to build J05 now and to wait for S09 (J03) and the DEC-041 contract change (J09). For the user to confirm.
+- **Status:** ACCEPTED (proposed)
+- **Context:** The trial loop needs the agent service, the baseline scenario builder, the base commit, a way to execute cases three times on fresh clones, and a budget. J03 (the runner) and J09 (the budget) are not buildable yet.
+- **Decision:** `trial.New(Config)` and `Deps.Handler()` take the agent client, `*stages.Deps` (as `Scenarios`), the file source, the clock and the id generator as interfaces. `CaseRunner` is an interface with no production implementation here: until J03 exists the `verify` stage fails with `worker.Permanent` ("no case runner"), and `defense` and `prosecute` work. The budget is interim: only the attempt cap and the investigation deadline are enforced; no agent call or token is reserved (J09, DEC-041). The Hypothesis status `EXPERIMENTALLY_SUPPORTED` is sent to the Defense as `SUPPORTED`, because the contract's enum has no other value. `sandbox_runs` and `test_executions` rows are the runner's (spec task 5.5).
+- **Consequence:** The wiring (RQ-8) can register the handler and set `TrialInstalled` now; a full investigation reaches VALIDATING and stops at the runner until J03 is built. J03 and J09 plug into `Config.Runner` and a budget field without changing the stages.
+- **Affects:** J05, R6.11 to R6.16, design 10.4, RQ-8, RQ-12
+
+### DEC-050 — Kiro takes over Claude Code's paths; Claude Code is idle except for reviews or merges on request
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Process
+- **Decided by:** user
+- **Status:** ACCEPTED
+- **Context:** Claude Code's session ended with a broken shell, and the user wants to save its tokens. Until now Claude Code owned `main`, `contracts/`, the platform packages and the tracking files (DEC-024, DEC-029, DEC-045).
+- **Decision:**
+  - Kiro takes over every path and duty Claude Code had, including `contracts/` and every generated client, `ROADMAP.md`, `SYSTEMS.md`, `WHAT_AM_I_DOING_NOW.md`, `README.md`, the design doc and `docs/WORK_SPLIT.md`.
+  - Kiro works in the main checkout on branch `main`, not in `../time-machine-kiro`.
+  - Kiro writes results, errors and decisions directly into SYSTEMS.md with normal IDs (`RES-`, `ERR-`, `DEC-`). `docs/KIRO_STATUS.md` keeps its history; new `K-` entries are no longer needed.
+  - Codex's ownership is unchanged (`agents/` except `contracts_gen/`, `mcp/`, `sdk/python/`, `sdk/node/`, UI U07, U08, U10).
+  - Claude Code is called only for a review or a merge when the user asks.
+  - Merging another agent's branch (Codex's `feat/codex-agents`) still needs the user's explicit request.
+  - `Kiro-Spec:` trailers go only on commits driven by a spec task (AGENTS.md Rule 9.2). Platform work taken over from Claude Code carries no trailer.
+- **Consequence:** the README must say which agent built which part; work before this date stays attributed to the agent that did it. `docs/KIRO_LOG.md` records the takeover.
+- **Affects:** docs/WORK_SPLIT.md, DEC-024, DEC-045, docs/KIRO_STATUS.md
 
 ## Open decisions added in v3.1
 

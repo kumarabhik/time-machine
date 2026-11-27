@@ -234,6 +234,30 @@ func (sb *Sandbox) Request(ctx context.Context, req runnerapi.RequestSpec) (runn
 	return obs, nil
 }
 
+// RequestWithMocks sends one request and reads the strict mock's recording right after it, in a
+// single docker exec (S09 timing). Use it when the run has a mock plan.
+func (sb *Sandbox) RequestWithMocks(ctx context.Context, req runnerapi.RequestSpec) (runnerapi.Observation, mockrec.Recording, error) {
+	if req.BaseURL == "" {
+		req.BaseURL = fmt.Sprintf("http://app:%d", sb.spec.AppPort)
+	}
+	in, err := json.Marshal(req)
+	if err != nil {
+		return runnerapi.Observation{}, mockrec.Recording{}, err
+	}
+	out, err := sb.d.Run(ctx, bytes.NewReader(in), "exec", "-i", sb.Runner, "/usr/local/bin/runner", "request-mock")
+	if err != nil {
+		return runnerapi.Observation{}, mockrec.Recording{}, fmt.Errorf("runner request: %w", err)
+	}
+	var or runnerapi.ObservedRequest
+	if err := json.Unmarshal(out, &or); err != nil {
+		return runnerapi.Observation{}, mockrec.Recording{}, fmt.Errorf("runner output: %w", err)
+	}
+	if or.Recording == nil {
+		return runnerapi.Observation{}, mockrec.Recording{}, errors.New("runner output: no mock recording")
+	}
+	return or.Observation, *or.Recording, nil
+}
+
 // AppState inspects the app container from the host.
 func (sb *Sandbox) AppState(ctx context.Context) (ContainerState, error) {
 	out, err := sb.d.Run(ctx, nil, "inspect", "--format", "{{json .State}}", sb.App)

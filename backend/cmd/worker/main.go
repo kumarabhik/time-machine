@@ -19,12 +19,14 @@ import (
 	"timemachine/backend/internal/agentclient"
 	"timemachine/backend/internal/agentkey"
 	"timemachine/backend/internal/artifact"
+	"timemachine/backend/internal/caserun"
 	"timemachine/backend/internal/inspector"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/replayengine"
 	"timemachine/backend/internal/sandbox"
 	"timemachine/backend/internal/stages"
+	"timemachine/backend/internal/trial"
 	"timemachine/backend/internal/worker"
 )
 
@@ -86,7 +88,8 @@ func run(log *slog.Logger) error {
 	if err := engine.Prepare(ctx); err != nil {
 		return fmt.Errorf("harden sandbox database: %w", err)
 	}
-	clones := sandbox.NewClonePool(engine.Cloner, 2)
+	// Depth 4: two slots each take a clone per case (design §35.2 rule 6).
+	clones := sandbox.NewClonePool(engine.Cloner, 4)
 	clones.Tag = sandbox.OwnerTag(owner)
 	clones.Start(ctx)
 	engine.Pool = clones
@@ -119,11 +122,34 @@ func run(log *slog.Logger) error {
 			Deadline:       60 * time.Second,
 		},
 	}
+	// The trial (Kiro, J05) runs its cases on the S09 case runner: reused slots with a database
+	// swap per case, restart per case for stateful candidates (DEC-038, DEC-048). RQ-8.
+	// 8 minutes (DEC-049): two measured attempts of ~150 s plus baseline, counterfactual and agents.
+	timeout, err := strconv.Atoi(env("TM_INVESTIGATION_TIMEOUT_SECONDS", "480"))
+	if err != nil || timeout <= 0 {
+		return fmt.Errorf("TM_INVESTIGATION_TIMEOUT_SECONDS must be a positive integer: %q", env("TM_INVESTIGATION_TIMEOUT_SECONDS", "480"))
+	}
+	trialStages, err := trial.New(trial.Config{
+		Pool: pool, Regs: regs, RepoRoot: root, Agents: agents,
+		Agent: trial.AgentConfig{
+			LLMMode: deps.Agents.LLMMode, Model: deps.Agents.Model, PolicyVersion: deps.Agents.PolicyVersion, Deadline: deps.Agents.Deadline,
+			PromptVersions: map[string]string{"defense": "defense/v1", "prosecutor": "prosecutor/v1"},
+		},
+		Runner: caserun.New(engine, deps.MockPlan),
+		Caps:   trial.Caps{Investigation: time.Duration(timeout) * time.Second},
+	})
+	if err != nil {
+		return fmt.Errorf("trial: %w", err)
+	}
+	deps.TrialInstalled = true
+	handlers := deps.Handlers()
+	handlers[stages.JobTrial] = trialStages.Handler()
+
 	id := env("TM_WORKER_ID", hostname())
 	w := &worker.Worker{
 		Queue:    q,
 		ID:       id,
-		Handlers: deps.Handlers(),
+		Handlers: handlers,
 		Log:      log,
 		Housekeeping: []func(context.Context) error{
 			func(ctx context.Context) error {

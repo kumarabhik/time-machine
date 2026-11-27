@@ -106,6 +106,59 @@ func (c *Cloner) New(ctx context.Context, runID string) (Clone, error) {
 	return cl, nil
 }
 
+// Swap gives a reused sandbox the next case's database (S09, design §35.2 rule 2, DEC-048):
+// fresh, a never-used clone, takes over slot's database name, and slot's role is the only run
+// role that can connect to it. Every connection to the used database is terminated and the
+// database is renamed to trash, so the app cannot read a previous case's rows: it only knows
+// slot's name, which is now fresh. The caller drops trash later (DropDatabase), off the case's
+// critical path; trash must be a run-shaped name of the slot's run so the reaper removes it if
+// the worker dies. fresh's role is removed. A missing fresh clone is detected before anything
+// changes. Every failure is ErrInfra: never a case result.
+func (c *Cloner) Swap(ctx context.Context, slot, fresh Clone, trash string) error {
+	var exists bool
+	if err := c.Admin.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)", fresh.Database).Scan(&exists); err != nil {
+		return fmt.Errorf("%w: swap: look up %s: %v", ErrInfra, fresh.Database, err)
+	}
+	if !exists {
+		return fmt.Errorf("%w: swap: clone %s does not exist", ErrInfra, fresh.Database)
+	}
+	// A rename needs the database idle. Nothing sends the app a request during a swap, but its
+	// pool could still open a connection between the terminate and the rename: try again.
+	var err error
+	for range 5 {
+		if _, err = c.Admin.Exec(ctx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", slot.Database); err != nil {
+			return fmt.Errorf("%w: swap: terminate %s: %v", ErrInfra, slot.Database, err)
+		}
+		if err = c.exec(ctx, "ALTER DATABASE %I RENAME TO %I", slot.Database, trash); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("%w: swap: retire %s: %v", ErrInfra, slot.Database, err)
+	}
+	steps := []struct {
+		f    string
+		args []any
+	}{
+		{"REVOKE CONNECT ON DATABASE %I FROM %I", []any{trash, slot.Role}},
+		{"ALTER DATABASE %I RENAME TO %I", []any{fresh.Database, slot.Database}},
+		{"REVOKE CONNECT ON DATABASE %I FROM %I", []any{slot.Database, fresh.Role}},
+		{"GRANT CONNECT ON DATABASE %I TO %I, inspector", []any{slot.Database, slot.Role}},
+		{"DROP ROLE IF EXISTS %I", []any{fresh.Role}},
+	}
+	for _, s := range steps {
+		if err := c.exec(ctx, s.f, s.args...); err != nil {
+			return fmt.Errorf("%w: swap %s into %s: %v", ErrInfra, fresh.Database, slot.Database, err)
+		}
+	}
+	return nil
+}
+
+// DropDatabase removes a database a swap retired (idempotent).
+func (c *Cloner) DropDatabase(ctx context.Context, name string) error {
+	return c.exec(ctx, "DROP DATABASE IF EXISTS %I WITH (FORCE)", name)
+}
+
 // Drop removes the clone and its role (idempotent).
 func (c *Cloner) Drop(ctx context.Context, cl Clone) error {
 	if err := c.exec(ctx, "DROP DATABASE IF EXISTS %I WITH (FORCE)", cl.Database); err != nil {

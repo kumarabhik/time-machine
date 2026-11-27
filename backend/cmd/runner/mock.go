@@ -18,7 +18,8 @@ import (
 const controlAddr = "127.0.0.1:9002"
 
 // mockHolder serves the strict mock. Until a plan is loaded every call is unexpected (fail
-// closed), and a plan can be loaded only once per container (one case or one scenario).
+// closed). PUT /mock/plan loads a plan only once per container; on a sandbox reused across cases
+// (S09) PUT /mock/case starts each case with a new plan and an empty recording.
 type mockHolder struct {
 	mu       sync.Mutex
 	mock     *mockrec.Mock
@@ -71,6 +72,26 @@ func (h *mockHolder) serveControl() http.Handler {
 		defer h.mu.Unlock()
 		if h.mock != nil {
 			http.Error(w, "plan already loaded", http.StatusConflict)
+			return
+		}
+		h.mock = m
+		_, _ = w.Write([]byte(`{"loaded":true}`))
+	})
+	// A new case on a reused sandbox (S09, DEC-048): the old plan and every recorded call are
+	// discarded first, so nothing of the previous case can count for this one. A refused plan
+	// leaves no plan, and every call is unexpected until a valid one arrives (fail closed).
+	mux.HandleFunc("PUT /mock/case", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.mock, h.preCalls = nil, nil
+		var plan mockrec.Plan
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&plan); err != nil {
+			http.Error(w, "bad plan: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		m, err := mockrec.New(plan)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		h.mock = m
