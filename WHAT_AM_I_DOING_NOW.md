@@ -22,7 +22,9 @@
 - [x] Stack rebuilt, deploy checks green (RES-066): check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
 - [x] Task 4 done (RES-067): 480 s default cap, no ignored JSON errors or panic in trial, the whole stored verdict validated (`judge.MarshalStored`). judge 79/206, patch 26/101, trial 66/112; full backend 29 packages ok.
 - [ ] **Next:** J03 rows first (`sandbox_runs` CANDIDATE + `test_executions` with per-run duration, spec task 5.5), because §35.2 rule 5 estimates an attempt "from this investigation's own measured runs" and needs those rows. Then S09 rule 5 (estimate before an attempt, §35.8 test), J10 `repeat_policy`, A09 contract, Q04 `/results` `/trial` `/patches`.
-- Waiting on the user: DEC-051 (move U04–U06 to Codex) and "merge Codex". Leftover `g2_f6e7d638` (from 18:16, session 8) not removed: outside the patterns.
+- Waiting on the user: "merge Codex" (C15 done on its branch, `c887f7c`). Leftover `g2_f6e7d638` (from 18:16, session 8) not removed: outside the patterns.
+- [x] DEC-051 logged (Codex owns all of `frontend/` except generated types; Claude Code unavailable, Kiro reviews and merges). Prompts C15–C22 saved in docs/CODEX_TASKS.md.
+- [x] A09 contract on main (RES-068, DEC-052): **Codex C16 can start** after `git merge main`.
 - [ ] Previously blocked (ERR-039), done. Steps kept for reference:
   1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
   2. Clean the killed attempt 20 (look first, remove only): containers and networks with `job_` in the name; sandbox-db databases `run_job_%`, `run_pool%` or containing `_job_`, plus same-named roles. Never touch `time-machine-*` compose containers or docviewer.

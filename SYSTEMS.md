@@ -1262,6 +1262,16 @@ These are the important decisions already made in design doc v3.0. They are the 
   2. `validateVerdictDocument` (test helper) now validates the whole stored document instead of deleting `scope` and `certificate` first. Stricter, not weaker.
 - **Not run:** `-race` (ERR-004; Linux container only), `staticcheck` (not installed).
 
+### RES-068 — A09 contract: provider-request allowance, count and cap error (DEC-041, DEC-052)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE for the contract part of A09. A09 stays `[~]`: the service side is Codex C16, the budget side is Kiro J09.
+- **Evidence:**
+  - Red first: `contracts/validate.py` with the new checks and the old schema → `54 passed, 3 failed` (the allowance request, the `provider_requests: 0` response and the new error code were refused).
+  - After the schema change: `bash scripts/gen-contracts.sh` → `57 passed, 0 failed`; Go, TypeScript and Python clients regenerated; `go build ./...` inside the script ok.
+  - `go test ./internal/agentclient/ ./internal/agentkey/` ok; `go vet ./...` clean.
+  - `agents/scripts/check.sh` on main with the regenerated model: **1 failed, 71 passed**, the same known failure as before (`test_all_worker_recordings_exist`, the Detective key `f1ef0f69…` that Codex's unmerged C14 re-keys). No new failure from the contract change (ERR-032 check).
+- **Notes:** the 5 new negative checks also passed before the change, because `additionalProperties: false` refused the unknown keys. They now pass for the intended reason (range and type).
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -2728,6 +2738,34 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `Kiro-Spec:` trailers go only on commits driven by a spec task (AGENTS.md Rule 9.2). Platform work taken over from Claude Code carries no trailer.
 - **Consequence:** the README must say which agent built which part; work before this date stays attributed to the agent that did it. `docs/KIRO_LOG.md` records the takeover.
 - **Affects:** docs/WORK_SPLIT.md, DEC-024, DEC-045, docs/KIRO_STATUS.md
+
+### DEC-051 — Codex owns the courtroom UI (U04, U05, U06 move from Kiro); Claude Code is unavailable, so reviews and merges are Kiro's
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Process
+- **Decided by:** user (asked for a split so Kiro and Codex can work in parallel, then gave Codex the C15 to C22 prompts that rely on it; and: "Claude Code can't do anything as it has exhausted its limit, both work is shifted on you")
+- **Status:** ACCEPTED
+- **Context:** after DEC-050 every remaining v1 item on the G3 path except the UI is backend work (Kiro). Codex's v1 work was almost done, and its branch already holds `frontend/src/features/verdict/VerdictPage.tsx`, a folder DEC-045 gave to Kiro (U06).
+- **Decision:**
+  - Codex owns U04 (courtroom), U05 (split timeline) and U06 (verdict, case report, certificate) in addition to U07, U08 and U10: all of `frontend/` except the generated API types (`frontend/src/api/schema.d.ts`), which Kiro regenerates from `contracts/`.
+  - Kiro edits nothing under `frontend/` except the generated types. A missing field or endpoint is a request in `docs/CODEX_STATUS.md`; Kiro changes the contract first.
+  - Claude Code is not available (usage limit). Kiro reviews and merges Codex's branch, only when the user says "merge Codex", and copies the `C-` entries into SYSTEMS.md.
+  - Codex's prompts C15 to C22 are in docs/CODEX_TASKS.md.
+- **Consequence:** the README must say Codex built the courtroom screens. DEC-045's UI split is superseded for U04 to U06.
+- **Affects:** docs/WORK_SPLIT.md, docs/CODEX_TASKS.md, DEC-045, DEC-050, U04, U05, U06
+
+### DEC-052 — A09 contract: the provider-request allowance and count are optional fields with fail-closed defaults
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** API/Contract
+- **Decided by:** agent (Kiro), implementing DEC-041 (user) contracts first
+- **Status:** ACCEPTED
+- **Context:** DEC-041 adds `meta.max_provider_requests` (request), `meta.provider_requests` (response) and `PROVIDER_REQUEST_CAP_REACHED`. Making them required would break every stored recording (none carry `provider_requests`) and Codex's service and tests until C16 lands, while Codex works in parallel on its branch.
+- **Options considered:** A: required fields (strict, but breaks recordings and Codex's branch on the next `git merge main`). B: optional fields, each with a fail-closed default.
+- **Decision:** B.
+  - `max_provider_requests`: integer 1 to 6. Absent means 6, the per-call maximum, which is the most the service may ever send per call (C-DEC-002: 3 transport attempts × 1 call + 1 repair).
+  - `provider_requests`: integer ≥ 0, 0 for a replay hit. Absent means the worker charges the whole allowance, the same rule as a lost response (§35.5 rule 4).
+  - `PROVIDER_REQUEST_CAP_REACHED` is a new `AgentError` code.
+- **Consequence:** every existing recording and request stays valid. J09 (Kiro) always sends the allowance; C16 (Codex) always reports the count. `contracts/validate.py`: 57 checks (4 new positive, 5 new negative).
+- **Affects:** A09, J09, C16, `contracts/agent-io.schema.json`, `contracts/validate.py`, `agents/src/agents/contracts_gen/agent_io.py`
 
 ## Open decisions added in v3.1
 
