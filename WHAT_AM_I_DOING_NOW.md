@@ -18,8 +18,10 @@
 - [x] DEC-050 in SYSTEMS.md; docs/WORK_SPLIT.md "Update (DEC-050)"; KIRO_LOG entry.
 - [x] ERR-039: the user started Docker Desktop (server 29.2.1). Ports checked: 55432 → tm/timemachine, 55433 → sandbox/sandbox.
 - [x] Leftovers of attempt 20 removed: 4 containers and 2 networks of `job_8ba3ffc400000013_s{1,2}r2-g1` (sandbox-db detached from those two networks first), databases and roles `run_job_8ba3ffc400000013_s{1,2}r2_g1` and `run_pool1b647519n1299..1303_g0`. Left on purpose (not in the patterns): `run_g2_f6e7d638_g1`, `run_odb669af6_pool3f51d312n1..5_g0` and their roles, role `run_odb669af6_pool920423d0n3_g0`.
-- [~] **Running now:** S09 measurement n = 20, detached process (the tool's 30-minute command limit is shorter than the run), log in `$env:TEMP\tm-s09-measure.log`. Nothing else is started while it runs. Then steps 3–4 below.
-- [ ] Previously blocked (ERR-039), now in progress. In order:
+- [x] S09 measurement n = 20 done (RES-065): p50 89.28 s, p95 157.05 s, min 84.64 s, max 221.58 s. S09 stays `[~]`: §35.2 rule 5 (estimate before an attempt) is not built.
+- [x] Stack rebuilt, deploy checks green (RES-066): check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
+- [ ] **Next (code, test first):** task 4 (`trial.New` default cap 480 s; Rule 6 findings: ignored JSON errors in `defense.go:169-171`, `env.go:112-113,212`, `verdict.go:86,92-93`, `freeze.go:118`, `panic` in `verdict.go:emptySetHash`; validate the whole stored verdict document, DEC-046). Then S09 rule 5 (attempt estimate, §35.2, §35.8 test), J03 rows, J10.
+- [ ] Previously blocked (ERR-039), done. Steps kept for reference:
   1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
   2. Clean the killed attempt 20 (look first, remove only): containers and networks with `job_` in the name; sandbox-db databases `run_job_%`, `run_pool%` or containing `_job_`, plus same-named roles. Never touch `time-machine-*` compose containers or docviewer.
   3. S09 acceptance in the foreground, nothing else running: `cd backend; $env:TM_MEASURE="20"; $env:TM_SANDBOX_DATABASE_URL="postgres://sandbox:sandbox@127.0.0.1:55433/sandbox?sslmode=disable"; go test -count=1 -v -run TestMeasureOneAttempt -timeout 90m ./internal/caserun/` → RES-065 (n, p50, p95 nearest rank, min, max, machine, date), design §35.2 "As built", ROADMAP S09.

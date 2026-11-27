@@ -1235,6 +1235,12 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Against the 8-minute cap (DEC-049): two attempts at the p50 are about 179 s; at the max about 443 s before baseline, counterfactual and agent calls. That tail is why rule 5 (do not start an attempt that cannot finish) matters.
   - Leftovers of RES-064's killed attempt 20 were removed before this run: 4 containers and 2 networks (`job_8ba3ffc400000013_s{1,2}r2-g1`; sandbox-db was detached from those networks first), databases and roles `run_job_8ba3ffc400000013_s{1,2}r2_g1` and `run_pool1b647519n1299` to `n1303_g0`. Not matching the patterns and kept: `run_g2_f6e7d638_g1`, `run_odb669af6_pool3f51d312n1` to `n5_g0` with their roles, and role `run_odb669af6_pool920423d0n3_g0`.
 
+### RES-066 — Stack rebuilt on main after S09; deploy checks green
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE
+- **Evidence:** `bash scripts/build_images.sh` → `OK: tm-runner:latest tm-runtime:latest tm-warden:latest`, exit 0. `docker compose up -d --build --wait worker` → worker, docker-proxy, tm-db and sandbox-db Healthy, exit 0. `bash tests/deploy/check_isolation.sh` → **15 passed, 0 failed**. `bash tests/deploy/e2e_reproduce.sh` → investigation `inv_7bafe8c487dec178`, **final: COMPLETED MATCHED APPROXIMATE** (COLLECTING_EVIDENCE → BUILDING_MANIFEST → feasibility → REPRODUCING → replay_result MATCHED → COMPLETED), exit 0.
+- **Notes:** this run is `reproduce_only`; the full trial path in compose still waits for Defense and Prosecutor recordings or a user-approved live run.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running

@@ -88,3 +88,9 @@ Entry format:
 - **Drove:** process only (DEC-050, docs/WORK_SPLIT.md).
 - **Outcome:** the IDE's report that `slot.go` and `cmd/worker/main.go` changed after `3b1e0aa` was checked: `git diff HEAD` on both files is empty (their mtimes, 18:47 and 19:07, are before the commits that contain them). The Docker engine was not running (ERR-039), so the leftover cleanup and the S09 measurement wait for the user.
 - **Evidence:** commit `98ab7db`; DEC-050 and ERR-039 in SYSTEMS.md.
+
+### 2026-11-27 — Agent: S09 acceptance measurement and stack recheck (Kiro CLI)
+- **What:** Kiro cleaned only the leftovers matching the user's patterns, ran `TestMeasureOneAttempt` with `TM_MEASURE=20` as a detached process (the tool's 30-minute command limit is shorter than the 33-minute run), rebuilt the images and the compose worker, and ran both deploy checks.
+- **Drove:** S09 (timing part), RES-065, RES-066.
+- **Outcome:** n = 20: p50 89.28 s, p95 157.05 s. Every attempt is reported, none rerun. Reading the code for the Definition of Done showed §35.2 rule 5 (estimate before an attempt) is not built, so S09 stays open. check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
+- **Evidence:** commit `f37abb9` and the RES-066 commit; `%TEMP%\tm-s09-measure.log`.
