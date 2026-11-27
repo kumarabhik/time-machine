@@ -21,7 +21,7 @@
 - [x] S09 measurement n = 20 done (RES-065): p50 89.28 s, p95 157.05 s, min 84.64 s, max 221.58 s. S09 stays `[~]`: §35.2 rule 5 (estimate before an attempt) is not built.
 - [x] Stack rebuilt, deploy checks green (RES-066): check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
 - [x] Task 4 done (RES-067): 480 s default cap, no ignored JSON errors or panic in trial, the whole stored verdict validated (`judge.MarshalStored`). judge 79/206, patch 26/101, trial 66/112; full backend 29 packages ok.
-- [ ] **Next:** S09 rule 5 (attempt estimate before an attempt, §35.2, §35.8 test), then J03 rows (`sandbox_runs` CANDIDATE + `test_executions`, spec task 5.5), J10 `repeat_policy`, A09 contract, Q04 `/results` `/trial` `/patches`.
+- [ ] **Next:** J03 rows first (`sandbox_runs` CANDIDATE + `test_executions` with per-run duration, spec task 5.5), because §35.2 rule 5 estimates an attempt "from this investigation's own measured runs" and needs those rows. Then S09 rule 5 (estimate before an attempt, §35.8 test), J10 `repeat_policy`, A09 contract, Q04 `/results` `/trial` `/patches`.
 - Waiting on the user: DEC-051 (move U04–U06 to Codex) and "merge Codex". Leftover `g2_f6e7d638` (from 18:16, session 8) not removed: outside the patterns.
 - [ ] Previously blocked (ERR-039), done. Steps kept for reference:
   1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
