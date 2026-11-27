@@ -409,3 +409,20 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE
 - **Evidence:** Focused Groq/replay tests: **24 passed**. `bash agents/scripts/check.sh` (Git Bash) → Ruff format: 24 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **80 passed, 0 failed**. Provider calls used `httpx.MockTransport`; no live network calls.
 - **Notes:** Enforced the request allowance over Groq sends, including transport retries, repair requests and strict-schema fallback; absent allowance defaults to 6. Successful live responses report the actual count, replay hits report 0, and exhausted allowances return `PROVIDER_REQUEST_CAP_REACHED`. Next requested item: C19 split timeline.
+## Requests to Kiro
+- Extend `GET /investigations/{investigationId}/results` with a trusted fixture identifier or digest, structured row diffs, and mock recorder calls per run. U05 can display run status, outcome class, signatures, and case failures from the current generated `ResultsBundle`, but it cannot truthfully populate the requested split evidence without these fields. Kiro owns `contracts/` and the backend.
+
+### C-DEC-004 — Keep split-timeline evidence within generated ResultsBundle
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** API/Contract boundary
+- **Decided by:** agent, following the user's ownership rules and the generated API contract
+- **Status:** ACCEPTED
+- **Context:** `GET /investigations/{investigationId}/results` exists, but `ResultsBundle` has no fixture identifier, structured DB row diff, or mock-call trace. The screen needs to compare baseline and candidate runs without inventing trusted observations.
+- **Decision:** Use the generated `ResultsBundle` for available run observations, visibly report missing split evidence, and request the missing fields from Kiro through this file. Do not infer row diffs or mock calls from signature differences or case failures.
+- **Affects:** U05, `frontend/src/features/split-timeline/`, `contracts/openapi.yaml` (request only)
+
+### C-RES-021 — C19 split timeline (U05, §28.6)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** UI DONE; trusted row-diff and mock-call fields pending Kiro's contract update
+- **Evidence:** Vitest: **11 files, 44 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
+- **Notes:** Added an original-vs-candidate screen using the generated results API, textual status and outcome class, signature/case failure evidence, explicit unavailable states for fixture digest/row diff/mock calls, and a link from the counterfactual screen. Fixture mode remains visibly labeled. The contract update request is above.

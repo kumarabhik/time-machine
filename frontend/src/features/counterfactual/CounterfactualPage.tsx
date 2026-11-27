@@ -123,6 +123,11 @@ export function CounterfactualPage() {
 
       <ProvenanceLegend />
       <p className="text-sm">
+        <Link className="text-candle underline underline-offset-4" to={`/investigations/${id}/split-timeline`}>
+          Compare the original and patched runs
+        </Link>
+      </p>
+      <p className="text-sm">
         <Link className="text-candle underline underline-offset-4" to={`/investigations/${id}/verdict`}>
           Read the plain-English case report
         </Link>

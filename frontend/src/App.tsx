@@ -9,6 +9,7 @@ import { TimelinePage } from './features/timeline/TimelinePage'
 import { CounterfactualPage } from './features/counterfactual/CounterfactualPage'
 import { VerdictPage } from './features/verdict/VerdictPage'
 import { CourtroomPage } from './features/courtroom/CourtroomPage'
+import { SplitTimelinePage } from './features/split-timeline/SplitTimelinePage'
 
 const routes: RouteObject[] = [
   {
@@ -19,6 +20,7 @@ const routes: RouteObject[] = [
       { path: 'timeline', element: <TimelinePage /> },
       { path: 'investigations/:id/feasibility', element: <FeasibilityPage /> },
       { path: 'investigations/:id/courtroom', element: <CourtroomPage /> },
+      { path: 'investigations/:id/split-timeline', element: <SplitTimelinePage /> },
       { path: 'investigations/:id/counterfactual', element: <CounterfactualPage /> },
       { path: 'investigations/:id/verdict', element: <VerdictPage /> },
     ],
