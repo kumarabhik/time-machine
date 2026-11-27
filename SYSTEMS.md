@@ -1272,6 +1272,21 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `agents/scripts/check.sh` on main with the regenerated model: **1 failed, 71 passed**, the same known failure as before (`test_all_worker_recordings_exist`, the Detective key `f1ef0f69…` that Codex's unmerged C14 re-keys). No new failure from the contract change (ERR-032 check).
 - **Notes:** the 5 new negative checks also passed before the change, because `additionalProperties: false` refused the unknown keys. They now pass for the intended reason (range and type).
 
+### RES-069 — J03 rows: one CANDIDATE sandbox run and one test execution per run (spec task 5.5, design §28.8, §33.18)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE for spec task 5.5. **J03 stays `[ ]`** in ROADMAP: it also depends on the production runner (S09), whose rule 5 is still open; it is ticked together with S09. NONDETERMINISTIC handling is already in the Judge (A-3).
+- **What changed:**
+  - Judge: `Result.Runs []RunResult`, one per input run in input order (suite, case, repeat, state, outcome class, failures). A run of a case that could not be judged run by run carries the case's state; a run of no listed case is MISSING. It exposes decisions already made and feeds no check (`judge/evaluate.go runResults`).
+  - Trial `verify`: before the write, `runRows` encodes one row pair per run and refuses a Judge reading that does not line up with the runner's runs. Inside the completion transaction, `storeRuns` inserts `sandbox_runs` (run_type CANDIDATE, status COMPLETED, manifest, patch, worker, generation and fencing token from the lease, commit, `outcome` = per-step status and transport + `incomplete` as a boolean + `duration_ms` + image + warm clone, `resource_usage` = the host report) and `test_executions` (suite, case, repeat, outcome class, state, failures). IDs are `StableID("run", job, token, suite, case, repeat)`.
+  - A holdout's stored failures keep only their kinds, never a detail (R8.5). `duration_ms` is what §35.2 rule 5 will estimate from.
+- **Evidence (test first):**
+  - Red: judge `r.Runs undefined`; trial `0 CANDIDATE sandbox runs, want 36 (3 per case)` and `the failing holdout runs are not stored as FAIL`.
+  - Green: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` → **judge 80 / 210**, **patch 26 / 101**, **trial 68 / 112** passed; 0 failed, 0 skipped. Golden G1–G10 and J-tests green.
+  - `TestVerify_NothingAboutAHoldoutLeaksAnywhere` now also searches the new rows (its `allText` reads `sandbox_runs` and `test_executions`): stricter, still green.
+  - Full backend `go test -count=1 ./...` with both databases, run twice: **28 of 29 packages ok both times**; `replayengine` failed once in each run, a different test each time: ERR-040 (fixed, a test bug) and ERR-041 (open, load). Neither failing test is touched by J03. Alone, `go test ./internal/replayengine/` is ok (153 s), and both tests pass 3 of 3.
+  - `gofmt -l` clean, `go vet ./...` clean.
+- **Not run:** `-race`, `staticcheck`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1938,6 +1953,40 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the user starts Docker Desktop. Not done by the agent, because the user's docviewer containers share the engine (same reason as ERR-009).
 - **Verification:** `docker version` shows a server; then check each port reaches the right Postgres (ERR-016).
 - **Prevention:** the start-up block checks `docker version` first.
+
+### ERR-040 — Isolation test failed when another package's test dropped a database it had just listed
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9)
+- **Area / Roadmap ID:** Sandbox tests / S03 (found in the full backend run for J03)
+- **Status:** FIXED
+- **Symptom:** the full `go test ./...` with both databases failed one test in `replayengine`, a package the J03 change does not touch. Every other package passed.
+- **Error output:**
+  ```text
+  --- FAIL: TestIsolationRoleOnlyReachesOwnClone (12.17s)
+      isolation_integration_test.go:61: run_job_035341357048cd_s2r1_g1: unexpected error failed to connect to `user=run_g2_5879d743 database=run_job_035341357048cd_s2r1_g1`: 127.0.0.1:55433 (127.0.0.1): server error: FATAL: database "run_job_035341357048cd_s2r1_g1" does not exist (SQLSTATE 3D000)
+      (3 more lines of the same kind for run_job_035341357048cd_s1r1c1_g1, _s2r1c1_g1, _s1r1t1_g1)
+  FAIL	timemachine/backend/internal/replayengine	359.081s
+  ```
+- **Root cause (verified by the names):** `run_job_035341357048cd_…` are the clones of `caserun`'s `TestRunnerRotatesOrderAndCatchesAnOrderDependentCandidate` (job suffix `cd`, `runner_integration_test.go:205`), which ran at the same time in another package. The isolation test lists every database on sandbox-db, then tries each with its own run role. A clone dropped between the listing and the attempt returns 3D000, which the test counted as "unexpected" (only "permission denied" or "not accepting connections" proved isolation). A test bug, not an isolation gap: a database that no longer exists cannot be reached.
+- **Fix:** `replayengine/isolation_integration_test.go` accepts 3D000 only when a re-check of `pg_database` shows the database is really gone; any other error still fails. The test now creates a clone, lists it, and drops it before the loop, so that branch runs on every run instead of only under a race.
+- **Verification:** `go test -count=3 -run TestIsolationRoleOnlyReachesOwnClone ./internal/replayengine/` ok. Mutation: disabling the new branch fails the test with `database "run_g2_36adf6ae" does not exist (SQLSTATE 3D000)` (the dropped clone); restored, marker search clean. `go test ./internal/replayengine/` alone: ok (153 s).
+- **Prevention:** a test that walks shared server state treats "gone since the listing" as gone, after re-checking, never by matching an error string alone.
+
+### ERR-041 — Under full-suite load a memory bomb timed out on a "healthy" host instead of being OOM-killed (evidence for ERR-037)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9)
+- **Area / Roadmap ID:** Replay engine, host monitor / R03, ERR-037, K-DEC-004
+- **Status:** OPEN (environment under load; not reproduced alone; related to ERR-037)
+- **Symptom:** the second full `go test ./...` of the J03 change failed one test in `replayengine` (untouched by J03). The first full run passed it; alone it passes 3 of 3.
+- **Error output:**
+  ```text
+  --- FAIL: TestOOMIsObservedFromOutside (48.11s)
+      oom_integration_test.go:52: transport=timeout status=0 class=TIMEOUT state={Running:true ExitCode:0 OOMKilled:false Status:running} host={Running:true OOMKilled:false ExitCode:0 RestartCount:0 Status:running Samples:140 MemoryPeakBytes:534983475 MemoryLimit:536870912 PIDsPeak:8 CPUPercentPeak:105.68 LogBytes:130 LogCapped:false}
+      oom_integration_test.go:55: outcome class = TIMEOUT, want RESOURCE_KILLED
+  ```
+  Alone, the same test: `class=RESOURCE_KILLED ... OOMKilled:true ExitCode:137`, 8.6–11.1 s, 3 of 3.
+- **Root cause:** unconfirmed. The patch touches 1 GiB under a 512 MiB limit (memory = swap). Under load the container sat at 99.6% of its limit at 105% CPU and was still running when the runner's 10 s request timeout fired. A guess, not verified: the kernel reclaimed page cache before the OOM killer fired, so the process slowed down instead of dying.
+- **Why it matters:** this is what ERR-037 warned about. The host monitor's signals (running, not OOM-killed, samples present) all said "healthy", so under K-DEC-004 three such timeouts would be a FAIL. Here that is the right answer (a memory bomb is a bad patch), but it shows that "healthy" cannot tell an overloaded host from a patch that hangs. Memory at 99.6% of its limit and CPU above 100% were visible in the same report. That goes into the ERR-037 proposal.
+- **Fix:** none yet; the test is not changed.
+- **Verification:** `go test -count=3 -v -run TestOOMIsObservedFromOutside ./internal/replayengine/` → 3 PASS.
 
 ## Decisions
 

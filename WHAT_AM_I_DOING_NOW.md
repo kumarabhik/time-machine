@@ -25,6 +25,8 @@
 - Waiting on the user: "merge Codex" (C15 done on its branch, `c887f7c`). Leftover `g2_f6e7d638` (from 18:16, session 8) not removed: outside the patterns.
 - [x] DEC-051 logged (Codex owns all of `frontend/` except generated types; Claude Code unavailable, Kiro reviews and merges). Prompts C15–C22 saved in docs/CODEX_TASKS.md.
 - [x] A09 contract on main (RES-068, DEC-052): **Codex C16 can start** after `git merge main`.
+- [x] J03 rows (RES-069): CANDIDATE `sandbox_runs` + `test_executions` per run, `judge.Result.Runs`. ERR-040 fixed (isolation test race), ERR-041 open (OOM test timed out under load; evidence for ERR-037).
+- [ ] **Next:** S09 rule 5 (estimate before an attempt from the stored `duration_ms`, §35.2, §35.8 test), then J10 `repeat_policy`, Q04 `/results` `/trial` `/patches`, ERR-037 proposal (with ERR-041's data), J09.
 - [ ] Previously blocked (ERR-039), done. Steps kept for reference:
   1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
   2. Clean the killed attempt 20 (look first, remove only): containers and networks with `job_` in the name; sandbox-db databases `run_job_%`, `run_pool%` or containing `_job_`, plus same-named roles. Never touch `time-machine-*` compose containers or docviewer.

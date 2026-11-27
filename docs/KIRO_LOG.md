@@ -101,3 +101,9 @@ Entry format:
 - **Drove:** J05 (R6.15), DEC-046, DEC-049, the RES-063 review findings.
 - **Outcome:** judge 79/206, patch 26/101, trial 66/112 passed, 0 failed; full backend 29 packages ok. A mutation of the new schema check was caught by 3 subtests.
 - **Evidence:** RES-067 in SYSTEMS.md; the spec commit and the code commit with trailer `Kiro-Spec: patch-court-trial/7`.
+
+### 2026-11-27 — Spec task 5.5 (J03 rows), written in the Kiro CLI chat
+- **What:** Kiro followed `.kiro/specs/patch-court-trial/tasks.md` task 5.5 and design 10.3 (the verify stage writes `sandbox_runs` and `test_executions`). Tests first (`judge/runs_test.go`, `trial/persist_test.go`), red output recorded, then `judge.Result.Runs` and `trial/persist.go`. The existing holdout-leak test now also searches the new rows.
+- **Drove:** J03 (task 5.5), R4.5, R8.5, §35.2 rule 5 (stored `duration_ms`).
+- **Outcome:** judge 80/210, patch 26/101, trial 68/112 passed. Two full backend runs each had one `replayengine` failure in tests this change does not touch: ERR-040 (a race in the isolation test, fixed with a deterministic case) and ERR-041 (a memory bomb that timed out under load, logged as evidence for ERR-037).
+- **Evidence:** RES-069, ERR-040, ERR-041 in SYSTEMS.md; commit with trailer `Kiro-Spec: patch-court-trial/5.5`.
