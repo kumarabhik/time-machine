@@ -53,6 +53,7 @@ type env struct {
 	reg          project.Registration
 	route        project.Route
 	m            manifest.Manifest
+	manifestID   string
 	manifestHash string
 	hyps         []hypothesis
 }
@@ -81,8 +82,8 @@ func (d *Deps) loadRest(ctx context.Context, e *env) error {
 	}
 	e.reg = d.cfg.Regs[idx]
 	var content []byte
-	err := d.cfg.Pool.QueryRow(ctx, `SELECT content, content_hash FROM replay_manifests WHERE investigation_id = $1
-		ORDER BY manifest_version DESC LIMIT 1`, e.id).Scan(&content, &e.manifestHash)
+	err := d.cfg.Pool.QueryRow(ctx, `SELECT id, content, content_hash FROM replay_manifests WHERE investigation_id = $1
+		ORDER BY manifest_version DESC LIMIT 1`, e.id).Scan(&e.manifestID, &content, &e.manifestHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return worker.Permanent(errors.New("trial: the investigation has no manifest"))
 	}
@@ -109,8 +110,12 @@ func (d *Deps) loadRest(ctx context.Context, e *env) error {
 		if err := rows.Scan(&h.Key, &h.Description, &h.Observation, &ev, &contra, &h.Experiment, &h.Status, &h.Rank); err != nil {
 			return fmt.Errorf("trial: load hypotheses: %w", err)
 		}
-		_ = json.Unmarshal(ev, &h.Evidence)
-		_ = json.Unmarshal(contra, &h.Contradicting)
+		if err := json.Unmarshal(ev, &h.Evidence); err != nil {
+			return worker.Permanent(fmt.Errorf("trial: hypothesis %s evidence_refs: %w", h.Key, err))
+		}
+		if err := json.Unmarshal(contra, &h.Contradicting); err != nil {
+			return worker.Permanent(fmt.Errorf("trial: hypothesis %s contradicting_evidence: %w", h.Key, err))
+		}
 		e.hyps = append(e.hyps, h)
 	}
 	return rows.Err()
@@ -203,14 +208,17 @@ func (d *Deps) callAgent(ctx context.Context, e *env, role string, attempt int, 
 	return resp, err
 }
 
-// recording decodes a response's recording for an event payload.
-func recording(raw json.RawMessage) any {
+// recording decodes a response's recording for an event payload. No recording is nil; a
+// recording that is not JSON is an error, never a silent null.
+func recording(raw json.RawMessage) (any, error) {
 	if len(raw) == 0 {
-		return nil
+		return nil, nil
 	}
 	var v any
-	_ = json.Unmarshal(raw, &v)
-	return v
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil, fmt.Errorf("trial: agent recording: %w", err)
+	}
+	return v, nil
 }
 
 // ---- the pinned inputs: contract, fixture, protected suite, holdouts ----------------------

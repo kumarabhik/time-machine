@@ -129,3 +129,10 @@ Decided by the user. This section overrides the tables above where they disagree
 - **Merges:** Kiro merges Codex's branch only when the user asks, after a review, and copies the `C-` entries into SYSTEMS.md as before.
 - **Contract changes:** Kiro changes `contracts/`, runs `bash scripts/gen-contracts.sh`, logs a `DEC-###`, and tells Codex through the user.
 - **Trailers:** `Kiro-Spec:` only on commits driven by a spec task. Platform work taken over from Claude Code carries none.
+
+## Update 2026-11-27 (DEC-051): Codex owns the courtroom UI; Claude Code unavailable
+
+- **Codex** owns all of `frontend/` (U04 courtroom, U05 split timeline, U06 verdict and certificate, plus U07, U08, U10), except the generated `frontend/src/api/schema.d.ts`.
+- **Kiro** edits nothing under `frontend/` except regenerating `schema.d.ts` from `contracts/openapi.yaml`. API fields and endpoints the screens need are requests in `docs/CODEX_STATUS.md`.
+- **Claude Code** is unavailable (usage limit). Kiro reviews and merges `feat/codex-agents` when the user says "merge Codex".
+- Codex's prompts: docs/CODEX_TASKS.md, section "C15 to C22".

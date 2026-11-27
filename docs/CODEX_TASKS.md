@@ -141,3 +141,18 @@ Do not edit docker-compose.yml. Write a request in docs/CODEX_STATUS.md asking C
 
 - Codex adds a `C-RES-###` line to `docs/CODEX_STATUS.md` with the exact check results ("N passed").
 - Tell Claude Code "merge Codex" whenever you want it on `main`.
+
+---
+
+## C15 to C22 (2026-11-27, DEC-050, DEC-051)
+
+Kiro now owns `main`, `contracts/`, the backend and the tracking files. Codex owns `agents/` (not `contracts_gen/`), `mcp/`, `sdk/python/`, `sdk/node/`, all of `frontend/` except `frontend/src/api/schema.d.ts`, and `docs/CODEX_STATUS.md`. Get Kiro's work with `git merge main` (never rebase). Requests to Kiro go in `docs/CODEX_STATUS.md`. Bonus work only after G3.
+
+- **C15 sync** (done, `c887f7c`): merge main, run every check, report counts.
+- **C16 A09 service side** (unblocked: the contract is on main, DEC-052). Merge main first. One unit is one provider HTTP request sent (generate, repair, transport retry); never exceed `meta.max_provider_requests` (absent means 6); when it runs out fail with `PROVIDER_REQUEST_CAP_REACHED`; report `meta.provider_requests` on every response, 0 for a replay hit. Test first (§35.8): an allowance of 2 stops at exactly 2 requests; repair and retries share it; replay reports 0. MockTransport only.
+- **C17 D08 agent side**: injection text in every untrusted Defense and Prosecutor input (`candidate_diff`, `contract_yaml`, `feedback`, editable file contents); output schema-valid with real IDs; Defense paths inside `editable_files`; the gateway log has the input hash, no raw text; an obeying response is rejected. Fake provider only.
+- **C18 U04 courtroom**: `frontend/src/features/courtroom/`; seats for the four roles, the active stage lit, a log from the SSE stream `GET /investigations/{id}/events` (Last-Event-ID; `?after=N` polling fallback); event types from `InvestigationEvent`; provenance and recording origin on every agent message ("SCRIPTED" for hand-authored); holdouts as counts only; fixtures first (labeled), then live; icon and word on every status; tests for empty, loading, error, reconnect.
+- **C19 U05 split timeline**: original vs patched run on the same fixture (status, outcome class, row diff, mock calls); fixtures until Kiro ships `GET /investigations/{id}/results`.
+- **C20 U06 verdict and certificate** (extends `features/verdict/`): headline, one sentence, three evidence bullets (§34.7); every check; rejected cases with reasons; forbidden edits, literal warnings; certificate hashes and "production deployment: not performed"; link to `/certificate.pdf`; the `repeat_policy` sentence once J10 lands; the seven dimensions behind "details".
+- **C21 U08 finish**: theme, keyboard navigation, visible focus, reduced motion, REPLAY/RECORDED/LIVE labels everywhere; a vitest check that every badge has text, not only color.
+- **C22 recordings** (only when Kiro hands over keys or live-recorded candidates): store each under its exact key with its true origin; never compute or guess a key; `check.sh` 0 failed.

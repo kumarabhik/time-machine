@@ -120,7 +120,7 @@ Rules:
 - [x] A06 Information boundaries + tool gateway log — Day 6
 - [x] A07 Timeouts, backoff with jitter, UNCERTAIN calls — Day 6
 - [x] A08 Agent service honours `deadline_ms` and `idempotency_key`; sets `recording` on every REPLAY response (review F-14, F-9; contract done) — Day 5
-- [ ] A09 Budget counts provider requests: contract fields `max_provider_requests` / `provider_requests` + `PROVIDER_REQUEST_CAP_REACHED`; service enforces the allowance (Codex); J09 reserves and refunds (Kiro) (design §35.5, DEC-041) — Day 6
+- [~] A09 Budget counts provider requests: contract fields `max_provider_requests` / `provider_requests` + `PROVIDER_REQUEST_CAP_REACHED`; service enforces the allowance (Codex); J09 reserves and refunds (Kiro) (design §35.5, DEC-041) — Day 6
 
 ### I. Patch Court & Judge (§28, §33.2–33.5, §33.15–33.17)
 

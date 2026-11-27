@@ -3,6 +3,7 @@ package replayengine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,6 +45,12 @@ func TestIsolationRoleOnlyReachesOwnClone(t *testing.T) {
 	if err := connect(a, a.Database); err != nil {
 		t.Fatalf("own clone must be reachable: %v", err)
 	}
+	// a database that disappears between the listing and the attempt (ERR-040) is listed here
+	// and dropped before the loop, so that branch runs on every test run
+	gone, err := e.Cloner.New(ctx, newRunID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	rows, err := pool.Query(ctx, "SELECT datname FROM pg_database WHERE datname <> $1 AND datname <> 'template0'", a.Database)
 	if err != nil {
 		t.Fatal(err)
@@ -52,12 +59,31 @@ func TestIsolationRoleOnlyReachesOwnClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !slices.Contains(others, gone.Database) {
+		t.Fatalf("the listing must include %s", gone.Database)
+	}
+	if err := e.Cloner.Drop(ctx, gone); err != nil {
+		t.Fatal(err)
+	}
+	exists := func(db string) bool {
+		var n int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_database WHERE datname = $1", db).Scan(&n); err != nil {
+			t.Fatalf("re-check %s: %v", db, err)
+		}
+		return n > 0
+	}
 	for _, db := range others {
-		if err := connect(a, db); err == nil {
+		err := connect(a, db)
+		switch {
+		case err == nil:
 			t.Errorf("run role %s connected to %s", a.Role, db)
-		} else if !strings.Contains(err.Error(), "permission denied") && !strings.Contains(err.Error(), "not currently accepting connections") {
-			// Denied either by privilege or by datallowconn=false (fixture templates); anything
-			// else (e.g. a network error) would not prove isolation.
+		case strings.Contains(err.Error(), "permission denied") || strings.Contains(err.Error(), "not currently accepting connections"):
+			// Denied either by privilege or by datallowconn=false (fixture templates).
+		case strings.Contains(err.Error(), "(SQLSTATE 3D000)") && !exists(db):
+			// Dropped between the listing and the attempt by a test of another package running
+			// at the same time (ERR-040): a database that no longer exists cannot be reached.
+		default:
+			// anything else (e.g. a network error) would not prove isolation
 			t.Errorf("%s: unexpected error %v", db, err)
 		}
 	}

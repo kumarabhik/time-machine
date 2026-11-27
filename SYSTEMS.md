@@ -1241,6 +1241,52 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Evidence:** `bash scripts/build_images.sh` → `OK: tm-runner:latest tm-runtime:latest tm-warden:latest`, exit 0. `docker compose up -d --build --wait worker` → worker, docker-proxy, tm-db and sandbox-db Healthy, exit 0. `bash tests/deploy/check_isolation.sh` → **15 passed, 0 failed**. `bash tests/deploy/e2e_reproduce.sh` → investigation `inv_7bafe8c487dec178`, **final: COMPLETED MATCHED APPROXIMATE** (COLLECTING_EVIDENCE → BUILDING_MANIFEST → feasibility → REPRODUCING → replay_result MATCHED → COMPLETED), exit 0.
 - **Notes:** this run is `reproduce_only`; the full trial path in compose still waits for Defense and Prosecutor recordings or a user-approved live run.
 
+### RES-067 — Trial hardening: 8-minute default cap, no ignored JSON errors or panic, whole stored verdict validated (DEC-049, DEC-046, RES-063 review)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE (task 4 of the takeover list).
+- **What changed:**
+  - `trial.New` defaults `Caps.Investigation` to 480 s (DEC-049).
+  - `judge.DocumentValidator.MarshalStored(v, scope, cert)` builds the stored document (Judge document + `scope` + `certificate`) and validates it as a whole (FC-11, DEC-046). `trial.writeVerdict` stores only that; nothing is added after the check.
+  - No ignored errors left in trial production code: stored hypothesis `evidence_refs` / `contradicting_evidence`, stored patch `literal_warnings` (now parsed before any case runs), a stored case's `varies_from_capture`, the agent `recording`, and every `json.Marshal` (patch edits, violations, warnings, required checks, checks, observation hashes, a non-JSON case kept as a string). Corrupt stored data is `worker.Permanent`.
+  - `emptySetHash` returns an error instead of panicking.
+  - `judge.observationDigest`: a marshal failure now yields a non-sha256 value, so the schema check refuses the document (fail closed), instead of hashing empty bytes into a valid-looking digest.
+  - Kept on purpose: `trial/validate.go:217` (`_ = json.Unmarshal(raw, &head)`; a non-object input leaves both fields empty and validation rejects it later; the line says so).
+- **Evidence (test first):**
+  - Red, before the code: judge and trial did not compile against the new API (`dv.MarshalStored undefined`; `emptySetHash returns 1 value`; `recording returns 1 value`). With the new signatures in place, the behavior tests failed: `default investigation cap = 5m0s, want 8m0s (DEC-049)`; `CorruptStoredHypothesisEvidence/{evidence_refs,contradicting_evidence}: error = <nil>, want a permanent failure`; `CorruptStoredLiteralWarnings: error = <nil>`; `a non-boolean varies_from_capture must be an error`.
+  - Green: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` with tm-db: **judge 79 top-level / 206 subtests passed**, **patch 26 / 101**, **trial 66 / 112**; 0 failed, 0 skipped. Golden G1–G10 and J-tests included.
+  - Mutation: dropping the schema check in `MarshalStored` failed 3 of its 5 subtests (empty scope, production deployment claimed, invalid verdict value); restored, marker search clean.
+  - `gofmt -l` clean, `go vet` (judge, trial, patch) clean, `go build ./...` clean.
+  - Full backend `go test -count=1 ./...` with both databases: **29 packages ok, exit 0** (caserun 244 s, replayengine 325 s, trial 374 s). No new sandbox leftovers afterwards. One older test run, `g2_f6e7d638` (containers created 2026-11-27 18:16, during Claude Code's session 8: 2 containers, 1 network, 1 database), is still there; it matches none of the cleanup patterns, so it was left for the user to decide. The `run_odb669af6_pool…` clones belong to the compose worker's pool.
+- **Existing tests changed (disclosed, Rule 7):**
+  1. `TestBudget_ADeadlineThatPassedIsABudgetStopWithNoCall`: it used the old 300 s default; its clock moves are now 8 min (past) and 460 s (inside) for the 480 s default. Same assertions; the boundary follows DEC-049 (user decision).
+  2. `validateVerdictDocument` (test helper) now validates the whole stored document instead of deleting `scope` and `certificate` first. Stricter, not weaker.
+- **Not run:** `-race` (ERR-004; Linux container only), `staticcheck` (not installed).
+
+### RES-068 — A09 contract: provider-request allowance, count and cap error (DEC-041, DEC-052)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE for the contract part of A09. A09 stays `[~]`: the service side is Codex C16, the budget side is Kiro J09.
+- **Evidence:**
+  - Red first: `contracts/validate.py` with the new checks and the old schema → `54 passed, 3 failed` (the allowance request, the `provider_requests: 0` response and the new error code were refused).
+  - After the schema change: `bash scripts/gen-contracts.sh` → `57 passed, 0 failed`; Go, TypeScript and Python clients regenerated; `go build ./...` inside the script ok.
+  - `go test ./internal/agentclient/ ./internal/agentkey/` ok; `go vet ./...` clean.
+  - `agents/scripts/check.sh` on main with the regenerated model: **1 failed, 71 passed**, the same known failure as before (`test_all_worker_recordings_exist`, the Detective key `f1ef0f69…` that Codex's unmerged C14 re-keys). No new failure from the contract change (ERR-032 check).
+- **Notes:** the 5 new negative checks also passed before the change, because `additionalProperties: false` refused the unknown keys. They now pass for the intended reason (range and type).
+
+### RES-069 — J03 rows: one CANDIDATE sandbox run and one test execution per run (spec task 5.5, design §28.8, §33.18)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9). Kiro.
+- **Outcome:** DONE for spec task 5.5. **J03 stays `[ ]`** in ROADMAP: it also depends on the production runner (S09), whose rule 5 is still open; it is ticked together with S09. NONDETERMINISTIC handling is already in the Judge (A-3).
+- **What changed:**
+  - Judge: `Result.Runs []RunResult`, one per input run in input order (suite, case, repeat, state, outcome class, failures). A run of a case that could not be judged run by run carries the case's state; a run of no listed case is MISSING. It exposes decisions already made and feeds no check (`judge/evaluate.go runResults`).
+  - Trial `verify`: before the write, `runRows` encodes one row pair per run and refuses a Judge reading that does not line up with the runner's runs. Inside the completion transaction, `storeRuns` inserts `sandbox_runs` (run_type CANDIDATE, status COMPLETED, manifest, patch, worker, generation and fencing token from the lease, commit, `outcome` = per-step status and transport + `incomplete` as a boolean + `duration_ms` + image + warm clone, `resource_usage` = the host report) and `test_executions` (suite, case, repeat, outcome class, state, failures). IDs are `StableID("run", job, token, suite, case, repeat)`.
+  - A holdout's stored failures keep only their kinds, never a detail (R8.5). `duration_ms` is what §35.2 rule 5 will estimate from.
+- **Evidence (test first):**
+  - Red: judge `r.Runs undefined`; trial `0 CANDIDATE sandbox runs, want 36 (3 per case)` and `the failing holdout runs are not stored as FAIL`.
+  - Green: `go test -count=1 -json ./internal/judge/ ./internal/patch/ ./internal/trial/` → **judge 80 / 210**, **patch 26 / 101**, **trial 68 / 112** passed; 0 failed, 0 skipped. Golden G1–G10 and J-tests green.
+  - `TestVerify_NothingAboutAHoldoutLeaksAnywhere` now also searches the new rows (its `allText` reads `sandbox_runs` and `test_executions`): stricter, still green.
+  - Full backend `go test -count=1 ./...` with both databases, run twice: **28 of 29 packages ok both times**; `replayengine` failed once in each run, a different test each time: ERR-040 (fixed, a test bug) and ERR-041 (open, load). Neither failing test is touched by J03. Alone, `go test ./internal/replayengine/` is ok (153 s), and both tests pass 3 of 3.
+  - `gofmt -l` clean, `go vet ./...` clean.
+- **Not run:** `-race`, `staticcheck`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1907,6 +1953,50 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the user starts Docker Desktop. Not done by the agent, because the user's docviewer containers share the engine (same reason as ERR-009).
 - **Verification:** `docker version` shows a server; then check each port reaches the right Postgres (ERR-016).
 - **Prevention:** the start-up block checks `docker version` first.
+
+### ERR-040 — Isolation test failed when another package's test dropped a database it had just listed
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9)
+- **Area / Roadmap ID:** Sandbox tests / S03 (found in the full backend run for J03)
+- **Status:** FIXED
+- **Symptom:** the full `go test ./...` with both databases failed one test in `replayengine`, a package the J03 change does not touch. Every other package passed.
+- **Error output:**
+  ```text
+  --- FAIL: TestIsolationRoleOnlyReachesOwnClone (12.17s)
+      isolation_integration_test.go:61: run_job_035341357048cd_s2r1_g1: unexpected error failed to connect to `user=run_g2_5879d743 database=run_job_035341357048cd_s2r1_g1`: 127.0.0.1:55433 (127.0.0.1): server error: FATAL: database "run_job_035341357048cd_s2r1_g1" does not exist (SQLSTATE 3D000)
+      (3 more lines of the same kind for run_job_035341357048cd_s1r1c1_g1, _s2r1c1_g1, _s1r1t1_g1)
+  FAIL	timemachine/backend/internal/replayengine	359.081s
+  ```
+- **Root cause (verified by the names):** `run_job_035341357048cd_…` are the clones of `caserun`'s `TestRunnerRotatesOrderAndCatchesAnOrderDependentCandidate` (job suffix `cd`, `runner_integration_test.go:205`), which ran at the same time in another package. The isolation test lists every database on sandbox-db, then tries each with its own run role. A clone dropped between the listing and the attempt returns 3D000, which the test counted as "unexpected" (only "permission denied" or "not accepting connections" proved isolation). A test bug, not an isolation gap: a database that no longer exists cannot be reached.
+- **Fix:** `replayengine/isolation_integration_test.go` accepts 3D000 only when a re-check of `pg_database` shows the database is really gone; any other error still fails. The test now creates a clone, lists it, and drops it before the loop, so that branch runs on every run instead of only under a race.
+- **Verification:** `go test -count=3 -run TestIsolationRoleOnlyReachesOwnClone ./internal/replayengine/` ok. Mutation: disabling the new branch fails the test with `database "run_g2_36adf6ae" does not exist (SQLSTATE 3D000)` (the dropped clone); restored, marker search clean. `go test ./internal/replayengine/` alone: ok (153 s).
+- **Prevention:** a test that walks shared server state treats "gone since the listing" as gone, after re-checking, never by matching an error string alone.
+
+### ERR-041 — Under full-suite load a memory bomb timed out on a "healthy" host instead of being OOM-killed (evidence for ERR-037)
+- **Date / Day:** 2026-11-27 / calendar Day 3 (session 9)
+- **Area / Roadmap ID:** Replay engine, host monitor / R03, ERR-037, K-DEC-004
+- **Status:** OPEN (environment under load; not reproduced alone; related to ERR-037)
+- **Symptom:** the second full `go test ./...` of the J03 change failed one test in `replayengine` (untouched by J03). The first full run passed it; alone it passes 3 of 3.
+- **Error output:**
+  ```text
+  --- FAIL: TestOOMIsObservedFromOutside (48.11s)
+      oom_integration_test.go:52: transport=timeout status=0 class=TIMEOUT state={Running:true ExitCode:0 OOMKilled:false Status:running} host={Running:true OOMKilled:false ExitCode:0 RestartCount:0 Status:running Samples:140 MemoryPeakBytes:534983475 MemoryLimit:536870912 PIDsPeak:8 CPUPercentPeak:105.68 LogBytes:130 LogCapped:false}
+      oom_integration_test.go:55: outcome class = TIMEOUT, want RESOURCE_KILLED
+  ```
+  Alone, the same test: `class=RESOURCE_KILLED ... OOMKilled:true ExitCode:137`, 8.6–11.1 s, 3 of 3.
+- **Root cause:** unconfirmed. The patch touches 1 GiB under a 512 MiB limit (memory = swap). Under load the container sat at 99.6% of its limit at 105% CPU and was still running when the runner's 10 s request timeout fired. A guess, not verified: the kernel reclaimed page cache before the OOM killer fired, so the process slowed down instead of dying.
+- **Why it matters:** this is what ERR-037 warned about. The host monitor's signals (running, not OOM-killed, samples present) all said "healthy", so under K-DEC-004 three such timeouts would be a FAIL. Here that is the right answer (a memory bomb is a bad patch), but it shows that "healthy" cannot tell an overloaded host from a patch that hangs. Memory at 99.6% of its limit and CPU above 100% were visible in the same report. That goes into the ERR-037 proposal.
+- **Fix:** none yet; the test is not changed.
+- **Verification:** `go test -count=3 -v -run TestOOMIsObservedFromOutside ./internal/replayengine/` → 3 PASS.
+
+### ERR-042 — Codex wrote its own DEC-051 into SYSTEMS.md and docs/WORK_SPLIT.md on its branch
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Process / DEC-050, DEC-051
+- **Status:** OPEN (Codex is asked to revert the two edits on its branch)
+- **Symptom:** Codex commit `353846d` on `feat/codex-agents` adds `### DEC-051 — Codex takes ownership of courtroom screens U04-U06` to SYSTEMS.md and an "Update 2026-11-28 (DEC-051)" section to docs/WORK_SPLIT.md. Both files are Kiro's (DEC-050). Main already has Kiro's DEC-051 in the same place (`f4a163d`), so the next `git merge main` on Codex's branch would conflict, and the two texts differ (Codex's version keeps `frontend/` routing with Codex but says nothing about Claude Code or merges).
+- **Error output:** `git diff 3f2cf90 353846d -- SYSTEMS.md docs/WORK_SPLIT.md` shows +10 and +8 lines.
+- **Root cause:** Codex's C18 prompt cited DEC-051 before it existed on main (Kiro wrote the prompt before logging the DEC), and Codex filled the gap itself.
+- **Fix:** Codex reverts both files to main's version in a new commit (no history rewrite), then merges main.
+- **Prevention:** a prompt never cites a DEC that is not yet on main; Codex records decisions only in docs/CODEX_STATUS.md.
 
 ## Decisions
 
@@ -2707,6 +2797,34 @@ These are the important decisions already made in design doc v3.0. They are the 
   - `Kiro-Spec:` trailers go only on commits driven by a spec task (AGENTS.md Rule 9.2). Platform work taken over from Claude Code carries no trailer.
 - **Consequence:** the README must say which agent built which part; work before this date stays attributed to the agent that did it. `docs/KIRO_LOG.md` records the takeover.
 - **Affects:** docs/WORK_SPLIT.md, DEC-024, DEC-045, docs/KIRO_STATUS.md
+
+### DEC-051 — Codex owns the courtroom UI (U04, U05, U06 move from Kiro); Claude Code is unavailable, so reviews and merges are Kiro's
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Process
+- **Decided by:** user (asked for a split so Kiro and Codex can work in parallel, then gave Codex the C15 to C22 prompts that rely on it; and: "Claude Code can't do anything as it has exhausted its limit, both work is shifted on you")
+- **Status:** ACCEPTED
+- **Context:** after DEC-050 every remaining v1 item on the G3 path except the UI is backend work (Kiro). Codex's v1 work was almost done, and its branch already holds `frontend/src/features/verdict/VerdictPage.tsx`, a folder DEC-045 gave to Kiro (U06).
+- **Decision:**
+  - Codex owns U04 (courtroom), U05 (split timeline) and U06 (verdict, case report, certificate) in addition to U07, U08 and U10: all of `frontend/` except the generated API types (`frontend/src/api/schema.d.ts`), which Kiro regenerates from `contracts/`.
+  - Kiro edits nothing under `frontend/` except the generated types. A missing field or endpoint is a request in `docs/CODEX_STATUS.md`; Kiro changes the contract first.
+  - Claude Code is not available (usage limit). Kiro reviews and merges Codex's branch, only when the user says "merge Codex", and copies the `C-` entries into SYSTEMS.md.
+  - Codex's prompts C15 to C22 are in docs/CODEX_TASKS.md.
+- **Consequence:** the README must say Codex built the courtroom screens. DEC-045's UI split is superseded for U04 to U06.
+- **Affects:** docs/WORK_SPLIT.md, docs/CODEX_TASKS.md, DEC-045, DEC-050, U04, U05, U06
+
+### DEC-052 — A09 contract: the provider-request allowance and count are optional fields with fail-closed defaults
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** API/Contract
+- **Decided by:** agent (Kiro), implementing DEC-041 (user) contracts first
+- **Status:** ACCEPTED
+- **Context:** DEC-041 adds `meta.max_provider_requests` (request), `meta.provider_requests` (response) and `PROVIDER_REQUEST_CAP_REACHED`. Making them required would break every stored recording (none carry `provider_requests`) and Codex's service and tests until C16 lands, while Codex works in parallel on its branch.
+- **Options considered:** A: required fields (strict, but breaks recordings and Codex's branch on the next `git merge main`). B: optional fields, each with a fail-closed default.
+- **Decision:** B.
+  - `max_provider_requests`: integer 1 to 6. Absent means 6, the per-call maximum, which is the most the service may ever send per call (C-DEC-002: 3 transport attempts × 1 call + 1 repair).
+  - `provider_requests`: integer ≥ 0, 0 for a replay hit. Absent means the worker charges the whole allowance, the same rule as a lost response (§35.5 rule 4).
+  - `PROVIDER_REQUEST_CAP_REACHED` is a new `AgentError` code.
+- **Consequence:** every existing recording and request stays valid. J09 (Kiro) always sends the allowance; C16 (Codex) always reports the count. `contracts/validate.py`: 57 checks (4 new positive, 5 new negative).
+- **Affects:** A09, J09, C16, `contracts/agent-io.schema.json`, `contracts/validate.py`, `agents/src/agents/contracts_gen/agent_io.py`
 
 ## Open decisions added in v3.1
 

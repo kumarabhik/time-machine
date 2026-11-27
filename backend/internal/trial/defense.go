@@ -166,9 +166,22 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 	}
 	patchID := d.cfg.NewID("pat")
 	rejected := len(applied.Violations) > 0
-	edits, _ := json.Marshal(out.Edits)
-	violations, _ := json.Marshal(nonNilStrings(applied.Violations))
-	warnings, _ := json.Marshal(nonNilStrings(applied.Warnings))
+	edits, err := json.Marshal(out.Edits)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("trial: patch edits: %w", err)
+	}
+	violations, err := json.Marshal(nonNilStrings(applied.Violations))
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("trial: patch violations: %w", err)
+	}
+	warnings, err := json.Marshal(nonNilStrings(applied.Warnings))
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("trial: patch warnings: %w", err)
+	}
+	rec, err := recording(resp.Recording)
+	if err != nil {
+		return worker.Result{}, worker.Permanent(err)
+	}
 
 	// the Judge's verdict for a rejected patch is computed outside the write, from plain values
 	var rejectedResult judge.Result
@@ -178,7 +191,11 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 		if err != nil {
 			return worker.Result{}, err
 		}
-		facts := attemptFacts{attempt: attempt, patchID: patchID, testSetHash: emptySetHash(), retried: l.Attempts > 1,
+		empty, err := emptySetHash()
+		if err != nil {
+			return worker.Result{}, err
+		}
+		facts := attemptFacts{attempt: attempt, patchID: patchID, testSetHash: empty, retried: l.Attempts > 1,
 			patch: judge.PatchFacts{Violations: applied.Violations, ForbiddenEdits: applied.ForbiddenEdits}}
 		if ok {
 			facts.testSetHash = frozen.Hash
@@ -208,7 +225,7 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 		}
 		if _, err := investigation.AppendEvent(ctx, tx, e.id, "agent_message", map[string]any{
 			"role": "defense", "attempt": attempt, "summary": out.Summary, "edits": len(out.Edits),
-			"replay_key": resp.ReplayKey, "recording": recording(resp.Recording),
+			"replay_key": resp.ReplayKey, "recording": rec,
 		}, resp.Provenance); err != nil {
 			return err
 		}

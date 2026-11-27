@@ -76,6 +76,10 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 	if err != nil {
 		return worker.Result{}, worker.Permanent(fmt.Errorf("trial: the verify stage needs an applied patch: %w", err))
 	}
+	var warnings []string
+	if err := json.Unmarshal(rawWarnings, &warnings); err != nil {
+		return worker.Result{}, worker.Permanent(fmt.Errorf("trial: stored patch %s literal_warnings: %w", patchID, err))
+	}
 	frozen, ok, err := LoadFrozen(ctx, d.cfg.Pool, e.id)
 	if err != nil {
 		return worker.Result{}, err
@@ -132,12 +136,14 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 		}
 	}
 
-	var warnings []string
-	_ = json.Unmarshal(rawWarnings, &warnings)
 	res := judge.Evaluate(d.judgeInput(e, in, attemptFacts{
 		attempt: attempt, patchID: patchID, cases: cases, adequacy: validated.Adequacy, runs: runs, testSetHash: frozen.Hash, retried: l.Attempts > 1,
 		patch: judge.PatchFacts{LiteralWarnings: warnings, TreeHash: treeHash, PatchHash: patchHash},
 	}))
+	rows, err := runRows(l, runs, res)
+	if err != nil {
+		return worker.Result{}, worker.Permanent(err)
+	}
 
 	return worker.Result{Write: func(ctx context.Context, tx pgx.Tx) error {
 		if err := guard(ctx, tx, e.id, e.inv.Status, e.inv.Version); err != nil {
@@ -145,6 +151,9 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 		}
 		if _, err := tx.Exec(ctx, `UPDATE patches SET status = 'VERIFIED' WHERE id = $1`, patchID); err != nil {
 			return fmt.Errorf("trial: update the patch: %w", err)
+		}
+		if err := storeRuns(ctx, tx, l, e.manifestID, patchID, e.m.Source.CommitSHA, rows); err != nil {
+			return err
 		}
 		if err := d.caseEvents(ctx, tx, e.id, attempt, res); err != nil {
 			return err

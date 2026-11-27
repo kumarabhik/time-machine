@@ -64,6 +64,10 @@ func (fx *fixture) allText() string {
 		`SELECT COALESCE(string_agg(edits::text || policy_violations::text || literal_warnings::text, ' '), '') FROM patches WHERE investigation_id = 'inv_1'`,
 		`SELECT COALESCE(string_agg(payload::text, ' '), '') FROM jobs WHERE investigation_id = 'inv_1'`,
 		`SELECT COALESCE(string_agg(case_json::text, ' '), '') FROM prosecutor_tests WHERE investigation_id = 'inv_1'`,
+		`SELECT COALESCE(string_agg(coalesce(r.outcome::text,'') || coalesce(r.resource_usage::text,''), ' '), '') FROM sandbox_runs r
+		  JOIN replay_manifests m ON m.id = r.manifest_id WHERE m.investigation_id = 'inv_1'`,
+		`SELECT COALESCE(string_agg(x.case_id || x.outcome_class || x.failures::text, ' '), '') FROM test_executions x
+		  JOIN sandbox_runs r ON r.id = x.run_id JOIN replay_manifests m ON m.id = r.manifest_id WHERE m.investigation_id = 'inv_1'`,
 	} {
 		b.WriteString(fx.scalar(q))
 		b.WriteString("\n")
@@ -355,9 +359,6 @@ func validateVerdictDocument(t *testing.T, doc []byte) map[string]any {
 	if _, ok := m["certificate"].(map[string]any); !ok {
 		t.Error("the stored document has no certificate (R6.15)")
 	}
-	delete(m, "scope")
-	delete(m, "certificate")
-	base, _ := json.Marshal(m)
 	sd, err := jsonschema.UnmarshalJSON(bytes.NewReader(repoFile(t, "contracts", "verdict.schema.json")))
 	if err != nil {
 		t.Fatal(err)
@@ -369,9 +370,10 @@ func validateVerdictDocument(t *testing.T, doc []byte) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader(base))
+	// the whole stored document, scope and certificate included (DEC-046)
+	inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader(doc))
 	if err := s.Validate(inst); err != nil {
-		t.Errorf("the Judge document violates verdict.schema.json: %v", err)
+		t.Errorf("the stored verdict document violates verdict.schema.json: %v", err)
 	}
 	return m
 }
@@ -711,7 +713,7 @@ func TestBudget_ADeadlineThatPassedIsABudgetStopWithNoCall(t *testing.T) {
 			fx.toVerify()
 		}
 		calls := len(fx.agents.Calls)
-		fx.now = fx.now.Add(5 * time.Minute) // started_at is 10 s before fixedNow; the cap is 300 s
+		fx.now = fx.now.Add(8 * time.Minute) // started_at is 10 s before fixedNow; the default cap is 480 s (DEC-049)
 		fx.mustStage(stage)
 		if fx.status() != "UNRESOLVED" {
 			t.Errorf("%s: status = %s, want UNRESOLVED", stage, fx.status())
@@ -726,7 +728,7 @@ func TestBudget_ADeadlineThatPassedIsABudgetStopWithNoCall(t *testing.T) {
 	}
 	t.Run("just inside the deadline the stage runs", func(t *testing.T) {
 		fx := newFixture(t)
-		fx.now = fx.now.Add(280 * time.Second)
+		fx.now = fx.now.Add(460 * time.Second)
 		fx.mustStage(StageDefense)
 		if fx.status() != "GENERATING_PATCH" || len(fx.agents.Calls) != 1 {
 			t.Errorf("status %s, %d calls", fx.status(), len(fx.agents.Calls))
