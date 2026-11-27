@@ -13,6 +13,11 @@ import {
   type TimelinePage,
   createApiClient,
 } from './client'
+import { fixtureCounterfactual, fixtureReport } from '../fixtures/courtroom'
+import type { components } from './schema'
+
+export type ResultsBundle = components['schemas']['ResultsBundle']
+export type Report = components['schemas']['Report']
 
 export type SourceKind = 'fixtures' | 'live'
 
@@ -24,6 +29,8 @@ export interface DataSource {
   startInvestigation(incidentId: string): Promise<string>
   getInvestigation(id: string): Promise<Investigation>
   getFeasibility(id: string): Promise<FeasibilityReport>
+  getResults(id: string): Promise<ResultsBundle>
+  getReport(id: string): Promise<Report>
   /** Explicitly accepts an APPROXIMATE replay (POST /context with proceed_approximate). */
   proceedApproximate(id: string): Promise<Investigation>
 }
@@ -37,6 +44,8 @@ export function fixtureSource(): DataSource {
     startInvestigation: async () => investigation.id,
     getInvestigation: async () => investigation,
     getFeasibility: async () => fixtureFeasibility,
+    getResults: async () => fixtureCounterfactual,
+    getReport: async () => fixtureReport,
     proceedApproximate: async () => {
       investigation = { ...investigation, state: 'BUILDING_MANIFEST', version: investigation.version + 1 }
       return investigation
@@ -105,6 +114,20 @@ export function liveSource(client: ApiClient): DataSource {
     },
     async getFeasibility(id) {
       const { data, error, response } = await client.GET('/investigations/{investigationId}/feasibility', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    async getResults(id) {
+      const { data, error, response } = await client.GET('/investigations/{investigationId}/results', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    async getReport(id) {
+      const { data, error, response } = await client.GET('/investigations/{investigationId}/report', {
         params: { path: { investigationId: id } },
       })
       if (!data) fail(response.status, error)

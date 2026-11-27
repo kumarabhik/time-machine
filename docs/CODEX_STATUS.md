@@ -5,9 +5,9 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C14 complete — Detective replay re-key and live recording candidates / A02, R07, D09
-- Plan: `agents/scripts/check.sh` passed after adding candidate write, MockTransport coverage, and the DEC-044 key. Ready for Claude Code to merge.
-- Current files: `agents/` (excluding generated `agents/src/agents/contracts_gen/`) and this status file only.
+- Step: P2-02 MCP implemented and verified; P2-07 is waiting on the contract/API update request below; proceeding with P2-17 SDK middleware under DEC-045's G3 stop.
+- Current objective (Day 3, v1): U07/U08/U10 are implemented after C14. Bonus sequence: P2-02 complete, P2-07 API request pending Claude Code, P2-17 in progress. Pause all bonus work if the trial path slips; bonus features merge only after the full demo passes 3x.
+- Current files: `frontend/` screen additions, `mcp/`, `sdk/python/`, `sdk/node/`, and this status file.
 
 ## Requests to Claude Code
 
@@ -17,6 +17,7 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Align Prosecutor case IDs across `contracts/agent-io.schema.json` and `contracts/case-suite.schema.json`: agent output currently requires `P<n>`, while CaseSuite permits only `PT<n>`, `PR<n>`, `H<n>`, or `HR<n>`. C6 validates the common case structure after mapping IDs for that schema check; a contract update would remove this adapter.
 - Add the `agents` service to `docker-compose.yml` with the shared contract schema mounted or built into the image; Claude owns compose. C10 supplies `agents/Dockerfile` with repository-root build context.
 - Fill `agents/recordings/required-keys.txt` and replace placeholder replay filenames/metadata with exact role/key pairs supplied by the Go worker. C10's completeness checker is ready, but Codex must not compute or guess replay keys.
+- Add `pytest` and `jest` to the `format` enum for `GET /investigations/{id}/export`, extend `ExportBundle` with those format values and required framework-specific contents, regenerate API clients, and implement the API exporter. P2-07 (§28.7) depends on this shared contract and endpoint; OpenAPI currently accepts only `go`. Codex will not edit contracts, generated types, or backend API code.
 
 ### C-RES-010 — C10 container, checks, and replay completeness (A02, R07)
 - **Date / Day:** 2026-11-26 / calendar Day 2
@@ -51,6 +52,18 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Fix:** Applied Ruff's import and annotation fixes; reran every check from `agents/`, the script's target directory.
 - **Verification:** Formatting, lint, strict Mypy, and pytest pass from `agents/`; Docker build and container health check pass from the repository root.
 - **Prevention:** Run Python project checks from `agents/`; the script derives and switches to its own directory.
+
+### C-RES-015 — U07/U08/U10 counterfactual, accessible labels, and plain-English verdict screens
+- **Date / Day:** 2026-11-27 / Day 3, v1
+- **Outcome:** DONE
+- **Evidence:** From the uppercase C: worktree path, `npm test` → **8 files, 35 tests passed**; `npm run typecheck` passed; `npm run lint` passed; `npm run build` produced 49 modules and completed successfully.
+- **Notes:** U07 compares previous commit, failing baseline, and candidate using typed trusted results; missing runs remain explicit, and no run-level fixture equality is claimed when the API lacks a fixture digest. U08 adds accessible provenance labels, forced-color focus, and reduced-motion styling. U10 reads the deterministic report and maps verdict codes through the existing plain-English copy; fixture report is NOT_EVALUATED and clearly labeled. No generated API type, contract, or Prettier changes.
+
+### C-RES-016 — P2-02 API-only Time Machine MCP server (§12.3)
+- **Date / Day:** 2026-11-27 / Day 3, bonus per DEC-045
+- **Outcome:** IMPLEMENTED (Kiro client configuration/use remains pending)
+- **Evidence:** From `C:\Users\kumar\Downloads\XOXO\time-machine-codex\mcp`, `npm test` → **4 passed, 0 failed**; strict TypeScript build completed as part of the command. Tests use a fake API fetch and an in-memory MCP client, including stdio startup; no live Time Machine API was called.
+- **Notes:** Added typed incident/investigation/replay/trial/report tools backed only by the HTTP API. No local Git, Docker, database, or filesystem inspection is exposed. Added MCP SDK runtime and client test dependencies because protocol transport/tool registration are the feature; Zod validates tool inputs.
 
 ## Results (C-RES-###)
 
@@ -285,3 +298,42 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Fix:** Asserted the recording origin and prompt hash after loading rather than comparing serialization spellings; applied Ruff formatting.
 - **Verification:** `bash agents/scripts/check.sh` passed: 23 files formatted, Ruff lint passed, strict Mypy passed for 13 files, pytest **72 passed, 0 failed**.
 - **Prevention:** Compare parsed date/time semantics or stable recording fields when serializers normalize UTC suffixes.
+
+### C-ERR-015 — Frontend tests unavailable before dependency installation
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Courtroom UI / U07, U08, U10
+- **Status:** FIXED
+- **Symptom:** `npm test` could not start from the uppercase `C:` worktree path.
+- **Error output:** `'vitest' is not recognized as an internal or external command, operable program or batch file.`
+- **Root cause:** `frontend/node_modules` was absent in this worktree.
+- **Fix:** Install the lockfile-pinned dependencies with `npm ci`.
+- **Verification:** `npm test` → **8 files, 35 tests passed**; `npm run typecheck`, `npm run lint`, and `npm run build` passed from the uppercase C: worktree path.
+- **Prevention:** Bootstrap the frontend dependencies before running its checks in a fresh worktree.
+
+### C-ERR-016 — U07 observation assertion and run-state wording
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Courtroom UI / U07
+- **Status:** FIXED
+- **Symptom:** Frontend tests reported **1 failed, 32 passed**; the U07 test could not match the displayed outcome string.
+- **Error output:** Testing Library `Unable to find an element with the text: HTTP_500_RECOVERED`; the status and outcome shared one `dd`. Review also found a completed run was being presented as a passing check.
+- **Root cause:** The assertion expected a standalone node, and the UI conflated run lifecycle completion with a verification check result.
+- **Fix:** Match the trusted outcome within the combined observation, and render lifecycle status as “Run completed”; reserve PASS/FAIL marks for case executions.
+- **Verification:** `npm test` → **8 files, 35 tests passed**; `npm run typecheck` and `npm run lint` passed from the uppercase C: worktree path.
+- **Prevention:** Keep run lifecycle and evidence check states as separate UI concepts.
+
+### C-ERR-017 — Initial SDK middleware check setup and TypeScript fixture errors
+- **Date / Day:** 2026-11-27 / Day 3
+- **Area / Roadmap ID:** Python/Node SDK middleware / P2-17
+- **Status:** FIXED
+- **Symptom:** The first Python and Node SDK verification attempts did not complete.
+- **Error output:** Node `tsc` reported TS2540 because the fake response assigned read-only `headersSent` and `writableEnded`; its first behavioral run then reported `PARTIAL_RESPONSE` where the test expected `HTTP_500_RECOVERED`. Python pytest first reported `ModuleNotFoundError: No module named 'time_machine_sdk'`, then 2 failed because allowlist entries are bytes and middleware tried to `.encode()` them. Ruff found unused `json` and formatting issues.
+- **Root cause:** The Node test double needed accessor-backed response state, and middleware had to distinguish app-committed responses from its generated 500. Python needed package installation and a byte-aware header allowlist.
+- **Fix:** Added accessor-backed Node response flags and captured commit state before emitting its generated 500. Installed the local Python package editable, made allowlist handling byte-safe, removed the unused import, and formatted sources with Ruff.
+- **Verification:** Node `npm test` → **2 passed, 0 failed**. Python `python -m pytest -q` → **2 passed**; Ruff check passed; Ruff format check reported **3 files already formatted**; strict Mypy reported **Success: no issues found in 2 source files**.
+- **Prevention:** Install the SDK package editable for tests and use the repository's pinned Python tooling; model Node response flags as read-only getters in the test double.
+
+### C-RES-017 — P2-17 Python and Node failure-event middleware (§6.1, §32.2)
+- **Date / Day:** 2026-11-27 / Day 3, bonus per DEC-045
+- **Outcome:** DONE (provided-sink interface; production transport/queue is the host application's responsibility)
+- **Evidence:** `sdk/python`: **2 passed**; Ruff check passed; Ruff format check: **3 files already formatted**; strict Mypy: **2 source files, no issues**. `sdk/node`: TypeScript build passed; Node tests **2 passed, 0 failed**. No network calls were made.
+- **Notes:** Added Python ASGI and Node HTTP middleware that emits contract-shaped failure events for exceptions and HTTP 5xx responses, bounds body capture, allowlists request headers, omits query values, supports producer redaction, and delegates non-blocking enqueue/retry/drop accounting to the provided sink. Runtime dependencies were not added; Node's TypeScript compiler and Node type definitions are dev dependencies for strict compilation.

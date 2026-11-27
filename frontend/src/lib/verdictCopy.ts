@@ -48,7 +48,7 @@ export const verdictCopy: Record<Verdict, VerdictCopy> = {
   },
 }
 
-export type Provenance = 'LIVE' | 'REPLAY'
+export type Provenance = 'LIVE' | 'REPLAY' | 'RECORDED' | 'FRESH'
 export type RecordingOrigin = 'live-recorded' | 'hand-authored'
 
 /**
@@ -56,8 +56,13 @@ export type RecordingOrigin = 'live-recorded' | 'hand-authored'
  * look the same (review F-9). A REPLAY without an origin is treated as unverified, not as real.
  */
 export function provenanceLabel(provenance: Provenance, origin?: RecordingOrigin): { text: string; caution: boolean } {
-  if (provenance === 'LIVE') return { text: 'LIVE model call', caution: false }
-  if (origin === 'live-recorded') return { text: 'RECORDED from a real model run', caution: false }
-  if (origin === 'hand-authored') return { text: 'SCRIPTED example (hand-written, not model output)', caution: true }
-  return { text: 'RECORDED (origin unknown: treat as unverified)', caution: true }
+  if (provenance === 'LIVE') return { text: 'LIVE · model call', caution: false }
+  if (provenance === 'FRESH') return { text: 'FRESH · deterministic service output', caution: false }
+  if (provenance === 'RECORDED' || origin === 'live-recorded') {
+    return { text: 'RECORDED · from a real model run', caution: false }
+  }
+  if (origin === 'hand-authored') {
+    return { text: 'REPLAY · scripted example (hand-written, not model output)', caution: true }
+  }
+  return { text: 'REPLAY · origin unknown (treat as unverified)', caution: true }
 }

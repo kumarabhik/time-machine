@@ -20,10 +20,11 @@ describe('verdict copy', () => {
 
 describe('provenance labels (F-9)', () => {
   it('distinguishes live, recorded-real and scripted outputs', () => {
-    expect(provenanceLabel('LIVE')).toEqual({ text: 'LIVE model call', caution: false })
+    expect(provenanceLabel('LIVE')).toEqual({ text: 'LIVE · model call', caution: false })
     expect(provenanceLabel('REPLAY', 'live-recorded').text).toMatch(/real model run/)
+    expect(provenanceLabel('RECORDED').text).toMatch(/^RECORDED/)
     const scripted = provenanceLabel('REPLAY', 'hand-authored')
-    expect(scripted.text).toMatch(/not model output/)
+    expect(scripted.text).toMatch(/REPLAY.*not model output/)
     expect(scripted.caution).toBe(true)
   })
 
