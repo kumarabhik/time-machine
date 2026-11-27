@@ -134,6 +134,7 @@ func (s *Server) sse(ctx context.Context, projectID, id string, cursor int64) io
 			return
 		}
 		lastWrite, deadline := time.Now(), time.Now().Add(limit)
+		var endState string // set once the investigation is seen terminal
 		for {
 			rows, err := investigation.Events(ctx, s.Investigations.Pool, projectID, id, cursor)
 			if err != nil {
@@ -155,9 +156,18 @@ func (s *Server) sse(ctx context.Context, projectID, id string, cursor int64) io
 			if len(rows) == investigation.MaxEventsPerPage {
 				continue // more are waiting
 			}
-			if v, err := investigation.Get(ctx, s.Investigations.Pool, projectID, id); err == nil && investigation.IsTerminal(investigation.State(v.Status)) {
-				write("event: end\ndata: {\"state\":%q}\n\n", v.Status)
+			if endState != "" {
+				write("event: end\ndata: {\"state\":%q}\n\n", endState)
 				return
+			}
+			if s.AfterEventRead != nil {
+				s.AfterEventRead()
+			}
+			if v, err := investigation.Get(ctx, s.Investigations.Pool, projectID, id); err == nil && investigation.IsTerminal(investigation.State(v.Status)) {
+				// The terminal transition may have committed after the read above, with its
+				// own event. Read once more before ending so that event is not lost (ERR-035).
+				endState = v.Status
+				continue
 			}
 			if time.Now().After(deadline) {
 				return
