@@ -71,7 +71,9 @@
       "items": { "type": "string" }
     },
     "ledger_entry_ids": { "type": "array", "items": { "type": "string", "pattern": "^E[0-9]{3,}$" } },
-    "issued_at": { "type": "string", "format": "date-time" }
+    "issued_at": { "type": "string", "format": "date-time" },
+    "scope": { "type": "string", "minLength": 1, "description": "One sentence naming the service, the route, the policy and what was run (RQ-12, DEC-046). Optional: a Judge document without it still validates." },
+    "certificate": { "$ref": "#/$defs/Certificate", "description": "The patch certificate the report and the PDF read (RQ-12, DEC-046). Optional." }
   },
 
   "$defs": {

@@ -209,6 +209,25 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     check("AgentError IDEMPOTENCY_KEY_REUSED validates (DEC-033)",
           lambda: assert_valid(loaded["agent_io"], reused))
 
+    # RQ-12 (DEC-046): the stored verdict document carries the scope sentence and the certificate
+    # that GET /report and /certificate.pdf read, so the whole stored document validates.
+    certificate_example = {
+        "investigation_id": verdict_example["investigation_id"],
+        "verdict": verdict_example["verdict"],
+        "policy_name": "full",
+        "scope": "payment-service POST /api/payments, policy full",
+        "baseline_match": "MATCHED",
+        "fidelity": "APPROXIMATE",
+        "contract_checks": {"business_contract": "PASS"},
+        "counts": verdict_example["counts"],
+        "production_deployment": "not performed",
+        "hashes": {"manifest_hash": verdict_example["hashes"]["manifest_hash"]},
+        "issued_at": verdict_example["issued_at"],
+    }
+    stored_verdict = {**verdict_example, "scope": certificate_example["scope"], "certificate": certificate_example}
+    check("verdict with scope and certificate validates (RQ-12)",
+          lambda: assert_valid(loaded["verdict"], stored_verdict))
+
     # ---------- 5. Negative tests ----------
     def mutated(doc: Any, fn: Callable[[Any], None]) -> Any:
         out = copy.deepcopy(doc)
@@ -230,6 +249,15 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
          mutated(verdict_example, lambda d: d["checks"]["baseline_matched"].__setitem__("state", "SKIPPED"))),
         ("verdict with unknown check name is rejected", loaded["verdict"],
          mutated(verdict_example, lambda d: d["checks"].__setitem__("vibes_ok", {"state": "PASS"}))),
+        # RQ-12 (DEC-046): the two new keys are typed, and nothing else may be added.
+        ("verdict with a non-string scope is rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d.__setitem__("scope", 42))),
+        ("verdict whose certificate claims a production deployment is rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d["certificate"].__setitem__("production_deployment", "performed"))),
+        ("verdict with a certificate missing its scope is rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d["certificate"].pop("scope"))),
+        ("verdict with an unknown top-level key is still rejected", loaded["verdict"],
+         mutated(stored_verdict, lambda d: d.__setitem__("narrative", "trust me"))),
         ("agent cannot claim EXPERIMENTALLY_SUPPORTED", loaded["agent_io"],
          mutated(agent_examples[0], lambda d: d["hypotheses"][0].__setitem__("status", "EXPERIMENTALLY_SUPPORTED"))),
         ("hypothesis without evidence is rejected", loaded["agent_io"],
