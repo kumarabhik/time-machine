@@ -242,9 +242,21 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 	teardown = append(teardown, sb.Cleanup)
 	mark("start")
 
+	if err := e.observe(ctx, sb, clone, commitSHA, sc, failing, reg.Database.InspectedTables, plan != nil, &out, mark); err != nil {
+		return out, err
+	}
+	out.Duration = time.Since(start)
+	return out, nil
+}
+
+// observe runs sc's steps in order on a started sandbox through the trusted runner and fills out
+// with what the trusted observers saw: each step's response, row diff and mock calls, the
+// signature at the failing step, the app state and the host report. One code path for a fresh
+// sandbox (ReplayScenario) and a reused one (Slot).
+func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox.Clone, commitSHA string, sc Scenario, failing int, tables []string, hasPlan bool, out *ScenarioOutcome, mark func(string)) error {
 	sampler, err := e.Docker.StartMonitor(ctx, sb.App)
 	if err != nil {
-		return out, err
+		return err
 	}
 	stopped := false
 	defer func() {
@@ -252,7 +264,6 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 			_, _ = sampler.Stop()
 		}
 	}()
-	tables := reg.Database.InspectedTables
 	observeDB := e.Inspector != nil && len(tables) > 0
 	vars := map[string]string{}
 	mockSeen := 0
@@ -265,27 +276,27 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 		var before inspector.Snapshot
 		if observeDB {
 			if before, err = e.Inspector.Snapshot(ctx, clone.Database, tables); err != nil {
-				return out, err
+				return err
 			}
 		}
 		if so.Observation, err = sb.Request(ctx, so.Request); err != nil {
-			return out, err
+			return err
 		}
 		if observeDB {
 			after, err := e.Inspector.Snapshot(ctx, clone.Database, tables)
 			if err != nil {
-				return out, err
+				return err
 			}
 			diff, err := inspector.Compare(before, after)
 			if err != nil {
-				return out, err
+				return err
 			}
 			so.DB = &DBObservation{Before: before, After: after, Diff: diff}
 		}
-		if plan != nil {
+		if hasPlan {
 			rec, err := sb.MockRecording(ctx, 0)
 			if err != nil {
-				return out, err
+				return err
 			}
 			stepRec := rec.Since(mockSeen)
 			mockSeen = len(rec.Calls)
@@ -295,7 +306,7 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 		if i == failing {
 			state, err := sb.AppState(ctx)
 			if err != nil {
-				return out, err
+				return err
 			}
 			out.AppState = state
 			out.Signature = ObservedSignature(commitSHA, step.Operation, so.Observation, state)
@@ -314,20 +325,19 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 	sampled, err := sampler.Stop()
 	stopped = true
 	if err != nil {
-		return out, err
+		return err
 	}
 	if len(out.Steps) <= failing {
 		// The failing step was never reached: there is no signature; read the state now.
 		if out.AppState, err = sb.AppState(ctx); err != nil {
-			return out, err
+			return err
 		}
 	}
 	if out.Host, err = sb.HostReport(ctx, sampled); err != nil {
-		return out, err
+		return err
 	}
 	mark("observe")
-	out.Duration = time.Since(start)
-	return out, nil
+	return nil
 }
 
 // trustedPlan builds the mock plan with every registered dependency, operations taken from the
