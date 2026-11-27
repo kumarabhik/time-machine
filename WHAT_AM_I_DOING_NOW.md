@@ -12,12 +12,50 @@
 
 ## Now
 
+**HANDOFF for the next Claude Code session (written 2026-11-27, end of session 7). Start here after Rule 0.**
+
+State:
+- main is at the commit that added this note. Nothing is pushed (push only when the user asks).
+- Codex C13 and Kiro K2–K5 are merged. The stack is in **replay** mode (`LLM_MODE=replay`, `LLM_MODEL=openai/gpt-oss-120b` on worker and agents).
+- `agents/scripts/check.sh` on main: **1 failed, 71 passed by design**. The Detective recording still has the old key; it passes once Codex's C14 re-keys it to `f1ef0f69…`.
+- The plan changed: DEC-045 (bonus in parallel, UI split, G3 hard stop). Owners per agent are in DEC-045 and docs/WORK_SPLIT.md.
+
+Waiting from other agents:
+- **Kiro J05 (trial loop)** is on `feat/kiro-patch-court-trial` at `cc6f890`, **not merged**.
+  - Kiro reports judge 78/201, patch 26/101, trial 60/110 passed. It exposes `trial.New(Config)` and `Deps.Handler()`.
+  - Wiring lines are in Kiro's K-RES-008.
+  - **Do NOT set `TrialInstalled` before a `trial.CaseRunner` exists:** the verify job would fail permanently.
+- **Codex C14:** re-key the Detective recording, and store live responses as `live-recorded` candidates (§32.6).
+
+**Next steps for Claude Code, in order:**
+1. **Merge Kiro J05.**
+   - Review `main...feat/kiro-patch-court-trial` (ownership; the stage writes guard state and version; holdouts appear only as counts).
+   - Run the judge, patch and trial tests and the full backend suite with both DBs.
+   - Copy the K- entries with the scratchpad `copy_status.py`, or re-create the script if the scratchpad is gone.
+   - Tick J05 if its Definition of Done is met.
+2. **RQ-12 (contracts first):** add `scope` and `certificate` as optional top-level properties to `contracts/verdict.schema.json`, add negative and positive checks in `contracts/validate.py`, run `bash scripts/gen-contracts.sh`.
+3. **K-DEC-011:** the Defense sees an EXPERIMENTALLY_SUPPORTED hypothesis as SUPPORTED, because the agent-io status enum lacks the value. Recommended answer: acceptable for v1, since the Defense is never an authority. Log a DEC and tell Kiro.
+4. **S09 (DEC-038, design §35.2), including the production `trial.CaseRunner`:**
+   - one sandbox per slot per repeat;
+   - DB swap per case (fixed name; terminate, drop, rename a pool clone);
+   - a readiness round trip;
+   - restart-per-case fallback when a patch adds package-level state;
+   - returns `[]judge.Run` with 3 repeats per case.
+   - Tests in §35.8. Then measure one attempt, n ≥ 20.
+5. **RQ-8:** wire the trial into `cmd/worker` with the runner, set `TrialInstalled`, and run the demo end to end in compose.
+6. **A09 contract (DEC-041):** `meta.max_provider_requests`, `meta.provider_requests`, `PROVIDER_REQUEST_CAP_REACHED`. Regenerate, then hand to Codex (service) and Kiro (J09).
+7. Then X06, L01, L02, X07. Bonus after the v1 path: P2-01, P2-03, P2-08, P2-28.
+
+User blockers (remind the user): F03 (`kiro-cli login` + 4 `/spec new`), OD-03 VM hosting (L02), OD-01 license, ARM machine (L03), video (L05), repo public + submit (L06).
+
 **Session 7 (2026-11-27), all committed:**
 - [x] Codex C12 (Groq adapter) reviewed and merged; check.sh 66 passed, 0 failed (RES-058).
 - [x] Kiro K5 reviewed read-only on `d821134`; **not merged**. K-DEC-009 is safe. The cap rule is answered by DEC-043 (branch-balanced), which Kiro still has to implement.
 - [x] Design v3.2 (§35): numbers checked against measurements. DEC-038 to DEC-043; new roadmap rows S09, A09, J10.
 - [x] DEC-042: exact-number digests (test-first). The Detective key is unchanged on re-capture.
 - [x] ERR-035: SSE end race fixed with a deterministic seam test. Full backend: 24 packages ok.
+
+**Done 2026-11-27 (RES-062):** C13 merged; the first valid live Detective answer (ERR-036 fixed); DEC-044 keys name the real model. **Waiting on Codex C14:** re-key the Detective recording to `f1ef0f69…` and store live responses (check.sh is 1 failed by design until then). Next for Claude Code: S09.
 
 **Next for Claude Code, in order:**
 1. S09 (DEC-038): sandbox reuse per repeat + DB swap, then measure one attempt n ≥ 20. This is the demo's time budget.

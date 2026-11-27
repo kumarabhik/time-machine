@@ -1149,6 +1149,21 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Roadmap:** J01, J02, J04 and X01 ticked. J03, J05 and J09 stay open (J03 waits on S09, J09 on the DEC-041 contract change).
 - **Not done:** `-race` (ERR-004; Linux container only) and staticcheck (not installed). RQ-8 is still blocked: `internal/trial` has no `Handler`/`Deps` yet (that comes with the trial loop, J05). K- entries copied below.
 
+### RES-062 — First valid live Detective answer from Groq; Codex C13 merged; replay key names the real model
+- **Date / Day:** 2026-11-27 / calendar Day 3. Claude Code.
+- **Outcome:** DONE for ERR-036 and DEC-044. D09 (Defense patch #1 from a real run) is still open: it needs the trial to send a Defense call.
+- **Evidence:**
+  - Codex C13 (`cecbcd4`) merged; `agents/scripts/check.sh` on main gave 72 passed before the key change.
+  - With `LLM_MODE=live` (temporary; reset to replay right after, and both services now show `replay openai/gpt-oss-120b`), the demo investigation's Detective call returned outcome **RESPONSE** in 4,940 ms, `model openai/gpt-oss-120b`, replay key `sha256:f1ef0f69…`.
+  - Stored rows (`hypotheses` for `inv_33e16fdb8278df34`), all `provenance LIVE`:
+    - **H1** (SUPPORTED): "The removal of the input guard in CalculateInstallment allows a division by zero when installments is 0", citing E001, E004, E005, E002.
+    - H2 and H3 are SUSPECTED alternatives.
+    - Every cited ID exists, and no hypothesis claims EXPERIMENTALLY_SUPPORTED.
+  - Real Groq requests this step: 1.
+  - DEC-044: worker build and vet clean; `docker compose config` gives both worker and agents `LLM_MODEL: openai/gpt-oss-120b`. The re-captured Detective key is `sha256:f1ef0f6915bd10f5f2de826e2fae55a7c5f54034668e2ad4c599c4bfa421297e`, now in `agents/recordings/required-keys.txt`.
+- **Expected failure until Codex re-keys:** `check.sh` is **1 failed, 71 passed**. The one failure is `test_all_worker_recordings_exist`, because the hand-authored Detective recording still has the old key. Replay mode misses the Detective call until then.
+- **Gap found:** live mode does not store the response it got. Design §32.6 says "every prompt and response is stored with a hash". Only the hypothesis rows survive, so a real answer cannot become a `live-recorded` recording. That is Codex C14.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -1738,7 +1753,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 
 ### ERR-036 — Live Detective output from Groq fails the response schema
 - **Date / Day:** 2026-11-27 / calendar Day 3
-- **Status:** OPEN. Owner: Codex (prompts and provider, `agents/`).
+- **Status:** FIXED (verified live 2026-11-27, RES-062). Was: FIX IMPLEMENTED, NOT YET VERIFIED LIVE. Codex C13 `cecbcd4` on `feat/codex-agents` (not merged): contract-derived role schemas sent as `json_schema` (strict, best-effort retry if strict rejects the schema), the service sets `role` and trusted meta, and repair requests carry the schema. Claude Code re-ran `agents/scripts/check.sh` on that commit in a temporary worktree on 2026-11-27: **72 passed, 0 failed**. Still to do: merge, then one live Detective call that returns a valid `DetectiveResponse`.
 - **Seen as:** gateway log `outcome SCHEMA_INVALID_AFTER_RETRY` for the first live Detective call. The diagnostic call printed 32 validation errors, for example:
   ```
   role                         Field required
@@ -2458,6 +2473,34 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Reading to confirm:** the text says "until 8 are picked or a branch runs out". Read literally, 7 invalid then 3 valid would stop after 6 cases (3 and 3), not keep "3 valid and 5 invalid". The example is the test, so I read it as: when one branch runs out, keep picking from the other until 8 or none is left.
 - **Consequence:** `Validated.Cases` stays in received order; `over_cap` cases are counted in `Adequacy.Rejected` and never reach the runner. Three existing test expectations changed (see K-RES-007).
 - **Affects:** J02, R3.13, R3.14, `backend/internal/trial/validate.go`
+
+### DEC-044 — The replay key names the configured model, from one committed default
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Replay keys / configuration
+- **Decided by:** Claude Code, following §33.14 (the key covers the model configuration) and F-7 (the same keys on a fresh install)
+- **Status:** ACCEPTED and DONE (RES-062)
+- **Context:** the worker keyed every call with model `recorded`, because compose did not pass `LLM_MODEL` to it. A live-recorded answer from `openai/gpt-oss-120b` would have been keyed under the wrong model. Reading the model only from `.env` would break F-7: a fresh install has no `.env`, so it would compute different keys.
+- **Decision:** `cmd/worker` falls back to the committed constant `defaultLLMModel = "openai/gpt-oss-120b"` (DEC-037). Compose gives the worker and the agents the same `${LLM_MODEL:-openai/gpt-oss-120b}`, so the key and the provider always name one model. Changing the model changes the keys on purpose, so recordings from another model miss instead of being reused (§33.14).
+- **Consequence:** the Detective key changed once, from `3ee4eb29…` to `f1ef0f69…`. Codex must re-key or replace the Detective recording.
+- **Affects:** `backend/cmd/worker/main.go`, `docker-compose.yml`, `agents/recordings/required-keys.txt`, Codex recordings, R07
+
+
+### DEC-045 — Bonus (P2) work runs in parallel with v1; UI split between Kiro and Codex
+- **Date / Day:** 2026-11-27 / calendar Day 3
+- **Category:** Scope / plan change / work split
+- **Decided by:** user ("I want to complete the bonus too", "distribute tasks between you three", then "Ok")
+- **Status:** ACCEPTED. It deviates from AGENTS.md Rule 3.1/3.3 (P2 only after G4) by the user's instruction.
+- **Decision:**
+  - **v1 first; G3 (full demo 3× in a row, Dec 1) is a hard stop.** If the trial path slips, all bonus work pauses until G3 passes. A bonus feature merges only if the full demo still passes 3× afterwards (PLAN merge rule).
+  - **Claude Code, v1:** S09 sandbox reuse, which also provides the production `trial.CaseRunner` that J03 needs; A09 contract; RQ-8 trial wiring; RQ-12; X06; L01; L02; X07.
+  - **Claude Code, bonus:** P2-01 branching, then P2-03 Git bisect, then P2-08 flaky trials, then P2-28 hash-linked ledger.
+  - **Kiro, v1:** J03 repeats on top of Claude Code's runner, J09 budget (after A09), J10 certificate `repeat_policy`, then courtroom UI U04, U05 and U06.
+  - **Kiro, bonus:** P2-05 human jury, then P2-09 mutation testing of Prosecutor tests, then P2-24 more Kiro specs.
+  - **Codex, v1:** C14 recordings, then UI **U07, U08 and U10** (moved from Kiro), and D08 injection trial.
+  - **Codex, bonus:** P2-02 MCP server used from Kiro, then P2-07 pytest/Jest export, then P2-17 Python/Node SDK middleware.
+  - Not attempted: the rest of P2 (production items such as RBAC, S3, multi-worker queue, rootless Docker); they stay after the hackathon.
+- **Consequence:** Codex gains `frontend/` paths for U07, U08 and U10 and a new `mcp/` folder for P2-02; see docs/WORK_SPLIT.md. PLAN_10_DAYS Days 9–10 become finishing and polish days.
+- **Affects:** PLAN_10_DAYS.md, docs/WORK_SPLIT.md, ROADMAP owners, AGENTS.md Rule 3 (deviation logged here)
 
 ## Open decisions added in v3.1
 

@@ -19,6 +19,7 @@ from agents.provider import (
     RetryingProvider,
     create_provider,
 )
+from agents.response_schema import load_response_schema
 from agents.service import AgentService
 
 REPLAY_KEY = "sha256:" + "f" * 64
@@ -60,6 +61,8 @@ def payload(*, deadline_ms: int = 5000) -> dict[str, Any]:
 def completion_content() -> str:
     request = DetectiveRequest.model_validate(payload())
     output = FakeProvider._response(request)
+    output.pop("role")
+    output.pop("meta")
     return json.dumps(output)
 
 
@@ -131,6 +134,7 @@ def test_groq_success_sends_expected_request_and_uses_response_model(tmp_path: P
     assert result["meta"]["provenance"] == "LIVE"
     assert result["meta"]["model"] == "groq-returned-model"
     assert result["meta"]["replay_key"] == REPLAY_KEY
+    assert result["role"] == "detective"
     sent = requests[0]
     assert str(sent.url) == GroqProvider.endpoint
     assert sent.headers["Authorization"] == f"Bearer {API_KEY}"
@@ -139,7 +143,15 @@ def test_groq_success_sends_expected_request_and_uses_response_model(tmp_path: P
     assert body["temperature"] == 0
     assert body["seed"] == 42
     assert body["max_completion_tokens"] == 321
-    assert body["response_format"] == {"type": "json_object"}
+    response_format = body["response_format"]
+    assert response_format["type"] == "json_schema"
+    json_schema = response_format["json_schema"]
+    assert json_schema["name"] == "detective_response"
+    assert json_schema["strict"] is True
+    assert json_schema["schema"] == load_response_schema("detective")
+    assert "role" not in json_schema["schema"]["properties"]
+    assert "meta" not in json_schema["schema"]["properties"]
+    assert json_schema["schema"]["additionalProperties"] is False
     assert "Authorization" not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
     assert API_KEY not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
 
@@ -183,6 +195,29 @@ def test_rate_limit_retry_after_outside_deadline_is_not_retried(tmp_path: Path) 
     assert result["retryable"] is True
     assert len(requests) == 1
     assert clock.delays == []
+
+
+def test_unsupported_strict_schema_retries_with_same_schema_non_strict(
+    tmp_path: Path,
+) -> None:
+    responses = [
+        httpx.Response(
+            400,
+            json={"error": {"message": "Unsupported JSON schema keyword: pattern"}},
+        ),
+        completion_response(completion_content()),
+    ]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    result = invoke(service, request_payload)
+
+    assert result["role"] == "detective"
+    assert len(requests) == 2
+    strict_format = json.loads(requests[0].content)["response_format"]["json_schema"]
+    fallback_format = json.loads(requests[1].content)["response_format"]["json_schema"]
+    assert strict_format["strict"] is True
+    assert fallback_format["strict"] is False
+    assert strict_format["schema"] == fallback_format["schema"]
 
 
 @pytest.mark.parametrize("status", [502, 503])
@@ -284,6 +319,8 @@ def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
     repair_messages = json.loads(requests[1].content)["messages"]
     assert repair_messages[-1]["role"] == "user"
     assert "previous output" in repair_messages[-1]["content"].lower()
+    assert "required response schema" in repair_messages[-1]["content"].lower()
+    assert "hypotheses" in repair_messages[-1]["content"]
 
 
 def test_invalid_json_twice_returns_schema_error(tmp_path: Path) -> None:
