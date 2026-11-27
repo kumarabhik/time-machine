@@ -149,7 +149,7 @@ func (d *Deps) Handler() worker.Handler // dispatches on lease.StageID
 type Caps struct { AgentCalls, PatchAttempts, AdversarialCases, CausalExperiments int; Investigation time.Duration }
 ```
 
-`Caps` values: `TM_MAX_AGENT_CALLS` (12), `TM_MAX_PATCH_ATTEMPTS` (3), `TM_INVESTIGATION_TIMEOUT_SECONDS` (300) from `.env.example`; 8 adversarial cases and 3 causal experiments from design §33.15.
+`Caps` values: `TM_MAX_AGENT_CALLS` (12), `TM_MAX_PATCH_ATTEMPTS` (3), `TM_INVESTIGATION_TIMEOUT_SECONDS` (480 since DEC-049; was 300) from `.env.example`; 8 adversarial cases and 3 causal experiments from design §33.15.
 
 ## 6. J04: the Judge (`judge`)
 
@@ -309,7 +309,7 @@ Stage details that §10.1 leaves open:
 - **Attempt number** = highest stored patch attempt + 1 (a retried `defense` job computes the same number, because nothing was committed).
 - **Defense request**: `hypotheses` from the `hypotheses` table by rank, `editable_files` from `patch.EditableFiles` with contents, `feedback` from the previous verdict's `feedback_for_defense`. The replay key is `Call.Fields` plus the attempt.
 - **Prosecutor request**: `contract_yaml` (the pinned contract text), `captured_request` (method, path, body of the failing step), `baseline_summary` (the expected strict signature in one line), `candidate_diff` (each edit as `-` and `+` lines under its path), `max_cases` 8, and the candidate's tree hash as `CandidateHash`. No holdout and no protected case is sent (R8.4).
-- **Verdict assembly**: `judge.Input` from the investigation columns (`reproduction_status`, `replay_fidelity`, `human_decision`, `allow_approximate`), the manifest hash and pins, the frozen set (`Frozen.Validated`), the stored patch, the hypothesis statuses, `Retried` = lease attempts above 1. The Judge document is validated by `judge.DocumentValidator`; `scope` and `certificate` are added after.
+- **Verdict assembly**: `judge.Input` from the investigation columns (`reproduction_status`, `replay_fidelity`, `human_decision`, `allow_approximate`), the manifest hash and pins, the frozen set (`Frozen.Validated`), the stored patch, the hypothesis statuses, `Retried` = lease attempts above 1. The stored document (the Judge document plus `scope` and `certificate`) is built and validated as a whole by `judge.DocumentValidator.MarshalStored` (DEC-046).
 - **Interim, until J03**: the runner is injected. `sandbox_runs` and `test_executions` rows belong to the runner (spec task 5.5); `verify` writes the verdict, the policy, `case_result` events and the investigation columns.
 - **Interim, until J09**: only the attempt cap and the investigation deadline are enforced (R6.16).
 ## 11. Errors and what they become
