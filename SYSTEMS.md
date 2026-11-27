@@ -1738,7 +1738,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 
 ### ERR-036 — Live Detective output from Groq fails the response schema
 - **Date / Day:** 2026-11-27 / calendar Day 3
-- **Status:** OPEN. Owner: Codex (prompts and provider, `agents/`).
+- **Status:** FIX IMPLEMENTED, NOT YET VERIFIED LIVE. Codex C13 `cecbcd4` on `feat/codex-agents` (not merged): contract-derived role schemas sent as `json_schema` (strict, best-effort retry if strict rejects the schema), the service sets `role` and trusted meta, and repair requests carry the schema. Claude Code re-ran `agents/scripts/check.sh` on that commit in a temporary worktree on 2026-11-27: **72 passed, 0 failed**. Still to do: merge, then one live Detective call that returns a valid `DetectiveResponse`.
 - **Seen as:** gateway log `outcome SCHEMA_INVALID_AFTER_RETRY` for the first live Detective call. The diagnostic call printed 32 validation errors, for example:
   ```
   role                         Field required
