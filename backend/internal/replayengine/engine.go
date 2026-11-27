@@ -242,7 +242,7 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 	teardown = append(teardown, sb.Cleanup)
 	mark("start")
 
-	if err := e.observe(ctx, sb, clone, commitSHA, sc, failing, reg.Database.InspectedTables, plan != nil, &out, mark); err != nil {
+	if err := e.observe(ctx, sb, clone, commitSHA, sc, failing, reg.Database.InspectedTables, plan != nil, &out, mark, nil); err != nil {
 		return out, err
 	}
 	out.Duration = time.Since(start)
@@ -252,8 +252,18 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 // observe runs sc's steps in order on a started sandbox through the trusted runner and fills out
 // with what the trusted observers saw: each step's response, row diff and mock calls, the
 // signature at the failing step, the app state and the host report. One code path for a fresh
-// sandbox (ReplayScenario) and a reused one (Slot).
-func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox.Clone, commitSHA string, sc Scenario, failing int, tables []string, hasPlan bool, out *ScenarioOutcome, mark func(string)) error {
+// sandbox (ReplayScenario) and a reused one (Slot). doneWithDB, when set, runs once the
+// database is no longer needed (after the last step's after-snapshot), while the observations
+// that do not read it (mock calls, app state, host report) are still to come.
+func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox.Clone, commitSHA string, sc Scenario, failing int, tables []string, hasPlan bool, out *ScenarioOutcome, mark func(string), doneWithDB func(context.Context) error) error {
+	released := false
+	release := func() error {
+		if released || doneWithDB == nil {
+			return nil
+		}
+		released = true
+		return doneWithDB(ctx)
+	}
 	sampler, err := e.Docker.StartMonitor(ctx, sb.App)
 	if err != nil {
 		return err
@@ -293,6 +303,11 @@ func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox
 			}
 			so.DB = &DBObservation{Before: before, After: after, Diff: diff}
 		}
+		if i == len(sc.Steps)-1 {
+			if err := release(); err != nil {
+				return err
+			}
+		}
 		if hasPlan {
 			rec, err := sb.MockRecording(ctx, 0)
 			if err != nil {
@@ -322,6 +337,9 @@ func (e *Engine) observe(ctx context.Context, sb *sandbox.Sandbox, clone sandbox
 		maps.Copy(vars, saved)
 	}
 
+	if err := release(); err != nil { // the scenario stopped early
+		return err
+	}
 	sampled, err := sampler.Stop()
 	stopped = true
 	if err != nil {

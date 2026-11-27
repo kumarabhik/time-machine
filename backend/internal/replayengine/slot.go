@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"timemachine/backend/internal/mockrec"
@@ -32,6 +33,13 @@ type Slot struct {
 	cases    int
 	dead     bool
 	closed   bool
+
+	swapped   bool      // the next case's database is already in place
+	swapStart time.Time // when that swap began: the quiet period counts from here
+
+	drops    sync.WaitGroup // background drops of retired databases
+	dropMu   sync.Mutex
+	dropErrs []error
 }
 
 // SlotSpec is what stays fixed for every case of a slot.
@@ -115,7 +123,7 @@ func (s *Slot) Run(ctx context.Context, sc Scenario) (out ScenarioOutcome, err e
 		return out, err
 	}
 	s.cases++
-	if err := s.e.observe(ctx, s.sb, s.clone, s.spec.Commit, sc, failing, s.spec.Reg.Database.InspectedTables, true, &out, mark); err != nil {
+	if err := s.e.observe(ctx, s.sb, s.clone, s.spec.Commit, sc, failing, s.spec.Reg.Database.InspectedTables, true, &out, mark, s.swapNext); err != nil {
 		return out, err
 	}
 	if !out.AppState.Running || out.Host.OOMKilled {
@@ -187,32 +195,58 @@ func (s *Slot) start(ctx context.Context, plan mockrec.Plan, out *ScenarioOutcom
 	return nil
 }
 
-// next prepares a later case: a never-used clone replaces the slot's database, the runner starts
-// a new mock case, and the case waits until the driver's idle re-check has passed since the swap
-// began (DEC-048). Every failure is infrastructure: the case never runs on stale state.
-func (s *Slot) next(ctx context.Context, plan mockrec.Plan, out *ScenarioOutcome, mark func(string)) error {
+// swapNext puts a never-used clone in place under the slot's name. It runs as soon as a case no
+// longer needs its database (Engine.observe's doneWithDB), so the quiet period of the next case
+// overlaps the rest of this case's observation. If no case follows, Close drops the clone.
+func (s *Slot) swapNext(ctx context.Context) error {
 	e := s.e
 	var fresh sandbox.Clone
 	var err error
 	if e.Pool != nil {
-		fresh, out.WarmClone, err = e.Pool.Get(ctx)
+		fresh, _, err = e.Pool.Get(ctx)
 	} else {
 		fresh, err = e.Cloner.New(ctx, s.cloneKey("c"+strconv.Itoa(s.cases)))
 	}
 	if err != nil {
 		return err
 	}
-	mark("clone")
-	swapStart := time.Now()
-	if err := e.Cloner.Swap(ctx, s.clone, fresh); err != nil {
+	start := time.Now()
+	trash := "run_" + s.cloneKey("t"+strconv.Itoa(s.cases))
+	if err := e.Cloner.Swap(ctx, s.clone, fresh, trash); err != nil {
 		_ = e.Cloner.Drop(context.WithoutCancel(ctx), fresh)
 		return err
 	}
+	s.swapped, s.swapStart = true, start
+	// The previous case's database is unreachable now; drop it off the critical path. Close
+	// waits for it, and the reaper removes it if the worker dies first (its name is the slot's run).
+	s.drops.Add(1)
+	go func() {
+		defer s.drops.Done()
+		if err := e.Cloner.DropDatabase(context.WithoutCancel(ctx), trash); err != nil {
+			s.dropMu.Lock()
+			s.dropErrs = append(s.dropErrs, fmt.Errorf("drop %s: %w", trash, err))
+			s.dropMu.Unlock()
+		}
+	}()
+	return nil
+}
+
+// next prepares a later case: its database is in place (swapped at the end of the previous
+// case, or now), the runner starts a new mock case, and the case waits until the driver's idle
+// re-check has passed since the swap began (DEC-048). Every failure is infrastructure: the case
+// never runs on stale state.
+func (s *Slot) next(ctx context.Context, plan mockrec.Plan, out *ScenarioOutcome, mark func(string)) error {
+	if !s.swapped {
+		if err := s.swapNext(ctx); err != nil {
+			return err
+		}
+	}
+	s.swapped = false
 	mark("swap")
 	if err := s.sb.NewMockCase(ctx, plan); err != nil {
 		return err
 	}
-	if wait := quietLeft(swapStart, time.Now(), s.quiet()); wait > 0 {
+	if wait := quietLeft(s.swapStart, time.Now(), s.quiet()); wait > 0 {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -247,7 +281,8 @@ func (s *Slot) Close(ctx context.Context) error {
 	}
 	s.closed = true
 	tctx := context.WithoutCancel(ctx)
-	var errs []error
+	s.drops.Wait()
+	errs := append([]error{}, s.dropErrs...)
 	for i := len(s.teardown) - 1; i >= 0; i-- {
 		errs = append(errs, s.teardown[i](tctx))
 	}

@@ -75,7 +75,9 @@ func TestSwapGivesTheSlotAFreshCloneUnderItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := c.Swap(ctx, slot, fresh); err != nil {
+	trash := "run_s09t_slott1_g1"
+	t.Cleanup(func() { _ = c.DropDatabase(context.Background(), trash) })
+	if err := c.Swap(ctx, slot, fresh, trash); err != nil {
 		t.Fatalf("swap: %v", err)
 	}
 
@@ -106,6 +108,17 @@ func TestSwapGivesTheSlotAFreshCloneUnderItsName(t *testing.T) {
 	if _, err := pgx.Connect(ctx, asRole(t, admin, Clone{Database: slot.Database, Role: fresh.Role, Password: fresh.Password})); err == nil {
 		t.Fatal("the fresh clone's old role must not reach the slot database")
 	}
+	// The used database waits under its trash name for a background drop; the slot role cannot
+	// reach it, and DropDatabase removes it.
+	if _, err := pgx.Connect(ctx, asRole(t, admin, Clone{Database: trash, Role: slot.Role, Password: slot.Password})); err == nil {
+		t.Fatal("the slot role must not reach the previous case's database")
+	}
+	if err := c.DropDatabase(ctx, trash); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Admin.QueryRow(ctx, "SELECT count(*) FROM pg_database WHERE datname = $1", trash).Scan(&dbs); err != nil || dbs != 0 {
+		t.Fatalf("trash database still there (%d, %v)", dbs, err)
+	}
 }
 
 // A swap that cannot finish is infrastructure, never a case result, and a missing fresh clone is
@@ -120,7 +133,7 @@ func TestSwapWithAMissingCloneIsInfraAndKeepsTheSlot(t *testing.T) {
 	t.Cleanup(func() { _ = c.Drop(context.Background(), slot) })
 	missing := Clone{Database: "run_s09t_nope_g2", Role: "run_s09t_nope_g2"}
 
-	err = c.Swap(ctx, slot, missing)
+	err = c.Swap(ctx, slot, missing, "run_s09t_slott2_g2")
 	if !errors.Is(err, ErrInfra) {
 		t.Fatalf("swap with a missing clone = %v, want ErrInfra", err)
 	}
