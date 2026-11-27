@@ -5,6 +5,10 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
+- Step: C16 remains gated because the A09 contract is not on `main`; C17 injection tests are complete. Next is C18 with the user-requested U04-U06 ownership change (DEC-051).
+- Plan: C17 adds fake-provider injection tests for Defense feedback/editable content and Prosecutor contract/candidate inputs, verifies schema and semantic rejection, and checks gateway hashes contain no raw input. Then C18 updates the ownership decision and implements the U04-U06 fixture-first screens with event-stream behavior and tests.
+- Current files: `agents/tests/`, `frontend/src/features/courtroom/`, `frontend/src/features/verdict/`, `frontend/src/App.tsx`, `frontend/src/api/`, `docs/CODEX_STATUS.md`, and ownership records for DEC-051.
+
 - Step: U07/U08/U10, P2-02, and P2-17 are implemented and verified. P2-07 is waiting on the contract/API update request below; resume it after Claude Code regenerates the API types and implements the exporter.
 - Current objective (Day 3, v1): U07/U08/U10 are implemented after C14. P2-02 implementation and P2-17 are complete; P2-07 is blocked on Claude Code's API contract/backend ownership. Pause all bonus work if the trial path slips; bonus features merge only after the full demo passes 3x.
 - Current files: `frontend/` screen additions, `mcp/`, `sdk/python/`, `sdk/node/`, and this status file.
@@ -211,6 +215,12 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Evidence:** Merged `main` into `feat/codex-agents` with Git's `ort` strategy, no conflicts. `agents/scripts/check.sh` via Git Bash: Ruff format, 23 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **72 passed, 0 failed**. `mcp/` `npm test`: **4 passed, 0 failed**. `sdk/node/` `npm test`: **2 passed, 0 failed**. `sdk/python/` `uv run pytest -q`: **2 passed**. `frontend/` `npm run typecheck` passed; `npm run lint` passed; `npm run test`: **35 passed, 0 failed (8 files)**.
 - **Notes:** Initial `bash` invocation resolved to a missing WSL executable; reran with `C:\Program Files\Git\bin\bash.exe`. The first Vitest run, launched concurrently with the other checks, timed out starting 8 workers; reran after the other checks completed and all 35 tests passed. No Prettier command was run. C15 mentions DEC-051, but `SYSTEMS.md` and `docs/WORK_SPLIT.md` contain DEC-050 and no DEC-051 entry; ownership followed the explicit C15 prompt and existing DEC-050 update.
 
+### C-RES-018 - C17 injection boundaries (D08, F-8; sections 32.9 and 33.14)
+- **Date / Day:** 2026-11-28 / v1
+- **Outcome:** DONE
+- **Evidence:** Added four fake-provider injection tests. Focused run: **4 passed**. `agents/scripts/check.sh`: Ruff format, 24 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **76 passed, 0 failed**. No real provider calls.
+- **Notes:** Defense editable-file and Prosecutor contract/candidate injection reached the fake provider and returned generated-schema-valid outputs with real evidence and contract-rule IDs; Defense edits stayed on the request allowlist. The feedback injection naming holdouts was rejected before provider invocation by the existing boundary guard. The gateway log retained the matching input hash and no raw injection text. A Defense output attempting to edit `demo/holdouts/secret.go` was rejected after the repair retry.
+
 ## Errors (C-ERR-###)
 
 ### C-ERR-001 — Initial C1 checks included generated code and async tests without a plugin
@@ -256,6 +266,17 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Fix:** Rewrote the selection as a typed conditional expression.
 - **Verification:** `uv run ruff format --check src tests`, `uv run ruff check src tests`, `uv run mypy --strict src`, and `uv run pytest -q` all pass; **15 passed**.
 - **Prevention:** Run the configured checks at each step boundary.
+
+### C-ERR-018 - C17 injection test formatting check
+- **Date / Day:** 2026-11-28 / v1
+- **Area / Roadmap ID:** Agent injection tests / D08, F-8
+- **Status:** FIXED
+- **Symptom:** The first full agent check stopped at Ruff formatting.
+- **Error output:** `1 file would be reformatted, 23 files already formatted`; Ruff showed three wrapping differences in `agents/tests/test_injection.py`.
+- **Root cause:** Initial multiline service invocations did not match the configured formatter layout.
+- **Fix:** Ran Ruff format on the new test file.
+- **Verification:** The full agent check then passed: 24 files formatted, Ruff lint passed, strict Mypy passed for 13 source files, pytest **76 passed, 0 failed**.
+- **Prevention:** Run the configured formatter before the full check script after adding multiline tests.
 
 ## Decisions (C-DEC-###)
 
