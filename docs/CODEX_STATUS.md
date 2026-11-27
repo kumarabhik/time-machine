@@ -5,8 +5,8 @@ Append only. Use the templates in SYSTEMS.md, with `C-` IDs.
 
 ## Now
 
-- Step: C16 remains gated because the A09 contract is not on `main`; C17 injection tests are complete. Next is C18 with the user-requested U04-U06 ownership change (DEC-051).
-- Plan: C17 adds fake-provider injection tests for Defense feedback/editable content and Prosecutor contract/candidate inputs, verifies schema and semantic rejection, and checks gateway hashes contain no raw input. Then C18 updates the ownership decision and implements the U04-U06 fixture-first screens with event-stream behavior and tests.
+- Step: C16 remains gated because the A09 contract is not on `main`; C17 and C18 U04 are complete. Stop here; wait for the user before C19.
+- Plan: C18 added the U04 fixture and live event feeds, stage seats, provenance/origin labels, polling fallback, and state/reconnect tests. Next in the supplied sequence is C19 U05 after the user says `next`; C16 remains gated until the A09 contract is on `main` and the user says it can start.
 - Current files: `agents/tests/`, `frontend/src/features/courtroom/`, `frontend/src/features/verdict/`, `frontend/src/App.tsx`, `frontend/src/api/`, `docs/CODEX_STATUS.md`, and ownership records for DEC-051.
 
 - Step: U07/U08/U10, P2-02, and P2-17 are implemented and verified. P2-07 is waiting on the contract/API update request below; resume it after Claude Code regenerates the API types and implements the exporter.
@@ -221,6 +221,12 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Evidence:** Added four fake-provider injection tests. Focused run: **4 passed**. `agents/scripts/check.sh`: Ruff format, 24 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **76 passed, 0 failed**. No real provider calls.
 - **Notes:** Defense editable-file and Prosecutor contract/candidate injection reached the fake provider and returned generated-schema-valid outputs with real evidence and contract-rule IDs; Defense edits stayed on the request allowlist. The feedback injection naming holdouts was rejected before provider invocation by the existing boundary guard. The gateway log retained the matching input hash and no raw injection text. A Defense output attempting to edit `demo/holdouts/secret.go` was rejected after the repair retry.
 
+### C-RES-019 - C18 courtroom live trial (U04, sections 17 and 28.6, DEC-051)
+- **Date / Day:** 2026-11-28 / calendar Day 4, v1
+- **Outcome:** DONE (frontend client; API stream contract exists, backend runtime not exercised)
+- **Evidence:** Focused U04 and event transport tests: **7 passed**. Full frontend Vitest: **10 files, 42 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
+- **Notes:** Added generated-type event handling with SSE `Last-Event-ID`, `?after=N` polling fallback, duplicate-sequence suppression, reconnect state, and fixture mode visibly labeled scripted. The screen has Detective, Defense, Prosecutor and Judge seats; agent messages show provenance and origin (hand-authored is `SCRIPTED`); holdout details are never rendered, only an optional numeric count. No live API or provider call was made. C16 remains gated: A09 fields and `PROVIDER_REQUEST_CAP_REACHED` are not on `main`.
+
 ## Errors (C-ERR-###)
 
 ### C-ERR-001 — Initial C1 checks included generated code and async tests without a plugin
@@ -277,6 +283,28 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Fix:** Ran Ruff format on the new test file.
 - **Verification:** The full agent check then passed: 24 files formatted, Ruff lint passed, strict Mypy passed for 13 source files, pytest **76 passed, 0 failed**.
 - **Prevention:** Run the configured formatter before the full check script after adding multiline tests.
+
+### C-ERR-019 - C18 frontend type, effect and test findings
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Courtroom UI event feed / U04
+- **Status:** FIXED
+- **Symptom:** Initial typecheck, lint and UI tests found integration issues.
+- **Error output:** TypeScript `TS2769` rejected optional `Authorization` header objects in `investigationEvents.ts`; ESLint `react-hooks/set-state-in-effect` flagged synchronous state resets in `CourtroomPage.tsx`; the first component run reported **3 failed, 2 passed**, including a loading text query mismatch, an unnamed active seat and an immediate fixture-origin query.
+- **Root cause:** Optional header inference widened to `undefined`; state was reset directly inside the subscription effect; tests queried asynchronous rendered text before it arrived and relied on an unnamed list item.
+- **Fix:** Typed headers as `Record<string, string>`, keyed the snapshot by investigation and source, deferred stream startup, added an accessible seat label and awaited the rendered fixture messages.
+- **Verification:** `npm run typecheck`, `npm run lint`, and `npm run build` passed; full Vitest passed, **42 passed, 0 failed (10 files)**.
+- **Prevention:** Keep stream state keyed to its source, use explicit string header maps, and wait for asynchronous fixture updates in component tests.
+
+### C-ERR-020 - Used a Bash-only command in PowerShell
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Design source inspection / U04
+- **Status:** FIXED
+- **Symptom:** A source-inspection command failed while piping `rg` output to `head` in PowerShell.
+- **Error output:** `The term 'head' is not recognized as the name of a cmdlet, function, script file, or operable program.`
+- **Root cause:** The command used a Bash utility in the configured PowerShell shell.
+- **Fix:** Read the required design sections with `Get-Content` ranges.
+- **Verification:** The design excerpts for sections 17, 28.6 and 34.7 were read before implementation.
+- **Prevention:** Use PowerShell's `Select-Object -First` when limiting command output.
 
 ## Decisions (C-DEC-###)
 

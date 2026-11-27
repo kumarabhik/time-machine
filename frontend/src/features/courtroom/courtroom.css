@@ -1,0 +1,87 @@
+.courtroom-screen {
+  color: var(--color-parchment);
+}
+
+.courtroom-panel {
+  border: 1px solid color-mix(in srgb, var(--color-parchment-dim) 25%, transparent);
+  border-radius: 0.5rem;
+  background: var(--color-panel);
+}
+
+.courtroom-heading {
+  font-family: var(--font-display);
+  color: var(--color-parchment);
+}
+
+.courtroom-eyebrow {
+  color: var(--color-candle);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.courtroom-feed-label,
+.courtroom-connection,
+.courtroom-origin {
+  color: var(--color-parchment-dim);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.courtroom-seat {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.6rem;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-parchment-dim) 25%, transparent);
+  border-radius: 0.4rem;
+  padding: 0.8rem;
+  color: var(--color-parchment-dim);
+}
+
+.courtroom-seat--active {
+  border-color: var(--color-candle);
+  background: color-mix(in srgb, var(--color-candle) 10%, transparent);
+  color: var(--color-candle);
+  box-shadow: 0 0 1rem color-mix(in srgb, var(--color-candle) 15%, transparent);
+}
+
+.courtroom-seat-state {
+  grid-column: 2;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.courtroom-event {
+  border-left: 2px solid color-mix(in srgb, var(--color-candle) 55%, transparent);
+  border-radius: 0 0.4rem 0.4rem 0;
+  background: color-mix(in srgb, var(--color-ink) 75%, transparent);
+  padding: 0.85rem 1rem;
+}
+
+.courtroom-event-type {
+  text-transform: capitalize;
+}
+
+.courtroom-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid color-mix(in srgb, var(--color-parchment-dim) 35%, transparent);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .courtroom-seat--active {
+    animation: courtroom-candle 2.5s ease-in-out infinite alternate;
+  }
+
+  @keyframes courtroom-candle {
+    from { box-shadow: 0 0 0.3rem color-mix(in srgb, var(--color-candle) 10%, transparent); }
+    to { box-shadow: 0 0 1rem color-mix(in srgb, var(--color-candle) 25%, transparent); }
+  }
+}
