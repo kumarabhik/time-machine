@@ -1988,6 +1988,16 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** none yet; the test is not changed.
 - **Verification:** `go test -count=3 -v -run TestOOMIsObservedFromOutside ./internal/replayengine/` → 3 PASS.
 
+### ERR-042 — Codex wrote its own DEC-051 into SYSTEMS.md and docs/WORK_SPLIT.md on its branch
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Process / DEC-050, DEC-051
+- **Status:** OPEN (Codex is asked to revert the two edits on its branch)
+- **Symptom:** Codex commit `353846d` on `feat/codex-agents` adds `### DEC-051 — Codex takes ownership of courtroom screens U04-U06` to SYSTEMS.md and an "Update 2026-11-28 (DEC-051)" section to docs/WORK_SPLIT.md. Both files are Kiro's (DEC-050). Main already has Kiro's DEC-051 in the same place (`f4a163d`), so the next `git merge main` on Codex's branch would conflict, and the two texts differ (Codex's version keeps `frontend/` routing with Codex but says nothing about Claude Code or merges).
+- **Error output:** `git diff 3f2cf90 353846d -- SYSTEMS.md docs/WORK_SPLIT.md` shows +10 and +8 lines.
+- **Root cause:** Codex's C18 prompt cited DEC-051 before it existed on main (Kiro wrote the prompt before logging the DEC), and Codex filled the gap itself.
+- **Fix:** Codex reverts both files to main's version in a new commit (no history rewrite), then merges main.
+- **Prevention:** a prompt never cites a DEC that is not yet on main; Codex records decisions only in docs/CODEX_STATUS.md.
+
 ## Decisions
 
 ### DEC-001 — v1 fits in Days 1–10 of the 88-day plan
