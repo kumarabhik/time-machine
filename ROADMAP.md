@@ -98,6 +98,7 @@ Rules:
 - [x] S06 Cleanup by run ID + generation; reaper — Day 5
 - [x] S07 Admission control: max 2 sandboxes per investigation — Day 5
 - [x] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
+- [ ] S09 One sandbox per slot per repeat with a DB swap per case, rotated case order, restart-per-case fallback for stateful patches, start an attempt only if its estimate fits; measure one attempt n >= 20 (design §35.2, DEC-038, Kiro RQ-7) — Day 5–6
 
 ### G. Replay & trusted observers (§11, §33.4, §33.7)
 
@@ -119,6 +120,7 @@ Rules:
 - [x] A06 Information boundaries + tool gateway log — Day 6
 - [x] A07 Timeouts, backoff with jitter, UNCERTAIN calls — Day 6
 - [x] A08 Agent service honours `deadline_ms` and `idempotency_key`; sets `recording` on every REPLAY response (review F-14, F-9; contract done) — Day 5
+- [ ] A09 Budget counts provider requests: contract fields `max_provider_requests` / `provider_requests` + `PROVIDER_REQUEST_CAP_REACHED`; service enforces the allowance (Codex); J09 reserves and refunds (Kiro) (design §35.5, DEC-041) — Day 6
 
 ### I. Patch Court & Judge (§28, §33.2–33.5, §33.15–33.17)
 
@@ -131,6 +133,7 @@ Rules:
 - [x] J07 Previous-commit counterfactual — Day 6
 - [x] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
 - [ ] J09 Global budget, atomic reservations — Day 6
+- [ ] J10 Certificate `repeat_policy` (3 repeats detect p >= 0.63 at 95%) and the same sentence in verdict details + README (design §35.3, DEC-039) — Day 7
 
 ### J. Jobs, API & progress (§14, §15, §33.9)
 

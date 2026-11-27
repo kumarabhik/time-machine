@@ -4,13 +4,26 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-26 (session 6) · calendar Day 2 of 10, work at plan Day 4 · Phase: v1 · Design **v3.1** (§34)
+**Last updated:** 2026-11-27 (session 7) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
 **Updated by:** Claude Code
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
 ---
 
 ## Now
+
+**Session 7 (2026-11-27), all committed:**
+- [x] Codex C12 (Groq adapter) reviewed and merged; check.sh 66 passed, 0 failed (RES-058).
+- [x] Kiro K5 reviewed read-only on `d821134`; **not merged**. K-DEC-009 is safe. The cap rule is answered by DEC-043 (branch-balanced), which Kiro still has to implement.
+- [x] Design v3.2 (§35): numbers checked against measurements. DEC-038 to DEC-043; new roadmap rows S09, A09, J10.
+- [x] DEC-042: exact-number digests (test-first). The Detective key is unchanged on re-capture.
+- [x] ERR-035: SSE end race fixed with a deterministic seam test. Full backend: 24 packages ok.
+
+**Next for Claude Code, in order:**
+1. S09 (DEC-038): sandbox reuse per repeat + DB swap, then measure one attempt n ≥ 20. This is the demo's time budget.
+2. A09 contract part (DEC-041): `max_provider_requests` / `provider_requests` / `PROVIDER_REQUEST_CAP_REACHED` in `contracts/agent-io.schema.json`, regenerate, then hand to Codex.
+3. First real Groq call (D09), when the user says go: it spends their quota.
+4. "Merge Kiro" when the user says so (review list below still applies), then RQ-8.
 
 **State at handoff (2026-11-26, end of session 6).** Three agents; ownership in [docs/WORK_SPLIT.md](docs/WORK_SPLIT.md). Nothing is pushed (push only when the user asks).
 - **Claude Code (main):** session 6 done; nothing in flight. Commits `015eb8a`..HEAD. See RES-053 to RES-055, ERR-030 to ERR-034, DEC-032 to DEC-036.
