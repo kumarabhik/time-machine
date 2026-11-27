@@ -392,3 +392,20 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE (provided-sink interface; production transport/queue is the host application's responsibility)
 - **Evidence:** `sdk/python`: **2 passed**; Ruff check passed; Ruff format check: **3 files already formatted**; strict Mypy: **2 source files, no issues**. `sdk/node`: TypeScript build passed; Node tests **2 passed, 0 failed**. No network calls were made.
 - **Notes:** Added Python ASGI and Node HTTP middleware that emits contract-shaped failure events for exceptions and HTTP 5xx responses, bounds body capture, allowlists request headers, omits query values, supports producer redaction, and delegates non-blocking enqueue/retry/drop accounting to the provided sink. Runtime dependencies were not added; Node's TypeScript compiler and Node type definitions are dev dependencies for strict compilation.
+
+### C-ERR-021 — C16 check commands launched from the wrong working directory
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Agent provider budget / A09
+- **Status:** FIXED
+- **Symptom:** The first formatter invocation could not find Ruff, and a follow-up check invocation could not locate its script.
+- **Error output:** `error: Failed to spawn: ruff` / `program not found`; `/usr/bin/bash: agents/scripts/check.sh: No such file or directory`.
+- **Root cause:** A project-local Ruff command ran from the repository root; then a repository-root-relative script path was used from the `agents` subdirectory.
+- **Fix:** Ran Ruff from `agents/`, then ran the check script from the repository root with Git Bash.
+- **Verification:** `bash agents/scripts/check.sh` completed successfully: 24 files formatted, Ruff lint passed, strict Mypy passed for 13 source files, pytest **80 passed, 0 failed**.
+- **Prevention:** Run project-local tools from `agents/` and root-relative scripts from the repository root.
+
+### C-RES-020 — C16 provider-request allowance (A09, §35.5, DEC-041/052)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE
+- **Evidence:** Focused Groq/replay tests: **24 passed**. `bash agents/scripts/check.sh` (Git Bash) → Ruff format: 24 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **80 passed, 0 failed**. Provider calls used `httpx.MockTransport`; no live network calls.
+- **Notes:** Enforced the request allowance over Groq sends, including transport retries, repair requests and strict-schema fallback; absent allowance defaults to 6. Successful live responses report the actual count, replay hits report 0, and exhausted allowances return `PROVIDER_REQUEST_CAP_REACHED`. Next requested item: C19 split timeline.

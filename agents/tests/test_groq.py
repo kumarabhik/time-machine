@@ -60,6 +60,10 @@ def payload(*, deadline_ms: int = 5000) -> dict[str, Any]:
     }
 
 
+def set_provider_allowance(request_payload: dict[str, Any], allowance: int) -> None:
+    request_payload["meta"]["max_provider_requests"] = allowance
+
+
 def completion_content() -> str:
     request = DetectiveRequest.model_validate(payload())
     output = FakeProvider._response(request)
@@ -137,6 +141,7 @@ def test_groq_success_sends_expected_request_and_uses_response_model(tmp_path: P
     assert result["meta"]["provenance"] == "LIVE"
     assert result["meta"]["model"] == "groq-returned-model"
     assert result["meta"]["replay_key"] == REPLAY_KEY
+    assert result["meta"]["provider_requests"] == 1
     assert result["role"] == "detective"
     sent = requests[0]
     assert str(sent.url) == GroqProvider.endpoint
@@ -337,6 +342,7 @@ def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
     result = invoke(service, request_payload)
 
     assert result["meta"]["repair_retry_used"] is True
+    assert result["meta"]["provider_requests"] == 2
     assert len(requests) == 2
     repair_messages = json.loads(requests[1].content)["messages"]
     assert repair_messages[-1]["role"] == "user"
@@ -351,6 +357,63 @@ def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
     assert candidate["meta"]["recording"]["prompt_hash"] == (
         "sha256:" + hashlib.sha256(prompt_bytes).hexdigest()
     )
+
+
+def test_transport_retries_stop_at_provider_request_allowance(tmp_path: Path) -> None:
+    service, _, requests, request_payload = service_for(
+        lambda _request: completion_response("busy", status=503), tmp_path
+    )
+    set_provider_allowance(request_payload, 2)
+
+    result = invoke(service, request_payload)
+
+    assert result["error_code"] == "PROVIDER_REQUEST_CAP_REACHED"
+    assert len(requests) == 2
+
+
+def test_absent_allowance_defaults_to_six_provider_requests(tmp_path: Path) -> None:
+    responses = [
+        completion_response("busy", status=503),
+        completion_response("busy", status=503),
+        completion_response("not json"),
+        completion_response("busy", status=503),
+        completion_response("busy", status=503),
+        completion_response(completion_content()),
+    ]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    result = invoke(service, request_payload)
+
+    assert result["meta"]["provider_requests"] == 6
+    assert result["meta"]["repair_retry_used"] is True
+    assert len(requests) == 6
+
+
+def test_strict_schema_fallback_counts_as_provider_request(tmp_path: Path) -> None:
+    responses = [
+        completion_response('"strict" schema not supported', status=400),
+        completion_response(completion_content()),
+    ]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    result = invoke(service, request_payload)
+
+    assert result["meta"]["provider_requests"] == 2
+    assert len(requests) == 2
+
+
+def test_repair_and_transport_retries_share_one_allowance(tmp_path: Path) -> None:
+    responses = [
+        completion_response("not json"),
+        completion_response("busy", status=503),
+    ]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+    set_provider_allowance(request_payload, 2)
+
+    result = invoke(service, request_payload)
+
+    assert result["error_code"] == "PROVIDER_REQUEST_CAP_REACHED"
+    assert len(requests) == 2
 
 
 def test_invalid_json_twice_returns_schema_error(tmp_path: Path) -> None:

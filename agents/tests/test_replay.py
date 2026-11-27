@@ -81,6 +81,7 @@ def test_replay_exact_key_hit() -> None:
 
     result = asyncio.run(run())
     assert result["meta"]["provenance"] == "REPLAY"
+    assert result["meta"]["provider_requests"] == 0
     assert result["meta"]["recording"]["origin"] == "hand-authored"
     assert result["meta"]["replay_key"] == REPLAY_KEY
 
