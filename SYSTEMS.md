@@ -1553,6 +1553,55 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Evidence:** Full frontend Vitest: **12 files passed, 56 tests passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed; Vite transformed 54 modules.
 - **Notes:** Worktree clean after verification. No merge to main or push.
 
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge f55812c -->
+
+### C-RES-032 — Courtroom displays agent-specific message fields
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 agent messages)
+- **Evidence:** Test covers Defense `summary`, Prosecutor accepted/rejected/varied counts, and Detective `hypotheses` count using production event field names. Focused Vitest: **1 file passed, 12 tests passed, 0 failed**; typecheck and lint passed.
+
+### C-RES-033 — Live calls without recordings are labeled accurately
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 provenance copy)
+- **Evidence:** The focused test confirms `provenance: LIVE` without `recording` renders “Origin: live model call (no recording)”. Vitest: **1 file passed, 13 tests passed, 0 failed**.
+
+### C-RES-034 — Courtroom renders previous-commit counterfactual details
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 counterfactual event)
+- **Evidence:** Test confirms the previous commit's result, reason, and commit render, without the generic reproduction fallback. Vitest: **1 file passed, 14 tests passed, 0 failed**.
+
+### C-RES-035 — Event transport stops after terminal investigation status
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 stream lifecycle)
+- **Evidence:** Terminal-status test confirms one SSE request, zero polling requests, and no reconnect state after COMPLETED. Vitest: **1 file passed, 3 tests passed, 0 failed**.
+
+### C-RES-036 — Do not infer event provenance
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 provenance integrity)
+- **Evidence:** Absent top-level provenance displays “Provenance not recorded” even when `recording.origin` is `live-recorded`; an explicit RECORDED event keeps its badge. Vitest: **1 file passed, 15 tests passed, 0 failed**.
+
+### C-RES-037 — Four supplied live-recorded responses registered for replay
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (C22)
+- **Evidence:** Four source JSON files copied into their exact role/key paths, schema-validated with `origin=live-recorded`; `KEYS.md` and `required-keys.txt` updated with the supplied keys. Recording and completeness tests: **5 passed, 0 failed**.
+- **Notes:** The two existing hand-authored placeholder JSON files remain and are documented as unregistered examples.
+
+### C-RES-038 — Courtroom displays Detective hypotheses
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 Detective event details)
+- **Evidence:** A production-shaped agent event with count 3 and trial response with H1 renders both the count and full hypothesis text/observation. Focused Vitest: **1 file passed, 15 tests passed, 0 failed**; typecheck and lint passed.
+
+### C-RES-039 — Prosecutor adequacy and Detective experiment prompts are enforced
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (C6 and C5 prompt safeguards)
+- **Evidence:** Prosecutor validator and prompt enforce at least 6 cases, 3 valid and 3 invalid contract-branch cases, plus the existing half-varied rule. Detective prompt and validator require a nonempty request override limited to `path`, `headers`, and `body`; tests cover missing and unknown keys. Focused Prosecutor/Detective/injection tests: **19 passed, 0 failed**.
+
+### C-RES-040 — Seven requested UI and agent fixes verified
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** All requested items complete on `feat/codex-agents`.
+- **Evidence:** Frontend Vitest: **12 files passed, 61 tests passed, 0 failed**; typecheck, lint, and build passed (54 modules). Agent checks: Ruff formatting and lint passed; mypy strict passed (14 source files); pytest **86 passed, 0 failed**.
+- **Notes:** `bash agents/scripts/check.sh` itself was unavailable in this shell; its constituent checks were run directly. No push or merge to `main`.
+
 ## Errors
 
 ### ERR-001 — Docker daemon not running
@@ -2584,6 +2633,129 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** Read and render the object's `statement`, plus `shuffle_seed` when present.
 - **Verification:** Focused Vitest across verdict, split timeline, and counterfactual: **3 files passed, 9 tests passed, 0 failed**; `npm run typecheck` and `npm run lint` passed.
 - **Prevention:** Keep the certificate fixture aligned with the verdict schema and assert both the statement and optional seed.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge f55812c -->
+
+### C-ERR-033 — Courtroom omitted agent-specific event fields
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 agent-message events
+- **Status:** FIXED
+- **Symptom:** Live-shaped agent_message events rendered “No message text was recorded” instead of their role-specific fields. New focused test initially failed: **1 failed, 11 passed**.
+- **Error output:** `Unable to find an element with the text: Reject invalid installment counts before division.`
+- **Root cause:** The renderer only read message/content/text; backend events use `summary` for Defense and accepted/rejected/varied numeric fields for Prosecutor, with a hypothesis count for Detective.
+- **Fix:** Render those backend fields with explicit not-reported fallbacks.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 12 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Keep the agent event test aligned with the production payload written by the backend.
+
+### C-ERR-034 — LIVE call origin lacked a recording-specific label
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 agent-message provenance label
+- **Status:** FIXED
+- **Symptom:** A LIVE agent call without a recording displayed “Origin not recorded.” New focused test initially failed: **1 failed, 12 passed**.
+- **Error output:** `Unable to find an element with the text: Origin: live model call (no recording).`
+- **Root cause:** Origin display did not distinguish a LIVE call with no recording from missing provenance metadata.
+- **Fix:** When the event explicitly reports LIVE and has no recording object, show “live model call (no recording)”.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 13 tests passed, 0 failed**.
+- **Prevention:** Retain a regression test using a LIVE event with no recording.
+
+### C-ERR-035 — PREVIOUS_COMMIT replay events used a different payload shape
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 counterfactual event rendering
+- **Status:** FIXED
+- **Symptom:** The courtroom expected `reproduction_status` on PREVIOUS_COMMIT events and displayed “reproduction not reported”. Regression test initially failed: **1 failed, 13 passed**.
+- **Error output:** `Unable to find an element with the text: /PREVIOUS_COMMIT_PASSES/.`
+- **Root cause:** The previous-commit event carries `result`, `reason`, and `commit`; normal replay events carry `reproduction_status` and `signature`.
+- **Fix:** Render previous-commit events using their actual three fields.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 14 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Keep event fixtures aligned to the backend's distinct counterfactual payload.
+
+### C-ERR-036 — Event stream reconnected after terminal completion
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 live event transport
+- **Status:** FIXED
+- **Symptom:** A completed investigation's SSE response closed and the client kept reconnecting. Regression test initially failed: **1 failed, 2 passed**.
+- **Error output:** `expected 3 to be 1` SSE calls after a terminal COMPLETED event.
+- **Root cause:** The event transport retried every closed stream without inspecting investigation status events.
+- **Fix:** Stop its controller on terminal COMPLETED, FAILED, CANCELLED, or UNRESOLVED status, and suppress follow-up polling/reconnect states after abort.
+- **Verification:** `investigationEvents.test.ts`: **1 file passed, 3 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Retain a terminal-event transport test that asserts exactly one SSE call and no polling.
+
+### C-ERR-037 — Courtroom test inferred recorded provenance from origin
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 provenance test fixture
+- **Status:** FIXED
+- **Symptom:** After removing provenance inference, an older test expecting RECORDED omitted top-level provenance and failed: **1 failed, 14 passed**.
+- **Error output:** `Unable to find an element with the text: /RECORDED · from a real model run/.`
+- **Root cause:** The fixture expected the UI to derive provenance from `recording.origin`, contrary to the API event contract where provenance is an independent optional field.
+- **Fix:** Set `provenance: RECORDED` in that fixture; add a separate absent-provenance regression.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 15 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Fixtures expecting a provenance badge must provide the event's top-level provenance explicitly.
+
+### C-ERR-038 — Recording copy command used a repository-root-relative path from agents/
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C22 live recording import
+- **Status:** FIXED
+- **Symptom:** First copy attempt targeted `agents/recordings/...` while already running inside `agents/`, so no candidate files were copied; the two new tests failed because only 3 JSON fixtures existed and the required keys were absent.
+- **Error output:** `Could not find a part of the path '...time-machine-codex\\agents\\agents\\recordings\\defense\\sha256-16d7...json'.`
+- **Root cause:** Destination paths were written relative to the repository root but the command ran from `agents/`.
+- **Fix:** Re-ran copy and documentation updates relative to the actual working directory.
+- **Verification:** Recording and completeness tests: **5 passed, 0 failed**.
+- **Prevention:** Use paths relative to the command's declared working directory.
+
+### C-ERR-039 — Required replay key file included a UTF-8 BOM
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C22 required recording registry
+- **Status:** FIXED
+- **Symptom:** The replay completeness parser treated the first comment as a malformed key and the registry assertion saw an unexpected first line.
+- **Error output:** `ValueError: Invalid required replay key at ...\\agents\\recordings\\required-keys.txt:1.`
+- **Root cause:** PowerShell `Set-Content -Encoding utf8` wrote a BOM, while the parser only trims whitespace and recognizes `#` at the first character.
+- **Fix:** Rewrote the Markdown and key list as UTF-8 without BOM.
+- **Verification:** Recording and completeness tests: **5 passed, 0 failed**.
+- **Prevention:** Write parser input files without BOM.
+
+### C-ERR-042 — Courtroom only showed the Detective hypothesis count
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 Detective agent message
+- **Status:** FIXED
+- **Symptom:** The agent event's `hypotheses` count appeared, but the actual hypothesis text from the live trial response was absent. Regression test initially failed: **1 failed, 14 passed**.
+- **Error output:** `Unable to find the element with the text: H1 · CalculateInstallment can divide by zero.`
+- **Root cause:** The backend event stores only the hypothesis count; full hypothesis records are served by GET `/trial`.
+- **Fix:** Read the existing trial endpoint and render its hypothesis IDs, text, and observations alongside the event count.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 15 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Keep the Courtroom regression fixture for both the event count and live trial hypothesis details.
+
+### C-ERR-040 — Prosecutor injection fixture did not meet the new branch minimums
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C6 Prosecutor adequacy validation
+- **Status:** FIXED
+- **Symptom:** The full agent suite failed when the Prosecutor injection fixture returned four cases after the validator began requiring six balanced cases.
+- **Error output:** `6 validation errors for ProsecutorResponse` after the service returned `SCHEMA_INVALID_AFTER_RETRY`.
+- **Root cause:** The test provider still emitted three invalid-branch cases and one valid-branch case.
+- **Fix:** Update its deterministic fixture to six cases, three for each branch.
+- **Verification:** Full agent pytest: **86 passed, 0 failed**; Ruff, strict mypy, and format checks passed.
+- **Prevention:** Keep fake Prosecutor responses aligned with the role's minimum adequacy policy.
+
+### C-ERR-041 — Agent check script could not start because Bash is unavailable
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** Agent verification command
+- **Status:** FIXED (checks run directly)
+- **Symptom:** `bash agents/scripts/check.sh` could not launch in this Windows shell.
+- **Error output:** `WSL ... execvpe(/bin/bash) failed: No such file or directory`.
+- **Root cause:** WSL is installed as a shell shim, but the Linux `/bin/bash` executable is unavailable.
+- **Fix:** Ran the script's four commands directly with `uv run` from `agents/`.
+- **Verification:** Ruff format check passed (25 files); Ruff lint passed; mypy strict passed (14 source files); pytest **86 passed, 0 failed**.
+- **Prevention:** On this host, invoke the script's constituent commands directly.
+
+### C-ERR-043 — Prosecutor branch test fixture was still adequate
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C6 adequacy regression test
+- **Status:** FIXED
+- **Symptom:** The new insufficient-branch test did not raise, and the prompt test expected a phrase split across separate lines.
+- **Error output:** `Failed: DID NOT RAISE <class 'agents.prosecutor.SemanticOutputError'>`.
+- **Root cause:** The fixture added two invalid cases to a balanced six-case response, leaving exactly three valid cases; the text assertion looked for `valid and invalid` contiguously.
+- **Fix:** Make the test response contain five invalid cases and one valid case; assert the two branch phrases independently.
+- **Verification:** Focused Prosecutor and Detective tests: **15 passed, 0 failed**; full agent pytest: **86 passed, 0 failed**.
+- **Prevention:** Check the generated case distribution itself when testing branch minimums.
 
 ## Decisions
 
