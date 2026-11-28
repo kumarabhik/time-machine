@@ -1372,6 +1372,16 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-083 — Codex merge 5 (prompt v2 split, INCONCLUSIVE terminal); the worker's prompt versions are configurable
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro (DEC-053).
+- **Outcome:** DONE. Merge of Codex head `8e49065`. RES-081's two findings are closed and U04 is done.
+- **Review:**
+  - `git diff 51fa347^ feat/codex-agents -- agents/prompts/*/v1.md` is empty, so v1 is restored byte for byte. The new rules are in `detective/v2.md` and `prosecutor/v2.md`.
+  - `INCONCLUSIVE` now ends the event stream, with a regression test.
+  - Noted, not a blocker: the service-side Prosecutor and Detective rules apply to every prompt version, so a live call with v1 would be held to rules its prompt never states. The worker will use v2 for live runs.
+- **Checks on the merged tree:** agents `check.sh` **87 passed**; frontend typecheck ok, lint ok, vitest **65 passed, 0 failed**.
+- **Worker:** prompt versions come from `TM_PROMPT_DETECTIVE`, `TM_PROMPT_DEFENSE` and `TM_PROMPT_PROSECUTOR`. Each defaults to v1 (the recordings) and is validated as `<role>/v<n>`. Test first: red (`undefined: promptVersions`), then green, with 8 refused values. Compose passes the three variables; after the rebuild the worker reports `detective/v1 defense/v1 prosecutor/v1 replay`.
+
 ### RES-082 — DEC-058 built (route setup steps), and X06's four demo cases run through the stack: 3 pass, the refund case waits for the user's approval
 - **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
 - **Outcome:** PARTIAL for ERR-047 and X06.
@@ -1629,6 +1639,18 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Outcome:** All requested items complete on `feat/codex-agents`.
 - **Evidence:** Frontend Vitest: **12 files passed, 61 tests passed, 0 failed**; typecheck, lint, and build passed (54 modules). Agent checks: Ruff formatting and lint passed; mypy strict passed (14 source files); pytest **86 passed, 0 failed**.
 - **Notes:** `bash agents/scripts/check.sh` itself was unavailable in this shell; its constituent checks were run directly. No push or merge to `main`.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 91ce3ec -->
+
+### C-RES-041 - Prompt rules moved to version 2
+- Date / Day: 2026-11-28 / calendar Day 4
+- Outcome: DONE.
+- Evidence: The Detective and Prosecutor v1 files' blob hashes exactly match their versions at `51fa347^`. The new experiment-override and branch-minimum rules are in v2 prompts. Prompt tests target v2, and the Detective service accepts detective/v2. Service-side validation remains enforced. Ruff format check: 25 files already formatted; Ruff lint passed; strict mypy passed (14 source files); pytest: 87 passed, 0 failed.
+
+### C-RES-042 - INCONCLUSIVE stops courtroom event reconnects
+- Date / Day: 2026-11-28 / calendar Day 4
+- Outcome: DONE.
+- Evidence: INCONCLUSIVE is treated as terminal and parameterized SSE tests cover COMPLETED, FAILED, CANCELLED, UNRESOLVED, and INCONCLUSIVE. Frontend Vitest: 12 files, 65 passed, 0 failed; typecheck passed; lint passed; production build passed (54 modules).
 
 ## Errors
 
@@ -2784,6 +2806,19 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** Make the test response contain five invalid cases and one valid case; assert the two branch phrases independently.
 - **Verification:** Focused Prosecutor and Detective tests: **15 passed, 0 failed**; full agent pytest: **86 passed, 0 failed**.
 - **Prevention:** Check the generated case distribution itself when testing branch minimums.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 91ce3ec -->
+
+### C-ERR-044 - Terminal-status parameterized test had an extra closing token
+- Date / Day: 2026-11-28 / calendar Day 4
+- Area: U04 SSE terminal reconnect test
+- Status: FIXED
+- Symptom: The initial parameterized terminal-status test did not parse.
+- Error output: `src/api/investigationEvents.test.ts:118:3: Unexpected token`; TypeScript reported `TS1128` at lines 118 and 119.
+- Root cause: The `it.each` callback had an extra closing parenthesis.
+- Fix: Corrected the call closure; the test now covers COMPLETED, FAILED, CANCELLED, UNRESOLVED, and INCONCLUSIVE.
+- Verification: Frontend Vitest: 12 files, 65 passed, 0 failed; typecheck, lint, and production build passed (54 modules).
+- Prevention: Run the focused Vitest and TypeScript checks immediately after editing parameterized test syntax.
 
 ## Decisions
 
