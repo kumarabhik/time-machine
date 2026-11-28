@@ -21,7 +21,13 @@ const eventTypes = new Set<InvestigationEvent['event_type']>([
   'heartbeat',
   'error',
 ])
-const terminalInvestigationStates = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'UNRESOLVED'])
+const terminalInvestigationStates = new Set([
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+  'UNRESOLVED',
+  'INCONCLUSIVE',
+])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
