@@ -32,7 +32,7 @@ type Certificate struct {
 // MITIGATED claims no scope: it names the required checks that did not pass. It names counts
 // only, never a case (a holdout stays sealed).
 func ScopeOf(v Verdict, service, route string) string {
-	where := fmt.Sprintf("service %s, route %s, policy %s v%s", service, route, v.Policy.Name, v.Policy.Version)
+	where := fmt.Sprintf("service %s, route %s, policy %s v%s", service, route, v.Policy.Name, strings.TrimPrefix(v.Policy.Version, "v"))
 	if v.Verdict != Proven && v.Verdict != Mitigated {
 		var open []string
 		for _, name := range v.Policy.RequiredChecks {

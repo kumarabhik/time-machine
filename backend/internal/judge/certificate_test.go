@@ -144,6 +144,13 @@ func TestScope_NamesWhatTheVerdictHoldsIn(t *testing.T) {
 			t.Errorf("a PROVEN scope says the cause is experimentally supported: %q", s)
 		}
 	})
+	t.Run("a policy version already written with a v is not doubled", func(t *testing.T) {
+		r := evaluateWorld(t, createWorld(t, 422), func(in *Input) { in.Policy.Version = "v3.1" })
+		s := ScopeOf(r.Verdict, svc, route)
+		if !strings.Contains(s, "policy full v3.1") || strings.Contains(s, "vv3.1") {
+			t.Errorf("scope = %q", s)
+		}
+	})
 	t.Run("a disclosed weaker policy says so", func(t *testing.T) {
 		r := evaluateWorld(t, createWorld(t, 422), func(in *Input) {
 			in.Policy = PolicyFor(false, "pol_2", "1")
