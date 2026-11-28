@@ -133,7 +133,7 @@ describe('Courtroom U04', () => {
         role: 'defense',
         message: 'Reviewing the candidate patch.',
         recording: { origin: 'live-recorded', model: 'model-x', recorded_at: '2026-11-27T17:33:49Z' },
-      }))
+      }, 'RECORDED'))
       return () => undefined
     })
     render(<App source={source} initialPath="/investigations/inv-fields/courtroom" />)
@@ -198,6 +198,22 @@ describe('Courtroom U04', () => {
     expect(within(log).getByText('Reason: The previous version passed the captured scenario.')).toBeInTheDocument()
     expect(within(log).getByText('Commit: abc123previous')).toBeInTheDocument()
     expect(within(log).queryByText(/reproduction not reported/)).not.toBeInTheDocument()
+  })
+
+  it('does not infer event provenance from a recording origin', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onEvent(testEvent(1, 'agent_message', {
+        role: 'defense',
+        summary: 'A patch summary.',
+        recording: { origin: 'live-recorded' },
+      }))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-no-provenance/courtroom" />)
+
+    expect(await screen.findByText('Provenance not recorded')).toBeInTheDocument()
+    expect(screen.getByText('Origin: live-recorded')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Agent output provenance: RECORDED/)).not.toBeInTheDocument()
   })
 
   it('shows a loading state while the event feed connects', () => {

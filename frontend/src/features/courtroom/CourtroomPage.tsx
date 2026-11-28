@@ -110,7 +110,7 @@ function EventContent({ event }: { event: InvestigationEvent }) {
         ?? (role.toLowerCase() === 'defense' ? textField(payload, 'summary') : undefined)
         ?? 'Agent response recorded.'
       const origin = recordingOrigin(payload)
-      const provenance = event.provenance ?? (origin === 'live-recorded' ? 'RECORDED' : origin ? 'REPLAY' : undefined)
+      const provenance = event.provenance
       const knownOrigin: AgentRecordingOrigin | undefined =
         origin === 'hand-authored' || origin === 'live-recorded' ? origin : undefined
       const recording = isRecord(payload.recording) ? payload.recording : undefined

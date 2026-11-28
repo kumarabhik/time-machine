@@ -686,3 +686,19 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (U04 stream lifecycle)
 - **Evidence:** Terminal-status test confirms one SSE request, zero polling requests, and no reconnect state after COMPLETED. Vitest: **1 file passed, 3 tests passed, 0 failed**.
+
+### C-ERR-037 — Courtroom test inferred recorded provenance from origin
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 provenance test fixture
+- **Status:** FIXED
+- **Symptom:** After removing provenance inference, an older test expecting RECORDED omitted top-level provenance and failed: **1 failed, 14 passed**.
+- **Error output:** `Unable to find an element with the text: /RECORDED · from a real model run/.`
+- **Root cause:** The fixture expected the UI to derive provenance from `recording.origin`, contrary to the API event contract where provenance is an independent optional field.
+- **Fix:** Set `provenance: RECORDED` in that fixture; add a separate absent-provenance regression.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 15 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Fixtures expecting a provenance badge must provide the event's top-level provenance explicitly.
+
+### C-RES-036 — Do not infer event provenance
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 provenance integrity)
+- **Evidence:** Absent top-level provenance displays “Provenance not recorded” even when `recording.origin` is `live-recorded`; an explicit RECORDED event keeps its badge. Vitest: **1 file passed, 15 tests passed, 0 failed**.
