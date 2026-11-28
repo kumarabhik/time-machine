@@ -22,6 +22,13 @@
 - [x] Codex merge 3 (RES-075, `76ddb1a`); scope "vv3.1" fixed. Next Codex prompt is in RES-075 "For Codex".
 - [x] S09 rule 5 (RES-076, DEC-056); J03 ticked.
 - [ ] **Next:** S09 rule 4 report names the mode; ERR-037 proposal (ask before changing the Judge's timeout rule); J09 budget; L01 `/export?format=go`; then a replay-mode G3 run once Codex has the recordings and the prompt fixes (a second live run needs the user's approval).
+- [x] S09 done (RES-077). DEC-057 logged (bonus phase, review checklist).
+- [~] **J09 budget** (design §35.5, DEC-041/052, spec task 6). Steps, each test first:
+  1. `agentclient`: `Call.MaxProviderRequests` (sent as `meta.max_provider_requests`, omitted at 0); `Response.ProviderRequests` (nil when absent). Neither enters the replay or idempotency key.
+  2. Migration 0003: `budget_reservations.resource` allows `provider_requests`.
+  3. New package `internal/budget`: `Reserve` (advisory lock per scope+resource, lease predicate on the job row, sum of non-released + amount ≤ cap, stable ID per key so a retry reuses its row), `Charge` (state used, amount = max(1, used)), `Uncertain` (keeps the whole amount), `Release`. `ErrBudget` names the resource. Tests: concurrency (20 goroutines never exceed the cap), stale token and expired lease refused, retry reuses, refund.
+  4. Wire: Detective (stages.Analyze), Defense, Prosecutor reserve min(6, remaining) of 12 `provider_requests`; exhausted → UNRESOLVED (budget). Defense reserves `patch_attempts` 1 of `max_patch_attempts`.
+  5. Full backend suite, deploy checks, then ROADMAP J09/A09.
 
 **Session 9 (2026-11-27), Kiro on main (DEC-050: Kiro takes over Claude Code's paths):**
 - [x] Rule 0: every `.md` file read.

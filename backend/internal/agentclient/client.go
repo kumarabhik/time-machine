@@ -88,6 +88,10 @@ type Call struct {
 	CandidateHash   string // the patch tree hash for roles that judge a candidate
 	Attempt         int    // 1-3 for the defense; 0 omits it
 	Deadline        time.Duration
+	// MaxProviderRequests is the provider-request allowance the worker reserved for this call
+	// (design §35.5); 0 omits it, which the service reads as 6 (DEC-052). It is not part of the
+	// replay or idempotency key.
+	MaxProviderRequests int
 	// Evidence is labelled and keyed by agentkey; Fields are the role's other request fields
 	// (incident_summary, hypotheses, contract_yaml, ...), sent as-is.
 	Evidence []agentkey.Labeled
@@ -101,6 +105,9 @@ type Response struct {
 	Provenance string          // LIVE | REPLAY
 	Recording  json.RawMessage // set for REPLAY (origin, model, recorded_at, prompt_hash)
 	Body       json.RawMessage // the full validated response
+	// ProviderRequests is how many provider requests the service sent (0 for a replay hit), or
+	// nil when the response does not say; the budget then charges the whole allowance (DEC-052).
+	ProviderRequests *int
 }
 
 // maxDeadline is the contract's upper bound for deadline_ms.
@@ -146,6 +153,9 @@ func (c *Client) Do(ctx context.Context, call Call) (Response, error) {
 	}
 	if call.Attempt > 0 {
 		meta["attempt_number"] = call.Attempt
+	}
+	if call.MaxProviderRequests != 0 {
+		meta["max_provider_requests"] = call.MaxProviderRequests // the schema bounds it to 1-6
 	}
 	req := map[string]any{"role": call.Role, "meta": meta}
 	for k, v := range call.Fields {
@@ -199,9 +209,10 @@ func (c *Client) check(raw []byte, call Call, key string) (Response, error) {
 		Message   string `json:"message"`
 		Role      string `json:"role"`
 		Meta      struct {
-			Provenance string          `json:"provenance"`
-			ReplayKey  string          `json:"replay_key"`
-			Recording  json.RawMessage `json:"recording"`
+			Provenance       string          `json:"provenance"`
+			ReplayKey        string          `json:"replay_key"`
+			Recording        json.RawMessage `json:"recording"`
+			ProviderRequests *int            `json:"provider_requests"`
 		} `json:"meta"`
 	}
 	if err := json.Unmarshal(raw, &probe); err != nil {
@@ -219,5 +230,6 @@ func (c *Client) check(raw []byte, call Call, key string) (Response, error) {
 	case probe.Meta.Provenance != wantProv:
 		return Response{}, fmt.Errorf("%w: provenance %s in %s mode", ErrWrongAnswer, probe.Meta.Provenance, call.LLMMode)
 	}
-	return Response{Role: probe.Role, ReplayKey: key, Provenance: probe.Meta.Provenance, Recording: probe.Meta.Recording, Body: raw}, nil
+	return Response{Role: probe.Role, ReplayKey: key, Provenance: probe.Meta.Provenance, Recording: probe.Meta.Recording, Body: raw,
+		ProviderRequests: probe.Meta.ProviderRequests}, nil
 }
