@@ -1332,6 +1332,15 @@ These are the important decisions already made in design doc v3.0. They are the 
   - Full backend `go test -count=1 ./...` with both databases: 28 of 30 packages ok on the first run. `httpapi` `TestNotYetBuiltEndpointsSay501` used `/trial` as its unbuilt example; it now uses `/export?format=go` (same assertion). `artifact` failed under load (ERR-044, fixed). Both re-run ok. `go vet ./...` clean, `gofmt -l` clean. Afterwards, the changed and failed packages in full together (`httpapi`, `artifact`, `runview`, `stages`, `trial`, both databases): **5 of 5 ok**.
 - **For Codex:** the three endpoints are live; the split timeline, counterfactual and verdict pages can drop their 501 handling for them.
 
+### RES-073 — J10: the certificate states the repeat policy and repeat 3's seed; the passing repeat check says what it cannot detect
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
+- **Outcome:** DONE (design §35.3, DEC-039, DEC-055).
+- **Contract first (`b3d8c40`):** `verdict.schema.json` `$defs/RepeatPolicy` (repeats, detects_failure_rate_at_least, confidence, independence_assumed, case_order `rotated per repeat`, optional shuffle_seed as a decimal string, statement), optional `repeat_policy` on the Certificate. `contracts/validate.py` 1 positive and 5 negative checks: **63 passed, 0 failed**. Generated clients unchanged (openapi types the certificate as a plain object).
+- **Code:** `judge.RepeatPolicyOf(seed *uint64)`, `judge.RepeatStatement`, `CertificateOf(v, svc, route, *RepeatPolicy)`. The verify stage passes a policy only when cases ran (a policy-rejected patch's certificate has none). The seed comes from an optional `trial.SeedReporter` on the case runner; `caserun.Runner` implements it with the same `ShuffleSeed` its repeat-3 order uses. A runner without it gets a policy that names no seed. The `deterministic_repeats` PASS detail now ends with the §35.3 sentence. README carries the sentence; design §35.3 has an "As built" note.
+- **Evidence (test first):** red was a compile failure (`undefined: RepeatPolicyOf`, `RepeatStatement`, too many arguments to `CertificateOf`). Green, from `backend/` with `TM_TEST_DATABASE_URL`: judge **84 passed, 0 failed** top-level (210 subtests), trial **71 passed, 0 failed** (112 subtests), caserun **7 passed, 3 skipped** (Docker tests need `TM_SANDBOX_DATABASE_URL`), 13 subtests. `gofmt -l` clean, `go vet` clean on judge, trial, caserun, httpapi.
+- **Not run:** `staticcheck` (not installed on this machine), `-race` (ERR-004).
+- **For Codex:** `VerdictPage.tsx` reads `certificate.repeat_policy` as a string; it is an object. Show `repeat_policy.statement`, and `shuffle_seed` when present.
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
 ### C-RES-015 — U07/U08/U10 counterfactual, accessible labels, and plain-English verdict screens
@@ -3138,6 +3147,16 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** all 33 P2 items are in scope for the hackathon, in this order: the DEC-045 lists first (Kiro: P2-01, P2-03, P2-08, P2-28, P2-05, P2-09, P2-24; Codex: P2-02, P2-07, P2-17), then the rest in ROADMAP order. v1 and G3 still come first (DEC-045 hard stop), and the PLAN merge rule still holds for the submission: a bonus item that breaks the full demo 3× is reverted for the submission.
 - **Consequence:** Kiro's estimate (2026-11-28, not measured) is about 50–55 h for the rest of v1; the design's own P2 estimates add up to more than 30 days, so not every item will land before Dec 4. Unfinished items stay on the roadmap, and the README lists only what was built and measured (PD-36).
 - **Affects:** ROADMAP P2, PLAN_10_DAYS Days 9–10, DEC-045
+
+### DEC-055 — The repeat policy states 63.2%, not the design's 63%
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** Agent/Judge reporting (no verdict rule changes)
+- **Decided by:** agent (Kiro); reported to the user, reversible
+- **Status:** ACCEPTED, pending the user's objection
+- **Context:** Design §35.3 gives `detects_failure_rate_at_least: 0.63` and the sentence "at least 63% of runs". The exact threshold for 3 independent repeats at 95% is 1 − 0.05^(1/3) = 0.6316. At p = 0.63 the detection probability is 1 − 0.37³ = 94.9%, below the stated 95%.
+- **Options:** (a) keep 0.63 as written, a claim that is slightly false; (b) 0.632, the smallest 3-decimal rate that is truly detected at 95% (95.02%); (c) say 64%.
+- **Decision:** (b). `judge.RepeatPolicyOf` computes it and rounds up; a test checks that the stated rate reaches 95% and 0.001 less does not. The certificate also carries `shuffle_seed` (a decimal string, because a uint64 does not survive a float64 JSON reader) and the sentence as `statement`. The policy is present only when cases ran.
+- **Affects:** design §35.3 (As built note), README, `contracts/verdict.schema.json`, `judge/repeat_policy.go`, Codex's VerdictPage (reads the policy as a string today)
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 

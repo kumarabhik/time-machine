@@ -4,13 +4,18 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-27 (session 9) · calendar Day 3 of 10, work at plan Day 5–6 · Phase: v1 · Design **v3.2** (§35)
+**Last updated:** 2026-11-28 (session 10) · calendar Day 4 of 10, work at plan Day 6–7 · Phase: v1 · Design **v3.2** (§35)
 **Updated by:** Kiro (owns this file since DEC-050)
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
 ---
 
 ## Now
+
+**Session 10 (2026-11-28, after a compaction), Kiro on main:**
+- [x] Rule 0 re-read: AGENTS, WHAT_AM_I_DOING_NOW, ROADMAP, PLAN_10_DAYS, docs/WORK_SPLIT, the spec's tasks.md, design §35 in full. SYSTEMS.md and the rest of the design doc were read earlier this session and only checked for the latest entries.
+- [x] **J10 `repeat_policy`** done (RES-073, DEC-055: 63.2%, not 63%). Contract `b3d8c40`. For Codex: VerdictPage reads `repeat_policy` as a string; it is an object with `statement`.
+- [ ] Next: S09 rule 5 needs a user decision first (which measured runs feed the estimate; see the question in the session reply). Then ERR-037 proposal, J09, L01.
 
 **Session 9 (2026-11-27), Kiro on main (DEC-050: Kiro takes over Claude Code's paths):**
 - [x] Rule 0: every `.md` file read.
