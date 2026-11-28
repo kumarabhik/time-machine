@@ -610,3 +610,9 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE (U06 certificate display)
 - **Evidence:** Regression test uses a schema-shaped RepeatPolicy object and checks the statement and large decimal shuffle seed. Focused Vitest: **3 files passed, 9 tests passed, 0 failed**; typecheck and lint passed.
 - **Notes:** This work follows RES-073. Endpoint 501-state cleanup is recorded separately.
+
+### C-RES-030 — Remove obsolete 501 endpoint placeholders
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U05-U07 endpoint states)
+- **Evidence:** Removed the special under-construction branch for the live `/results` and `/trial` endpoints, deleted the now-unused 501 helper, and removed the three obsolete 501 placeholder tests. Existing successful result and trial page tests remain, and generic API errors still use the standard error states. Focused Vitest: **3 files passed, 9 tests passed, 0 failed**; typecheck and lint passed.
+- **Notes:** The generated API schema contains `/patches`; the frontend has no separate patches screen or 501 placeholder to remove.

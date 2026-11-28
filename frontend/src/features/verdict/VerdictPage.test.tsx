@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../../App'
-import { ApiRequestError, fixtureSource } from '../../api/source'
+import { fixtureSource } from '../../api/source'
 
 describe('verdict report screen (U10)', () => {
   it('uses plain-English copy and does not turn a fixture into a success claim', async () => {
@@ -140,19 +140,4 @@ describe('verdict report screen (U10)', () => {
     expect(await screen.findByText(/rejected cases are unavailable: trial endpoint unavailable/i)).toBeInTheDocument()
   })
 
-  it('explains that trial details are under construction when /trial returns 501', async () => {
-    const source = fixtureSource()
-    render(
-      <App
-        source={{
-          ...source,
-          getTrial: async () => { throw new ApiRequestError(501, 'NOT_IMPLEMENTED', 'not implemented yet') },
-        }}
-        initialPath="/investigations/inv_fixture_zero_installments/verdict"
-      />,
-    )
-
-    expect(await screen.findByText('Not available yet: the backend endpoint is still being built.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Not judged yet' })).toBeInTheDocument()
-  })
 })

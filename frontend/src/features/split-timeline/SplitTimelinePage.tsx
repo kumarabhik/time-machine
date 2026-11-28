@@ -1,11 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 
 import { useDataSource } from '../../api/dataSourceCtx'
-import {
-  endpointUnderConstructionMessage,
-  isEndpointUnderConstruction,
-  type ResultsBundle,
-} from '../../api/source'
+import type { ResultsBundle } from '../../api/source'
 import { useAsync } from '../../api/useAsync'
 import { Empty, ErrorState, Loading } from '../../components/States'
 import { shortSha } from '../../lib/format'
@@ -23,13 +19,7 @@ export function SplitTimelinePage() {
   const state = useAsync(() => source.getResults(id), [source, id])
 
   if (state.status === 'loading') return <Loading what="split timeline results" />
-  if (state.status === 'error') {
-    return isEndpointUnderConstruction(state.error) ? (
-      <p role="status" className="courtroom-panel p-4 text-sm text-parchment-dim">
-        {endpointUnderConstructionMessage}
-      </p>
-    ) : <ErrorState error={state.error} />
-  }
+  if (state.status === 'error') return <ErrorState error={state.error} />
   if (state.data.runs.length === 0) return <Empty>No original or patched runs are available.</Empty>
 
   return (
