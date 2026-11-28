@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,26 +19,32 @@ import (
 //     includes the image build, the slot starts and the quiet periods.
 //   - Before any: the longest run measured so far × the runs the attempt needs ÷ the sandboxes.
 //
-// Both add the agent deadline.
+// Both add the agent deadline. A stored value is a measurement only if it is a non-negative
+// integer number of milliseconds; anything else (a string, a fraction, a negative number from a
+// clock that went backwards) is skipped, never trusted. The arithmetic saturates, so a huge
+// measurement can never overflow into a small estimate that lets an attempt start.
 func (d *Deps) attemptEstimate(ctx context.Context, e *env) (est time.Duration, basis string, ok bool, err error) {
 	if e.inv.StartedAt == nil {
 		return 0, "", false, nil
 	}
 	deadline := d.cfg.Agent.Deadline
-	var verifyMS int64
-	err = d.cfg.Pool.QueryRow(ctx, `SELECT (payload->>'verify_ms')::bigint FROM investigation_events
-		WHERE investigation_id = $1 AND event_type = 'verdict' AND payload ? 'verify_ms' ORDER BY sequence DESC LIMIT 1`, e.id).Scan(&verifyMS)
+	const validMS = `(CASE WHEN jsonb_typeof(%[1]s) = 'number' THEN (%[1]s)::numeric END) >= 0
+		AND (CASE WHEN jsonb_typeof(%[1]s) = 'number' THEN (%[1]s)::numeric END) = trunc(CASE WHEN jsonb_typeof(%[1]s) = 'number' THEN (%[1]s)::numeric END)`
+	var verifyMS *float64
+	err = d.cfg.Pool.QueryRow(ctx, `SELECT (payload->>'verify_ms')::float8 FROM investigation_events
+		WHERE investigation_id = $1 AND event_type = 'verdict' AND `+fmt.Sprintf(validMS, "payload->'verify_ms'")+`
+		ORDER BY sequence DESC LIMIT 1`, e.id).Scan(&verifyMS)
 	switch {
-	case err == nil:
-		verify := time.Duration(verifyMS) * time.Millisecond
-		return verify + deadline, fmt.Sprintf("the previous verify stage took %s, plus the %s agent deadline", verify, deadline), true, nil
-	case !errors.Is(err, pgx.ErrNoRows):
+	case err == nil && verifyMS != nil:
+		verify := saturatingMS(*verifyMS)
+		return saturatingAdd(verify, deadline), fmt.Sprintf("the previous verify stage took %s, plus the %s agent deadline", verify, deadline), true, nil
+	case err != nil && !errors.Is(err, pgx.ErrNoRows):
 		return 0, "", false, fmt.Errorf("trial: previous verify duration: %w", err)
 	}
 
-	var maxMS *int64
-	if err := d.cfg.Pool.QueryRow(ctx, `SELECT max((sr.outcome->>'duration_ms')::bigint) FROM sandbox_runs sr
-		JOIN replay_manifests rm ON rm.id = sr.manifest_id WHERE rm.investigation_id = $1 AND sr.outcome ? 'duration_ms'`, e.id).Scan(&maxMS); err != nil {
+	var maxMS *float64
+	if err := d.cfg.Pool.QueryRow(ctx, `SELECT max((sr.outcome->>'duration_ms')::float8) FROM sandbox_runs sr
+		JOIN replay_manifests rm ON rm.id = sr.manifest_id WHERE rm.investigation_id = $1 AND `+fmt.Sprintf(validMS, "sr.outcome->'duration_ms'"), e.id).Scan(&maxMS); err != nil {
 		return 0, "", false, fmt.Errorf("trial: longest measured run: %w", err)
 	}
 	if maxMS == nil {
@@ -54,10 +61,27 @@ func (d *Deps) attemptEstimate(ctx context.Context, e *env) (est time.Duration, 
 	}
 	runs := (1 + in.protected.Len() + adversarial + in.holdout.Len()) * judge.RepeatsPerCase
 	perSandbox := (runs + d.cfg.Caps.Sandboxes - 1) / d.cfg.Caps.Sandboxes
-	longest := time.Duration(*maxMS) * time.Millisecond
-	est = time.Duration(perSandbox)*longest + deadline
+	longest := saturatingMS(*maxMS)
+	est = saturatingAdd(saturatingMS(float64(perSandbox)**maxMS), deadline)
 	return est, fmt.Sprintf("%d runs on %d sandboxes at the longest measured run of %s, plus the %s agent deadline",
 		runs, d.cfg.Caps.Sandboxes, longest, deadline), true, nil
+}
+
+// saturatingMS turns milliseconds into a Duration, capped at the largest Duration.
+func saturatingMS(ms float64) time.Duration {
+	ns := ms * float64(time.Millisecond)
+	if ns >= float64(math.MaxInt64) {
+		return time.Duration(math.MaxInt64)
+	}
+	return time.Duration(ns)
+}
+
+// saturatingAdd adds two non-negative Durations, capped at the largest Duration.
+func saturatingAdd(a, b time.Duration) time.Duration {
+	if a > time.Duration(math.MaxInt64)-b {
+		return time.Duration(math.MaxInt64)
+	}
+	return a + b
 }
 
 // attemptDoesNotFit reports, with the reason, an attempt whose estimate exceeds what is left of
