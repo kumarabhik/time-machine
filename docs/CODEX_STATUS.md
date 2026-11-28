@@ -746,3 +746,47 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (U04 Detective event details)
 - **Evidence:** A production-shaped agent event with count 3 and trial response with H1 renders both the count and full hypothesis text/observation. Focused Vitest: **1 file passed, 15 tests passed, 0 failed**; typecheck and lint passed.
+
+### C-ERR-040 — Prosecutor injection fixture did not meet the new branch minimums
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C6 Prosecutor adequacy validation
+- **Status:** FIXED
+- **Symptom:** The full agent suite failed when the Prosecutor injection fixture returned four cases after the validator began requiring six balanced cases.
+- **Error output:** `6 validation errors for ProsecutorResponse` after the service returned `SCHEMA_INVALID_AFTER_RETRY`.
+- **Root cause:** The test provider still emitted three invalid-branch cases and one valid-branch case.
+- **Fix:** Update its deterministic fixture to six cases, three for each branch.
+- **Verification:** Full agent pytest: **86 passed, 0 failed**; Ruff, strict mypy, and format checks passed.
+- **Prevention:** Keep fake Prosecutor responses aligned with the role's minimum adequacy policy.
+
+### C-ERR-041 — Agent check script could not start because Bash is unavailable
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** Agent verification command
+- **Status:** FIXED (checks run directly)
+- **Symptom:** `bash agents/scripts/check.sh` could not launch in this Windows shell.
+- **Error output:** `WSL ... execvpe(/bin/bash) failed: No such file or directory`.
+- **Root cause:** WSL is installed as a shell shim, but the Linux `/bin/bash` executable is unavailable.
+- **Fix:** Ran the script's four commands directly with `uv run` from `agents/`.
+- **Verification:** Ruff format check passed (25 files); Ruff lint passed; mypy strict passed (14 source files); pytest **86 passed, 0 failed**.
+- **Prevention:** On this host, invoke the script's constituent commands directly.
+
+### C-ERR-043 — Prosecutor branch test fixture was still adequate
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C6 adequacy regression test
+- **Status:** FIXED
+- **Symptom:** The new insufficient-branch test did not raise, and the prompt test expected a phrase split across separate lines.
+- **Error output:** `Failed: DID NOT RAISE <class 'agents.prosecutor.SemanticOutputError'>`.
+- **Root cause:** The fixture added two invalid cases to a balanced six-case response, leaving exactly three valid cases; the text assertion looked for `valid and invalid` contiguously.
+- **Fix:** Make the test response contain five invalid cases and one valid case; assert the two branch phrases independently.
+- **Verification:** Focused Prosecutor and Detective tests: **15 passed, 0 failed**; full agent pytest: **86 passed, 0 failed**.
+- **Prevention:** Check the generated case distribution itself when testing branch minimums.
+
+### C-RES-039 — Prosecutor adequacy and Detective experiment prompts are enforced
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (C6 and C5 prompt safeguards)
+- **Evidence:** Prosecutor validator and prompt enforce at least 6 cases, 3 valid and 3 invalid contract-branch cases, plus the existing half-varied rule. Detective prompt and validator require a nonempty request override limited to `path`, `headers`, and `body`; tests cover missing and unknown keys. Focused Prosecutor/Detective/injection tests: **19 passed, 0 failed**.
+
+### C-RES-040 — Seven requested UI and agent fixes verified
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** All requested items complete on `feat/codex-agents`.
+- **Evidence:** Frontend Vitest: **12 files passed, 61 tests passed, 0 failed**; typecheck, lint, and build passed (54 modules). Agent checks: Ruff formatting and lint passed; mypy strict passed (14 source files); pytest **86 passed, 0 failed**.
+- **Notes:** `bash agents/scripts/check.sh` itself was unavailable in this shell; its constituent checks were run directly. No push or merge to `main`.

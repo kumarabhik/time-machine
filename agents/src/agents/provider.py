@@ -145,7 +145,11 @@ class FakeProvider:
                     "observation": "The request contains evidence to investigate.",
                     "evidence": [evidence_id],
                     "contradicting_evidence": [],
-                    "experiment": {"change": "No change", "predicted_outcome": "No change"},
+                    "experiment": {
+                        "change": "Set installments to a valid value.",
+                        "predicted_outcome": "The request should be accepted without a panic.",
+                        "request_override": {"body": {"installments": 1}},
+                    },
                     "status": "SUSPECTED",
                 }
             ]
