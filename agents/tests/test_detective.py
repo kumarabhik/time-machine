@@ -103,16 +103,24 @@ def test_detective_requires_known_request_override_fields(override: object) -> N
 
 
 def test_detective_prompt_requires_machine_runnable_json_merge_patch_overrides() -> None:
-    prompt = Path(__file__).parents[1] / "prompts" / "detective" / "v1.md"
+    prompt = Path(__file__).parents[1] / "prompts" / "detective" / "v2.md"
     text = " ".join(prompt.read_text(encoding="utf-8").lower().split())
     assert "experiment.request_override" in text
     assert "json merge patch" in text
     assert "unknown keys are refused" in text
 
 
-def test_detective_rejects_unsupported_prompt_version() -> None:
+def test_detective_v2_prompt_version_is_supported() -> None:
     payload = request_payload()
     payload["meta"]["prompt_version"] = "detective/v2"
+    response = asyncio.run(AgentService(FakeProvider()).invoke("detective", payload))
+    assert response["role"] == "detective"
+    assert response["meta"]["provenance"] == "LIVE"
+
+
+def test_detective_rejects_unsupported_prompt_version() -> None:
+    payload = request_payload()
+    payload["meta"]["prompt_version"] = "detective/v3"
     response = asyncio.run(AgentService(FakeProvider()).invoke("detective", payload))
     assert response["error_code"] == "PROVIDER_UNAVAILABLE"
     assert "not configured" in response["message"]

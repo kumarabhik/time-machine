@@ -189,7 +189,7 @@ def test_unexpected_case_expectation_field_fails_generated_schema() -> None:
 def test_prompt_is_versioned_and_forbids_generated_code() -> None:
     from pathlib import Path
 
-    prompt = Path(__file__).parents[1] / "prompts" / "prosecutor" / "v1.md"
+    prompt = Path(__file__).parents[1] / "prompts" / "prosecutor" / "v2.md"
     text = " ".join(prompt.read_text(encoding="utf-8").lower().split())
     assert "declarative http cases only" in text
     assert "at least half" in text
