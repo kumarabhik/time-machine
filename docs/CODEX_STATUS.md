@@ -497,6 +497,23 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` â†’ **1 file passed, 10 tests passed, 0 failed**.
 - **Prevention:** Check the installed package's supported CLI flags before adding worker options.
 
+### C-ERR-026 — Long docket deployment value has no wrapping or title
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Docket layout / U02
+- **Status:** FIXED
+- **Symptom:** New regression test for `deploy_e2e_1795800812` failed before the layout fix: **1 failed, 5 passed**.
+- **Error output:** `Expected the element to have attribute: title="deploy_e2e_1795800812"; Received: null`.
+- **Root cause:** The deployment value had no wrapping rule, constrained grid cell, or full-value title.
+- **Fix:** Constrained the deployment cell with `min-w-0`, allowed word breaks, and added the complete ID as `title`.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/docket/DocketPage.test.tsx` â†’ **1 file passed, 6 tests passed, 0 failed**.
+- **Prevention:** Keep the long-ID regression assertion for both title and wrapping classes.
+
+### C-RES-025 — Docket long deployment IDs stay within their column
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI layout; browser check pending)
+- **Evidence:** `npm test -- --run --maxWorkers=1 src/features/docket/DocketPage.test.tsx` â†’ **1 file passed, 6 tests passed, 0 failed**. The regression test checks `deploy_e2e_1795800812` for an explicit title, `break-all` and a constrained parent column.
+- **Notes:** Tested with the live-shaped deployment ID `deploy_e2e_1795800812`.
+
 ### C-RES-024 â€” U04 renders backend investigation event payloads
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (UI rendering; browser check pending)

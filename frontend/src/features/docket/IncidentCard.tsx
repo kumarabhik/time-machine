@@ -50,9 +50,11 @@ export function IncidentCard({ incident }: { incident: Incident }) {
             {shortSha(incident.commit_sha)}
           </dd>
         </div>
-        <div>
+        <div className="min-w-0">
           <dt className="text-xs uppercase tracking-wide text-parchment-dim">Deployment</dt>
-          <dd className="font-mono">{incident.last_seen_deployment_id ?? '—'}</dd>
+          <dd className="break-all font-mono" title={incident.last_seen_deployment_id ?? undefined}>
+            {incident.last_seen_deployment_id ?? '—'}
+          </dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-parchment-dim">Occurrences</dt>

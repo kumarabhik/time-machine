@@ -26,6 +26,17 @@ describe('Docket (U02)', () => {
     expect(c.getByText(formatUtc(base.first_seen))).toBeInTheDocument()
   })
 
+  it('keeps long deployment IDs inside their column and exposes the full value in the title', async () => {
+    const deploymentId = 'deploy_e2e_1795800812'
+    render(<App source={withIncidents([{ ...base, last_seen_deployment_id: deploymentId }])} initialPath="/" />)
+
+    const card = await screen.findByRole('article', { name: base.error_type })
+    const deployment = within(card).getByText(deploymentId)
+    expect(deployment).toHaveAttribute('title', deploymentId)
+    expect(deployment).toHaveClass('break-all')
+    expect(deployment.parentElement).toHaveClass('min-w-0')
+  })
+
   it('shows fidelity with an icon AND a word (never color alone)', async () => {
     render(<App source={fixtureSource()} initialPath="/" />)
     expect(await screen.findAllByText('Faithful replay')).not.toHaveLength(0)
