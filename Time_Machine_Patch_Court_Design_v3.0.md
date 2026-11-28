@@ -3582,6 +3582,8 @@ P(\text{detect}) = 1 - (1 - p)^{n} \quad \text{(independent runs)},
 - **Independence caveat.** Repeats on the same build seconds apart are not independent for scheduler-dependent races, so the real power for races is lower than the table. The Go race detector does not run in the sandbox in v1. Repeated trials with reproduction rates are [P2] (P2-08).
 - A disagreeing case is reported with counts ("failed 1 of 3"), never as a rate.
 
+**As built (2026-11-28, DEC-055):** the stated rate is **0.632** (63.2%), not 0.63. The exact threshold is 1 − 0.05^(1/3) = 0.6316; at p = 0.63, 3 repeats detect a failure only 94.9% of the time, so the value is rounded up to 3 decimals. The certificate's `repeat_policy` also carries `shuffle_seed` (a decimal string; the seed is a uint64) and `statement` (the sentence above, with 63.2%). It is present only when cases ran. The `deterministic_repeats` PASS detail carries the same sentence.
+
 ### 35.4 Reporting measured results honestly (N-3)
 
 - **Rates are k of n with an exact interval.** Report every rate as k of n with a two-sided 95% Clopper–Pearson interval. With zero events:

@@ -60,11 +60,12 @@ func emptySetHash() (string, error) {
 
 // writeVerdict stores the Judge's verdict in the caller's transaction: the policy, the verdict
 // document with `scope` and `certificate`, validated as a whole (R6.15, DEC-046), the
-// investigation's dimensions, a ledger entry and the verdict event.
-func (d *Deps) writeVerdict(ctx context.Context, tx pgx.Tx, e *env, res judge.Result) error {
+// investigation's dimensions, a ledger entry and the verdict event. repeats is the repeat policy
+// of the cases that ran, nil when nothing ran (J10).
+func (d *Deps) writeVerdict(ctx context.Context, tx pgx.Tx, e *env, res judge.Result, repeats *judge.RepeatPolicy) error {
 	v := res.Verdict
 	scope := judge.ScopeOf(v, e.inv.Service, e.m.Contract.Route)
-	cert := judge.CertificateOf(v, e.inv.Service, e.m.Contract.Route)
+	cert := judge.CertificateOf(v, e.inv.Service, e.m.Contract.Route, repeats)
 	full, err := d.docs.MarshalStored(v, scope, cert)
 	if err != nil {
 		return fmt.Errorf("trial: the verdict document is invalid: %w", err)

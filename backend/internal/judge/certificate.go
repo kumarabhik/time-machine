@@ -24,6 +24,7 @@ type Certificate struct {
 	ProductionDeployment string                   `json:"production_deployment"`
 	Hashes               map[string]*string       `json:"hashes"`
 	HumanDecision        string                   `json:"human_decision"`
+	RepeatPolicy         *RepeatPolicy            `json:"repeat_policy,omitempty"`
 	IssuedAt             time.Time                `json:"issued_at"`
 }
 
@@ -54,8 +55,9 @@ func ScopeOf(v Verdict, service, route string) string {
 		v.Verdict, where, v.Counts.Protected.Total, v.Counts.AdversarialAccepted.Total, holdouts, RepeatsPerCase, cause)
 }
 
-// CertificateOf builds the certificate of a verdict document.
-func CertificateOf(v Verdict, service, route string) Certificate {
+// CertificateOf builds the certificate of a verdict document. repeats is the repeat policy of the
+// cases that ran, or nil when none ran (a patch rejected before the sandbox).
+func CertificateOf(v Verdict, service, route string, repeats *RepeatPolicy) Certificate {
 	checks := make(map[CheckName]CheckState, len(v.Checks))
 	for name, c := range v.Checks {
 		checks[name] = c.State.Effective()
@@ -75,6 +77,6 @@ func CertificateOf(v Verdict, service, route string) Certificate {
 			"manifest": &manifest, "contract": &contract, "test_set": &testSet,
 			"patch": v.Hashes.PatchHash, "tree": v.Hashes.TreeHash, "image": v.Hashes.ImageDigest,
 		},
-		HumanDecision: v.Dimensions.HumanDecision, IssuedAt: v.IssuedAt,
+		HumanDecision: v.Dimensions.HumanDecision, RepeatPolicy: repeats, IssuedAt: v.IssuedAt,
 	}
 }

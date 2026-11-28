@@ -193,7 +193,7 @@ func Evaluate(in Input) Result {
 	case !anyRun:
 		set(DeterministicRepeats, Missing, "no repeats ran")
 	default:
-		set(DeterministicRepeats, Pass, "every case gave one state in every repeat")
+		set(DeterministicRepeats, Pass, "every case gave one state in every repeat. %s", RepeatStatement)
 	}
 	if slices.Contains(in.Hypotheses, "EXPERIMENTALLY_SUPPORTED") {
 		set(CauseExperimentallySupported, Pass, "a hypothesis is experimentally supported")

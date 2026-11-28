@@ -177,11 +177,15 @@ func (r *Runner) order(req trial.RunRequest, rep int) []int {
 			idx[i], idx[j] = idx[j], idx[i]
 		}
 	case 3:
-		seed := ShuffleSeed(req.Lease.InvestigationID)
+		seed := r.ShuffleSeed(req.Lease.InvestigationID)
 		rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)).Shuffle(len(idx), func(i, j int) { idx[i], idx[j] = idx[j], idx[i] })
 	}
 	return idx
 }
+
+// ShuffleSeed implements trial.SeedReporter: the seed repeat 3 of the investigation is ordered
+// with, which the certificate records (J10).
+func (r *Runner) ShuffleSeed(investigationID string) uint64 { return ShuffleSeed(investigationID) }
 
 // repeatOnSlots runs one repeat: slot k takes every slots-th case of the order and runs them on
 // one sandbox. A slot whose app died is replaced, and the case is run on the new one.

@@ -24,7 +24,7 @@ func TestMarshalStored_ValidatesTheWholeStoredDocument(t *testing.T) {
 	v := evaluateWorld(t, createWorld(t, 422), nil).Verdict
 
 	t.Run("scope and certificate are stored and the whole document validates", func(t *testing.T) {
-		b, err := dv.MarshalStored(v, ScopeOf(v, svc, route), CertificateOf(v, svc, route))
+		b, err := dv.MarshalStored(v, ScopeOf(v, svc, route), CertificateOf(v, svc, route, nil))
 		if err != nil {
 			t.Fatalf("MarshalStored: %v", err)
 		}
@@ -46,12 +46,12 @@ func TestMarshalStored_ValidatesTheWholeStoredDocument(t *testing.T) {
 		}
 	})
 	t.Run("an empty scope is refused", func(t *testing.T) {
-		if _, err := dv.MarshalStored(v, "", CertificateOf(v, svc, route)); err == nil {
+		if _, err := dv.MarshalStored(v, "", CertificateOf(v, svc, route, nil)); err == nil {
 			t.Error("an empty scope must fail the schema")
 		}
 	})
 	t.Run("a certificate claiming a production deployment is refused", func(t *testing.T) {
-		c := CertificateOf(v, svc, route)
+		c := CertificateOf(v, svc, route, nil)
 		c.ProductionDeployment = "performed"
 		if _, err := dv.MarshalStored(v, ScopeOf(v, svc, route), c); err == nil {
 			t.Error("the certificate must never claim a production deployment")
@@ -60,13 +60,13 @@ func TestMarshalStored_ValidatesTheWholeStoredDocument(t *testing.T) {
 	t.Run("an invalid Judge document is refused", func(t *testing.T) {
 		bad := v
 		bad.Verdict = "MAYBE"
-		if _, err := dv.MarshalStored(bad, ScopeOf(v, svc, route), CertificateOf(v, svc, route)); err == nil {
+		if _, err := dv.MarshalStored(bad, ScopeOf(v, svc, route), CertificateOf(v, svc, route, nil)); err == nil {
 			t.Error("an invalid verdict value must fail the schema")
 		}
 	})
 	t.Run("no validator fails closed", func(t *testing.T) {
 		var none *DocumentValidator
-		if _, err := none.MarshalStored(v, "scope", CertificateOf(v, svc, route)); err == nil {
+		if _, err := none.MarshalStored(v, "scope", CertificateOf(v, svc, route, nil)); err == nil {
 			t.Error("a nil validator must refuse")
 		}
 	})
