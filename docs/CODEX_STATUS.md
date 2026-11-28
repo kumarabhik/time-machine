@@ -790,3 +790,23 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** All requested items complete on `feat/codex-agents`.
 - **Evidence:** Frontend Vitest: **12 files passed, 61 tests passed, 0 failed**; typecheck, lint, and build passed (54 modules). Agent checks: Ruff formatting and lint passed; mypy strict passed (14 source files); pytest **86 passed, 0 failed**.
 - **Notes:** `bash agents/scripts/check.sh` itself was unavailable in this shell; its constituent checks were run directly. No push or merge to `main`.
+
+### C-ERR-044 - Terminal-status parameterized test had an extra closing token
+- Date / Day: 2026-11-28 / calendar Day 4
+- Area: U04 SSE terminal reconnect test
+- Status: FIXED
+- Symptom: The initial parameterized terminal-status test did not parse.
+- Error output: `src/api/investigationEvents.test.ts:118:3: Unexpected token`; TypeScript reported `TS1128` at lines 118 and 119.
+- Root cause: The `it.each` callback had an extra closing parenthesis.
+- Fix: Corrected the call closure; the test now covers COMPLETED, FAILED, CANCELLED, UNRESOLVED, and INCONCLUSIVE.
+- Verification: Frontend Vitest: 12 files, 65 passed, 0 failed; typecheck, lint, and production build passed (54 modules).
+- Prevention: Run the focused Vitest and TypeScript checks immediately after editing parameterized test syntax.
+### C-RES-041 - Prompt rules moved to version 2
+- Date / Day: 2026-11-28 / calendar Day 4
+- Outcome: DONE.
+- Evidence: The Detective and Prosecutor v1 files' blob hashes exactly match their versions at `51fa347^`. The new experiment-override and branch-minimum rules are in v2 prompts. Prompt tests target v2, and the Detective service accepts detective/v2. Service-side validation remains enforced. Ruff format check: 25 files already formatted; Ruff lint passed; strict mypy passed (14 source files); pytest: 87 passed, 0 failed.
+
+### C-RES-042 - INCONCLUSIVE stops courtroom event reconnects
+- Date / Day: 2026-11-28 / calendar Day 4
+- Outcome: DONE.
+- Evidence: INCONCLUSIVE is treated as terminal and parameterized SSE tests cover COMPLETED, FAILED, CANCELLED, UNRESOLVED, and INCONCLUSIVE. Frontend Vitest: 12 files, 65 passed, 0 failed; typecheck passed; lint passed; production build passed (54 modules).
