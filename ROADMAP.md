@@ -120,7 +120,7 @@ Rules:
 - [x] A06 Information boundaries + tool gateway log — Day 6
 - [x] A07 Timeouts, backoff with jitter, UNCERTAIN calls — Day 6
 - [x] A08 Agent service honours `deadline_ms` and `idempotency_key`; sets `recording` on every REPLAY response (review F-14, F-9; contract done) — Day 5
-- [~] A09 Budget counts provider requests: contract fields `max_provider_requests` / `provider_requests` + `PROVIDER_REQUEST_CAP_REACHED`; service enforces the allowance (Codex); J09 reserves and refunds (Kiro) (design §35.5, DEC-041) — Day 6
+- [x] A09 Budget counts provider requests: contract fields `max_provider_requests` / `provider_requests` + `PROVIDER_REQUEST_CAP_REACHED`; service enforces the allowance (Codex, RES-071); J09 reserves and refunds (Kiro, RES-078) (design §35.5, DEC-041) — Day 6
 
 ### I. Patch Court & Judge (§28, §33.2–33.5, §33.15–33.17)
 
@@ -132,7 +132,7 @@ Rules:
 - [x] J06 Causal experiments → EXPERIMENTALLY_SUPPORTED — Day 7
 - [x] J07 Previous-commit counterfactual — Day 6
 - [x] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
-- [ ] J09 Global budget, atomic reservations — Day 6
+- [x] J09 Global budget, atomic reservations — Day 6 (RES-078; token recording from response metadata still open, R7.8)
 - [x] J10 Certificate `repeat_policy` (3 repeats detect p >= 0.632 at 95%, DEC-055) and the same sentence in verdict details + README (design §35.3, DEC-039) — Day 7 (RES-073)
 
 ### J. Jobs, API & progress (§14, §15, §33.9)
