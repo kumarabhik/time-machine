@@ -27,7 +27,7 @@
 - [x] Edge-case audit (`docs/EDGE_CASE_AUDIT.md`); risk rows done (RES-080): ERR-048 and ERR-049 fixed.
 - [x] DEC-058 code + contract done; X06 script (RES-082): 3 of 4 cases pass.
 - [x] **Refund setup approved and applied (RES-084, DEC-059):** e2e_cases.sh 4 passed, 0 failed; check_isolation 15/0; e2e_reproduce MATCHED; e2e_trial (replay) COMPLETED.
-- [ ] **Next:** switch the worker to v2 prompts (TM_PROMPT_DETECTIVE/DEFENSE/PROSECUTOR=.../v2), then the user-approved live Groq run on the refund case, record its recordings via Codex, then G3 (3x in a row). Ask the user about the guard-hook approval path (DEC-059 open question).
+- [ ] **Next:** ERR-050 (Prosecutor refund cases need a payment-creating step): Codex writes a new Prosecutor prompt version (prompt in the user's hands); then the worker switches to it and one more live run needs the user's approval. RES-085 has the live recording paths. Then G3 (3x in a row). Open question for the user: guard-hook approval path (DEC-059).
 - [ ] **Next:** ERR-047 / DEC-058 (refund setup steps: contract `service.schema.json` routes[].setup → `project.Route` → collector prepends SYNTHETIC steps → payment-service.yaml declares pay + full refund for the refund route; tests first), then X06 script for the 4 demo cases (`tests/deploy/e2e_cases.sh`), then the second live Groq run on the refund case after Codex's RES-075 prompt lands, then G3 (3× in a row). Audit steps 2 to 5 after G3 unless the user says otherwise.
   1. `agentclient`: `Call.MaxProviderRequests` (sent as `meta.max_provider_requests`, omitted at 0); `Response.ProviderRequests` (nil when absent). Neither enters the replay or idempotency key.
   2. Migration 0003: `budget_reservations.resource` allows `provider_requests`.

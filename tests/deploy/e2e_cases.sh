@@ -41,10 +41,10 @@ m=[i for i in items if i.get('error_type')=='$etype' and i.get('route_template')
 print(m[0]['id'] if len(m)==1 else '')")
   if [ -z "$inc" ]; then echo "FAIL  $name: no single matching incident (ingest: $ing)"; return 1; fi
   local inv; inv=$(curl -s -X POST "$API/incidents/$inc/investigations" -H "$ADMIN" -H "Idempotency-Key: ${name}-$RUN" \
-    -H 'Content-Type: application/json' -d '{"mode":"reproduce_only","allow_approximate_replay":true}' |
+    -H 'Content-Type: application/json' -d '{"mode":"'"${TM_E2E_MODE:-reproduce_only}"'","allow_approximate_replay":true}' |
     python -c "import json,sys;d=json.load(sys.stdin);print(d.get('investigation_id') or d.get('existing_investigation_id') or '')")
   local s=""
-  for _ in $(seq 1 120); do
+  for _ in $(seq 1 "${TM_E2E_POLLS:-120}"); do
     s=$(curl -sf "$API/investigations/$inv" -H "$ADMIN" | python -c "import json,sys;d=json.load(sys.stdin);print(d['state'],d['dimensions']['reproduction_status'],d['dimensions']['replay_fidelity'])")
     case "$s" in COMPLETED*|INCONCLUSIVE*|FAILED*|CANCELLED*|UNRESOLVED*|WAITING_FOR_CONTEXT*) break;; esac
     sleep 2

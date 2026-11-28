@@ -1372,6 +1372,18 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-085 — Second live Groq run (user-approved), refund case with v2 prompts: UNRESOLVED (investigation deadline), and it found ERR-050
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro, on the user's "switch to the v2 prompts and run the live groq call".
+- **Outcome:** DONE for the run (one live investigation, no rerun). D09 stays `[~]`; G3 not started.
+- **Setup:** `TM_PROMPT_DETECTIVE=detective/v2`, `TM_PROMPT_PROSECUTOR=prosecutor/v2`, `TM_PROMPT_DEFENSE=defense/v1` (only v1 exists), `LLM_MODE=live`, `LLM_PROVIDER=groq`, set in one shell only. `tests/deploy/e2e_cases.sh` now reads `TM_E2E_MODE` and `TM_E2E_POLLS`, so `TM_E2E_MODE=reproduce_and_repair TM_E2E_POLLS=300 bash tests/deploy/e2e_cases.sh 3` runs the refund case through the trial. The tool call was interrupted while the run was in progress; the run kept going on the worker and I read its result from the database. Stack reset to replay afterwards (worker `replay` with v1 prompts, agents `replay groq`, checked).
+- **Investigation `inv_dcef610c5d87b04f`** (refund incident `inc_ed6e712800c5e67c`):
+  - Baseline MATCHED at `refund/service.go:76` through the setup steps (DEC-058 works in a live run).
+  - Detective LIVE: 5 hypotheses; the causal experiments ran this time (v2's `request_override` works): 2 EXPERIMENTALLY_SUPPORTED, 1 NOT_SUPPORTED; previous commit counterfactual ran.
+  - Attempt 1: Defense LIVE, 1 edit, APPLIED ("guard against zero denominator"). Prosecutor LIVE: 6 cases accepted, 3 valid and 3 invalid (v2 fixed RES-074's adequacy finding). Verify: protected PR1 to PR5 PASS; adversarial P1, P2, P3, P5, P6 ERROR, P4 PASS; replay case R0 FAIL (status 422 not allowed); holdouts 4 passed, 2 failed (counts only). Verdict **GUILTY** (adversarial_suite ERROR, business_contract FAIL, holdout_suite FAIL).
+  - Attempt 2: Defense LIVE, APPLIED ("zero remaining amount, ALREADY_REFUNDED 409"). Not verified: the investigation ended **UNRESOLVED, `budget: investigation_deadline`**. Event timestamps run 15:01:56 to 16:06:09 UTC (64 min) although the cap is 8 min, so the laptop was probably suspended during the interruption; I did not confirm that. Treat the deadline stop as unexplained until a clean rerun.
+- **Agent calls:** Detective 1, Defense 2, Prosecutor 1, all LIVE (`recording: null`). The gateway log has no provider-request count.
+- **Live candidates:** 4 new files copied to `%TEMP%\tm_live_recordings_inv_dcef610c5d87b04f\` (detective `56826692…`, defense `7a954446…` and `ce60444f…`, prosecutor `8884fd2a…`). Turning them into recordings is Codex's (agents/recordings).
+- **Finding:** ERR-050.
 ### RES-084 — ERR-047 fixed: the refund case reproduces from an incident; all four X06 demo cases pass (reproduce stage)
 - **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
 - **Outcome:** DONE for ERR-047. X06 stays `[ ]`: the script covers the reproduce stage only; the full trial per case and G3 are still to run.
@@ -2439,6 +2451,18 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
 
+### ERR-050 — Prosecutor cases for the refund route name a payment that does not exist, so 5 of 6 end in ERROR
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Prosecutor prompt and input / A05, J02, G3
+- **Status:** OPEN
+- **Symptom:** in RES-085, adversarial cases P1, P2, P3, P5, P6 on `POST /api/payments/{id}/refund` ended ERROR in all 3 repeats:
+  ```text
+  the case names rule "valid_refund" but the request selects "payment_not_found"
+  the case names rule "already_fully_refunded" but the request selects "payment_not_found"
+  ```
+- **Root cause (confirmed from the events, cause of the prompt unconfirmed):** the fixture database holds no payments (ERR-047). A Prosecutor case that refunds a payment id must first create one with a step that saves `payment_id`, but the prompt (`prosecutor/v2`) never says the database is empty, and the case input does not carry the route's setup steps. The Judge is right to refuse: an ERROR is never a pass (§33.2). The effect is that the refund trial cannot reach PROVEN, because the adversarial suite is never satisfied.
+- **Fix plan:** a new Prosecutor prompt version (never edit v2 in place, RES-081), told that the fixture has no payments and that a refund case starts with a step creating one (`save` `payment_id`, then `${payment_id}`). If the agent input also needs the route's `setup` steps, that is a contract change on my side. Codex checks first and reports. Kiro then switches the worker and, with the user's approval, does one live run.
+- **Prevention:** a test that a refund-route case without a creating step is rejected by the case validator rather than reaching the sandbox (to be decided, Kiro).
 ### ERR-047 — The headline refund case cannot be ingested as the duplicate-refund scenario, so it cannot reproduce from an incident
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Area / Roadmap ID:** Manifest / M04, X06, G3
