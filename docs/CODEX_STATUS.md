@@ -565,6 +565,23 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Evidence:** The combined focused Vitest run across courtroom, feasibility, split timeline, counterfactual and verdict passed: **5 files, 29 tests passed, 0 failed**. Coverage confirms navigation links to courtroom, verdict, split timeline and counterfactual, and HTTP 501 states on both `/results` screens and `/trial` on the verdict page.
 - **Notes:** Other HTTP errors keep their existing error display. The verdict report remains visible when `/trial` returns 501.
 
+### C-ERR-031 - Live browser verification unavailable in this session
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Live UI verification / U04-U07
+- **Status:** OPEN
+- **Symptom:** Could not inspect the changed screens in a real browser.
+- **Error output:** `Computer Use native pipe is unavailable: failed to connect native pipe: The system cannot find the file specified (os error 2)` (initial call and retry).
+- **Root cause:** The Windows Computer Use bridge was unavailable; the frontend has no Playwright dependency and no Chrome DevTools endpoint was available on ports 9222 or 9223.
+- **Fix:** No visual workaround was available without installing new tooling. Verified the live frontend and API directly over HTTP instead.
+- **Verification:** `curl.exe` returned frontend **HTTP 200**, events **HTTP 200**, and `/results` **HTTP 501**. This confirms the live routes but does not verify visual layout or navigation in a browser.
+- **Prevention:** Re-run the requested real-browser screen checks when a browser automation bridge or existing browser session is available.
+
+### C-RES-028 - Real-data UI fixes and frontend checks
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** UI changes committed; visual browser verification remains open (C-ERR-031)
+- **Evidence:** Full frontend Vitest: **12 files passed, 59 tests passed, 0 failed**; `npm run typecheck` passed; `npm run lint` passed; `npm run build` passed (54 modules). Direct live HTTP checks: frontend **200**, real events **200**, results **501**.
+- **Notes:** Commits on `feat/codex-agents`: `b02e8ac` courtroom event payloads, `d05bbca` deployment wrapping, `3b87ee6` ledger spacing, `d7797e0` navigation and endpoint-under-construction states. No merge or push was done. Real-browser visual checks for each screen remain outstanding.
+
 ### C-RES-026 - Case report ledger headers have consistent spacing
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (UI layout; browser check pending)
