@@ -92,6 +92,31 @@ type Route struct {
 	Contract       string `json:"contract"`
 	ProtectedSuite string `json:"protected_suite"`
 	Holdouts       string `json:"holdouts"`
+	// Setup recreates the state the captured request needs (DEC-058); nil for most routes.
+	Setup *RouteSetup `json:"setup,omitempty"`
+}
+
+// RouteSetup is a route's human-written setup (contracts/service.schema.json): steps that run
+// before the captured request, and the path parameters of the captured request that take a value
+// a step saved. Every manifest marks it SYNTHETIC.
+type RouteSetup struct {
+	Steps      []SetupStep       `json:"steps"`
+	PathParams map[string]string `json:"path_params"`
+}
+
+// SetupStep is one setup request.
+type SetupStep struct {
+	StepID  string            `json:"step_id"`
+	Request SetupRequest      `json:"request"`
+	Save    map[string]string `json:"save,omitempty"`
+}
+
+// SetupRequest is a setup step's request; Body is any JSON value.
+type SetupRequest struct {
+	Method  string            `json:"method"`
+	Path    string            `json:"path"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Body    any               `json:"body,omitempty"`
 }
 
 // ErrMissingToken means a required token was not configured.
