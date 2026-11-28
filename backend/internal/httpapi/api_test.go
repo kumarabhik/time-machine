@@ -75,7 +75,8 @@ func newAPIWith(t *testing.T, configure func(*httpapi.Server)) *httptest.Server 
 			Now: func() time.Time { return now }, PolicyVersion: "v3.1", LLMMode: "replay",
 			Redactor: telemetry.PseudonymRedactor{Key: []byte("test-key")},
 		},
-		LLMMode:   "replay",
+		LLMMode:  "replay",
+		RepoRoot: root, Regs: regs,
 		EventPoll: 20 * time.Millisecond, Heartbeat: 150 * time.Millisecond, StreamMax: 5 * time.Second,
 	}
 	if configure != nil {
@@ -270,8 +271,9 @@ func TestDeployments_IdempotentAndConflicting(t *testing.T) {
 
 func TestNotYetBuiltEndpointsSay501(t *testing.T) {
 	ts := newAPI(t)
-	// /trial was the example until Q04 built it (RES-072); the Go regression export is L01
-	r := call(t, ts, http.MethodGet, "/api/v1/investigations/inv_x/export?format=go", adminToken, nil)
+	// /trial, then the Go export, were the example until Q04 (RES-072) and L01 built them; the
+	// guest-session reset is L02
+	r := call(t, ts, http.MethodPost, "/api/v1/demo/session/reset", adminToken, nil)
 	if r.status != http.StatusNotImplemented || r.code() != "NOT_IMPLEMENTED" {
 		t.Fatalf("got %d %v", r.status, r.body)
 	}

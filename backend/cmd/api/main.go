@@ -112,7 +112,9 @@ func run(log *slog.Logger) error {
 			LLMMode:       env("LLM_MODE", "replay"),
 			Redactor:      telemetry.PseudonymRedactor{Key: key},
 		},
-		LLMMode: env("LLM_MODE", "replay"),
+		LLMMode:  env("LLM_MODE", "replay"),
+		RepoRoot: root,
+		Regs:     regs,
 	}
 	handler, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {

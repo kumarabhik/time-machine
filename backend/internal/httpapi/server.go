@@ -12,6 +12,7 @@ import (
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/timeline"
 )
@@ -28,6 +29,10 @@ type Server struct {
 	// Investigations starts investigations (M05, T04).
 	Investigations *investigation.Starter
 	LLMMode        string
+	// RepoRoot and Regs locate a service's pinned files (the business contract) for the export
+	// (L01). Files are used only when they match the manifest's pin.
+	RepoRoot string
+	Regs     []project.Registration
 	// SSE timing (zero = defaults: poll 500ms, heartbeat 15s, stream max 10min).
 	EventPoll, Heartbeat, StreamMax time.Duration
 	// AfterEventRead, if set, runs after each SSE events read and before the terminal check.
