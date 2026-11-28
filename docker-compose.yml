@@ -102,11 +102,15 @@ services:
     restart: unless-stopped
 
   # React courtroom UI (Vite dev server; proxies /api to the API).
+  # It reads the live API by default (VITE_DATA_SOURCE=live, ERR-043); set VITE_DATA_SOURCE=fixtures
+  # for the labelled fixture data. The token is the local dev admin token above, never a real secret.
   frontend:
     build: { context: ., dockerfile: infrastructure/docker/frontend/Dockerfile }
     environment:
       TM_FRONTEND_HOST: 0.0.0.0
       TM_API_TARGET: http://api:18080
+      VITE_DATA_SOURCE: ${VITE_DATA_SOURCE:-live}
+      VITE_TM_TOKEN: ${TM_ADMIN_TOKEN:-dev-admin-token}
     ports: ["127.0.0.1:15173:15173"]
     depends_on: [api]
     restart: unless-stopped
