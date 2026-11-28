@@ -1372,6 +1372,21 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-081 — Codex merge 4 reviewed and merged; the trial replays end to end from the live recordings, and the export works live
+- **Date / Day:** 2026-11-28 / calendar Day 4. Reviewed and merged by Kiro (DEC-053, DEC-057 checklist).
+- **Outcome:** DONE (merge `f55812c`, Codex head `51fa347`).
+- **Review:** every changed path is Codex's (`agents/`, `frontend/`, `docs/CODEX_STATUS.md`).
+  - The four recordings are the live answers of RES-074, unchanged (origin `live-recorded`, model `openai/gpt-oss-120b`); the Detective's live hypotheses carry no `request_override`, as the model wrote them, and were not edited.
+  - Replayed recordings skip the new semantic checks, so old recordings still replay.
+  - Courtroom: Defense summaries, Prosecutor counts, Detective hypotheses, previous-commit result/reason/commit, "live model call (no recording)", no inferred provenance, and the event client stops after a terminal status.
+- **Checks on the merged tree:** `agents/scripts/check.sh` through Git Bash: ruff format and lint ok, mypy strict ok (14 files), **86 passed**. Frontend typecheck ok, lint ok, vitest **12 files, 61 passed, 0 failed**. 3b: compose frontend and agents rebuilt; the live courtroom (DOM after 20 s) shows every new field for `inv_3aedb100ce35ab2d`.
+- **End-to-end replay trial (no live call):** `tests/deploy/e2e_trial.sh` in replay mode, `inv_4e49c8054493d235`: COMPLETED in **2 min 30 s** (RES-074 live: 5 min 13 s), verdicts 1 GUILTY (policy) and 2 UNPROVEN, the same as the live run, so every agent call hit its recording. Case runner mode slot (ledger). The longest run was 52 s, the first case of a slot, which included the one-time build of the new `go-service-v1.3` warm builder.
+- **Export live:** `GET /export?format=go` for that investigation returns the 3-file bundle; rule `invalid_installments` (400 or 422, `INVALID_INSTALLMENTS`), fixture digest, FROZEN_TIME, RNG_SEED, strict mocks, and both observations.
+- **C- entries copied:** 9 results, 11 errors.
+- **Findings for Codex:**
+  1. The prompt texts of `detective/v1` and `prosecutor/v1` changed without a new version. The replay key covers the prompt version, not its text (§33.14), so the recordings made with the old text are now served for the new text, and a new live answer would get the same key as the old one. Restore both `v1.md` files to the recorded text and put the new rules in `v2.md`; Kiro switches the worker to `detective/v2` and `prosecutor/v2`.
+  2. The event client's terminal states lack `INCONCLUSIVE` (`internal/investigation/state.go`), so a missing-context investigation would keep reconnecting.
+
 ### RES-080 — The 7 risky edge cases tested: 2 real bugs fixed (ERR-048, ERR-049), 5 confirmed correct
 - **Date / Day:** 2026-11-28 / calendar Day 4. Kiro, on the user's "yes do it" (docs/EDGE_CASE_AUDIT.md).
 - **Outcome:** DONE for the 7 risk rows plus 11 boundary rows written alongside them.
