@@ -49,8 +49,7 @@ function textField(payload: Record<string, unknown>, ...names: string[]): string
   return undefined
 }
 
-function countField(payload: Record<string, unknown>): number | undefined {
-  const value = payload.holdout_count
+function nonNegativeInteger(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
 }
 
@@ -60,6 +59,13 @@ function stageForEvent(event: InvestigationEvent): Stage | undefined {
     return stages.find((stage) => stage === role)
   }
   if (event.event_type === 'status') {
+    const target = textField(event.payload, 'to')?.toUpperCase()
+    const targetStages: Record<string, Stage> = {
+      ANALYZING: 'detective',
+      GENERATING_PATCH: 'defense',
+      VALIDATING: 'judge',
+    }
+    if (target && targetStages[target]) return targetStages[target]
     const stage = textField(event.payload, 'stage', 'active_stage')?.toLowerCase()
     return stages.find((name) => name === stage)
   }
@@ -98,10 +104,11 @@ function EventContent({ event }: { event: InvestigationEvent }) {
     case 'agent_message': {
       const role = textField(payload, 'role', 'agent', 'speaker') ?? 'Agent'
       const message = textField(payload, 'message', 'content', 'text') ?? 'No message text was recorded.'
-      const provenance = event.provenance
       const origin = recordingOrigin(payload)
+      const provenance = event.provenance ?? (origin === 'live-recorded' ? 'RECORDED' : origin ? 'REPLAY' : undefined)
       const knownOrigin: AgentRecordingOrigin | undefined =
         origin === 'hand-authored' || origin === 'live-recorded' ? origin : undefined
+      const recording = isRecord(payload.recording) ? payload.recording : undefined
       return (
         <div className="space-y-2">
           <p className="font-semibold">{role}</p>
@@ -114,35 +121,102 @@ function EventContent({ event }: { event: InvestigationEvent }) {
             )}
             <span className="courtroom-origin">Origin: {originLabel(payload)}</span>
           </div>
+          {recording && (
+            <p className="text-xs text-parchment-dim">
+              Recording model: {textField(recording, 'model') ?? 'Not recorded'}
+              {' · '}Recorded at: {textField(recording, 'recorded_at') ?? 'Not recorded'}
+            </p>
+          )}
         </div>
       )
     }
     case 'status': {
-      const stage = textField(payload, 'stage', 'active_stage')
-      const status = textField(payload, 'status', 'state')
-      const holdoutCount = countField(payload)
+      const from = textField(payload, 'from')
+      const to = textField(payload, 'to')
+      const status = textField(payload, 'investigation_status')
+      const reason = textField(payload, 'reason')
       return (
         <div>
-          <p>{stage ? `${stageNames[stage.toLowerCase() as Stage] ?? stage}: ` : ''}{status ?? 'Status updated'}</p>
-          {holdoutCount !== undefined && <p className="text-xs text-parchment-dim">Holdouts: {holdoutCount}</p>}
+          <p>{from && to ? `${from} → ${to}` : to ?? 'Status updated'}</p>
+          {status && <p className="text-xs text-parchment-dim">Investigation: {status}</p>}
+          {reason && <p className="text-xs text-parchment-dim">Reason: {reason}</p>}
         </div>
       )
     }
-    case 'patch':
+    case 'feasibility': {
+      const feasibility = isRecord(payload.feasibility) ? payload.feasibility : undefined
+      if (!feasibility) return <p>Feasibility details are not recorded.</p>
+      const reasons = Array.isArray(feasibility.reasons) ? feasibility.reasons.filter(isRecord) : []
+      return (
+        <div className="space-y-1">
+          <p>{textField(feasibility, 'message') ?? 'Feasibility was evaluated.'}</p>
+          <p className="text-xs text-parchment-dim">
+            Replay: {feasibility.can_replay === true ? 'available' : feasibility.can_replay === false ? 'unavailable' : 'not reported'}
+            {' · '}Fidelity: {textField(feasibility, 'fidelity') ?? 'not reported'}
+            {feasibility.requires_confirmation === true ? ' · Confirmation required' : ''}
+          </p>
+          {reasons.map((reason, index) => (
+            <p className="text-xs text-parchment-dim" key={`${String(reason.input)}-${index}`}>
+              {textField(reason, 'input') ?? 'Input'}: {textField(reason, 'status') ?? 'status not reported'}
+              {textField(reason, 'effect') ? ` · ${textField(reason, 'effect')}` : ''}
+            </p>
+          ))}
+        </div>
+      )
+    }
+    case 'replay_result': {
+      const signature = isRecord(payload.signature) ? payload.signature : undefined
+      const location = signature && isRecord(signature.location) ? signature.location : undefined
+      return (
+        <div className="space-y-1">
+          <p>
+            {textField(payload, 'run_type') ?? 'Replay'}: {textField(payload, 'reproduction_status') ?? 'reproduction not reported'}
+            {' · '}{textField(signature ?? {}, 'outcome_class') ?? 'Outcome not reported'}
+          </p>
+          <p className="text-xs text-parchment-dim">
+            {textField(signature ?? {}, 'operation') ?? 'Operation not reported'}
+            {' · '}Run: {textField(payload, 'sandbox_run_id') ?? 'not recorded'}
+            {' · '}Duration: {nonNegativeInteger(payload.duration_ms) ?? 'not reported'} ms
+          </p>
+          {textField(signature ?? {}, 'error_type') && (
+            <p className="text-xs">{textField(signature ?? {}, 'error_type')}</p>
+          )}
+          {location && (
+            <p className="text-xs text-parchment-dim">
+              {textField(location, 'file') ?? 'File not recorded'}:{nonNegativeInteger(location.line) ?? 'line not recorded'}
+            </p>
+          )}
+          {textField(signature ?? {}, 'commit_sha') && (
+            <p className="font-mono text-xs text-parchment-dim">Commit: {textField(signature ?? {}, 'commit_sha')}</p>
+          )}
+        </div>
+      )
+    }
+    case 'patch': {
+      const attempt = nonNegativeInteger(payload.attempt) ?? nonNegativeInteger(payload.attempt_number)
       return (
         <p>
-          Patch attempt {typeof payload.attempt_number === 'number' ? payload.attempt_number : 'not reported'}:
+          Patch attempt {attempt ?? 'not reported'}:
           {' '}{textField(payload, 'status') ?? 'status not reported'}
         </p>
       )
+    }
     case 'case_result': {
-      const holdoutCount = countField(payload)
+      if (payload.suite === 'holdout') {
+        const total = nonNegativeInteger(payload.total)
+        const passed = nonNegativeInteger(payload.passed)
+        const failed = nonNegativeInteger(payload.failed)
+        return (
+          <p className="text-sm">
+            Holdouts: {total ?? 'not reported'} total, {passed ?? 'not reported'} passed, {failed ?? 'not reported'} failed
+          </p>
+        )
+      }
       return (
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-mono">{textField(payload, 'case_id') ?? 'Case'}</span>
           <StateLabel value={payload.state} />
           {textField(payload, 'outcome_class') && <span>{textField(payload, 'outcome_class')}</span>}
-          {holdoutCount !== undefined && <span className="text-xs text-parchment-dim">Holdouts: {holdoutCount}</span>}
         </div>
       )
     }

@@ -474,3 +474,31 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - C16, C19 UI, C20 UI and C21 are committed on `feat/codex-agents`; the earlier `Now` notes above describe the pre-merge state.
 - Kiro follow-up remains recorded above: add fixture digest, DB row diffs and mock calls to results; implement the declared trial endpoint and return visible rejected-case details and literal warnings. The U05/U06 screens mark missing live evidence explicitly.
 - No merge into `main` or push was performed.
+
+### C-ERR-024 — Real-payload courtroom tests asserted fields split across elements
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Courtroom live events / U04
+- **Status:** FIXED
+- **Symptom:** Initial serial focused runs reported 2 failed, 8 passed, then 1 failed, 9 passed. The real status text rendered its transition and investigation status in separate paragraphs, and the holdout fixture used `holdout_count` on a status event rather than a holdout `case_result` aggregate.
+- **Error output:** `Unable to find an element with the text: /QUEUED.*COLLECTING_EVIDENCE.*RUNNING/`; `Unable to find an element with the text: Holdouts: 7`; later, duplicate `Investigation: RUNNING` results and an assertion combining the final transition with its separately rendered status.
+- **Root cause:** Test assertions and one synthetic event shape did not match rendered DOM boundaries or the live event contract.
+- **Fix:** Asserted the transition and status separately; changed the holdout event fixture to `{suite: "holdout", total, passed, failed}` and asserted that case identifiers and inputs remain hidden.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` â†’ **1 file passed, 10 tests passed, 0 failed**.
+- **Prevention:** Keep test events in the backend's actual payload shape and query discrete rendered fields independently.
+
+### C-ERR-025 — Unsupported Vitest worker option
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Frontend test invocation / U04
+- **Status:** FIXED
+- **Symptom:** A focused test command exited before test collection.
+- **Error output:** `CACError: Unknown option `--minWorkers``.
+- **Root cause:** Vitest 5.1.1 does not accept this option.
+- **Fix:** Removed `--minWorkers`; ran the serial focused test with `--maxWorkers=1`.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` â†’ **1 file passed, 10 tests passed, 0 failed**.
+- **Prevention:** Check the installed package's supported CLI flags before adding worker options.
+
+### C-RES-024 â€” U04 renders backend investigation event payloads
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI rendering; browser check pending)
+- **Evidence:** Real six-event payload from `GET /api/v1/investigations/inv_7bafe8c487dec178/events?after=0` is embedded in the focused test. `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` â†’ **1 file passed, 10 tests passed, 0 failed**. Coverage includes status transitions, feasibility, replay result, stage target mapping, patch `attempt`, holdout aggregate fields with case details hidden, and agent role/recording metadata.
+- **Notes:** Browser verification against the live compose UI is part of the remaining screen checks.
