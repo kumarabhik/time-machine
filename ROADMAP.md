@@ -133,7 +133,7 @@ Rules:
 - [x] J07 Previous-commit counterfactual — Day 6
 - [x] J08 Evidence ledger + certificate (JSON + PDF) — Day 7
 - [ ] J09 Global budget, atomic reservations — Day 6
-- [ ] J10 Certificate `repeat_policy` (3 repeats detect p >= 0.63 at 95%) and the same sentence in verdict details + README (design §35.3, DEC-039) — Day 7
+- [x] J10 Certificate `repeat_policy` (3 repeats detect p >= 0.632 at 95%, DEC-055) and the same sentence in verdict details + README (design §35.3, DEC-039) — Day 7 (RES-073)
 
 ### J. Jobs, API & progress (§14, §15, §33.9)
 

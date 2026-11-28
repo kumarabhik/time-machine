@@ -158,7 +158,24 @@
         "hashes": { "type": "object", "additionalProperties": { "type": ["string", "null"] } },
         "human_decision": { "enum": ["PENDING", "ACCEPTED", "REJECTED"] },
         "evidence_no_longer_reproducible": { "type": "boolean" },
+        "repeat_policy": { "$ref": "#/$defs/RepeatPolicy" },
         "issued_at": { "type": "string", "format": "date-time" }
+      }
+    },
+
+    "RepeatPolicy": {
+      "description": "What the repeats of every case can detect (design §35.3, DEC-039). Present only when cases ran. shuffle_seed is the seed of repeat 3's case order (§35.2 rule 3), a decimal string because it is a 64-bit unsigned integer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repeats", "detects_failure_rate_at_least", "confidence", "independence_assumed", "case_order", "statement"],
+      "properties": {
+        "repeats": { "type": "integer", "minimum": 1 },
+        "detects_failure_rate_at_least": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "confidence": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "independence_assumed": { "type": "boolean" },
+        "case_order": { "enum": ["rotated per repeat"] },
+        "shuffle_seed": { "type": "string", "pattern": "^[0-9]{1,20}$" },
+        "statement": { "type": "string", "minLength": 1 }
       }
     }
   }

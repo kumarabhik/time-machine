@@ -666,10 +666,49 @@ export interface components {
             actual_image_digest?: string;
             /** @enum {string} */
             status: "QUEUED" | "PROVISIONING" | "RESTORING" | "STARTING" | "READY" | "REPLAYING" | "COLLECTING_RESULTS" | "CLEANING" | "CLEANUP_PENDING" | "COMPLETED" | "FAILED";
+            /** @description Digest of the database fixture the run started from, from the pinned manifest (every run of one investigation starts from it, §33.6). Null when the manifest names none. */
+            fixture_digest?: string | null;
+            /** @description Wall time of the run as measured by the worker (§35.2 rule 5) */
+            duration_ms?: number | null;
+            /** @description What the trusted runner observed per step (status and transport only) */
+            steps?: components["schemas"]["RunStep"][];
+            /** @description Row-level changes the DB inspector observed at the last step, by primary key and column (§33.7). Null for a holdout run (sealed, R8.5) and for runs that stored no diff. */
+            db_changes?: components["schemas"]["RowChange"][] | null;
+            mock_calls?: components["schemas"]["MockCalls"];
             outcome?: components["schemas"]["ReplayOutcome"];
             executions?: components["schemas"]["CaseExecution"][];
             resource_usage?: components["schemas"]["ResourceUsage"];
         };
+        RunStep: {
+            id?: string;
+            /** @description 0 when no HTTP response arrived */
+            status: number;
+            /** @description response, timeout or transport_failure */
+            transport: string;
+        };
+        RowChange: {
+            table: string;
+            /** @description Primary key of the row */
+            key: string;
+            /** @enum {string} */
+            kind: "inserted" | "updated" | "deleted";
+            /** @description Updated rows only, sorted by column */
+            columns?: {
+                column: string;
+                /** @description JSON value; numbers keep their exact text */
+                before?: unknown;
+                after?: unknown;
+            }[];
+        };
+        /** @description What the strict mock recorder saw for the whole run (§33.12). Null when no recording was stored. */
+        MockCalls: {
+            /** @description Calls per dependency operation, e.g. payment_gateway.charge */
+            counts: {
+                [key: string]: number;
+            };
+            /** @description false when a call was unexpected or a required fixture was not consumed */
+            ok: boolean;
+        } | null;
         ReplayOutcome: {
             outcome_class?: components["schemas"]["OutcomeClass"];
             http_status?: number | null;
@@ -678,6 +717,8 @@ export interface components {
             signature_diff?: string[];
         };
         CaseExecution: {
+            /** @enum {string} */
+            suite?: "replay" | "protected" | "adversarial" | "holdout" | "experiment";
             case_id: string;
             repeat_no: number;
             outcome_class: components["schemas"]["OutcomeClass"];

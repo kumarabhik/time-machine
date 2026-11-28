@@ -119,3 +119,9 @@ Entry format:
 - **Drove:** RES-071; ROADMAP U05, U06 to `[~]`; the Q04 endpoint list.
 - **Outcome:** check.sh 80 passed, vitest 48 passed. The live screenshots showed the courtroom still empty and two screens waiting on Kiro's 501 endpoints; those went to the next Codex prompt and to Kiro's Q04.
 - **Evidence:** merge `074b81c`; RES-071.
+
+### 2026-11-28 — Hook: PostCompact re-read, then J10 test first
+- **What:** after an automatic context compaction, the workspace `read-project-docs-after-compaction` hook told Kiro to re-read the project Markdown before writing code (AGENTS.md Rule 0). Kiro re-read the tracking files, the work split, the spec's tasks and design §35, then built J10: the contract change first, failing judge and trial tests, then the code.
+- **Drove:** RES-073, DEC-055; ROADMAP J10 `[x]`.
+- **Outcome:** judge 84 passed, trial 71 passed, caserun 7 passed and 3 skipped; contracts 63 passed.
+- **Evidence:** commits `b3d8c40` and the J10 code commit; RES-073.

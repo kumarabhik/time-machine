@@ -21,6 +21,7 @@ import (
 	"timemachine/backend/internal/replay"
 	"timemachine/backend/internal/replayengine"
 	"timemachine/backend/internal/runnerapi"
+	"timemachine/backend/internal/runview"
 	"timemachine/backend/internal/storage"
 	"timemachine/backend/internal/worker"
 )
@@ -70,11 +71,23 @@ func (d *Deps) Reproduce(ctx context.Context, l *queue.Lease) (worker.Result, er
 	}
 
 	runID := storage.NewID("run")
-	observed, _ := json.Marshal(out.Signature)
-	expectedJSON, _ := json.Marshal(expected)
-	outcome, _ := json.Marshal(map[string]any{"steps": stepSummaries(out), "incomplete": out.Incomplete, "match": match,
+	observed, err := json.Marshal(out.Signature)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("baseline signature: %w", err)
+	}
+	expectedJSON, err := json.Marshal(expected)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("expected signature: %w", err)
+	}
+	outcome, err := runOutcome(out, map[string]any{"incomplete": out.Incomplete, "match": match,
 		"timings": out.Timings, "warm_clone": out.WarmClone, "image": out.Image.Tag})
-	usage, _ := json.Marshal(out.Host)
+	if err != nil {
+		return worker.Result{}, err
+	}
+	usage, err := json.Marshal(out.Host)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("baseline host report: %w", err)
+	}
 
 	return worker.Result{Write: func(ctx context.Context, tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO sandbox_runs (id, manifest_id, generation, run_type, status, worker_id, fencing_token,
@@ -135,13 +148,29 @@ func nonEmpty(s, fallback string) string {
 	return s
 }
 
-func stepSummaries(out replayengine.ScenarioOutcome) []map[string]any {
-	var s []map[string]any
-	for _, st := range out.Steps {
-		s = append(s, map[string]any{"id": st.ID, "status": st.Observation.Status, "transport": st.Observation.Transport,
-			"latency_ms": st.Observation.LatencyMS})
+// runOutcome is a stored run outcome: the observers' view (runview: steps, duration, row changes
+// at the last step, mock counts) plus the stage's own keys, which may not replace an observer's
+// field. Stage runs are of historical code, never holdouts, so nothing is sealed (Q04, U05).
+func runOutcome(out replayengine.ScenarioOutcome, extra map[string]any) ([]byte, error) {
+	b, err := json.Marshal(runview.Of(out, false))
+	if err != nil {
+		return nil, fmt.Errorf("stages: run outcome: %w", err)
 	}
-	return s
+	m := map[string]any{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("stages: run outcome: %w", err)
+	}
+	for k, v := range extra {
+		if _, taken := m[k]; taken {
+			return nil, fmt.Errorf("stages: run outcome key %q belongs to the observers", k)
+		}
+		m[k] = v
+	}
+	b, err = json.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("stages: run outcome: %w", err)
+	}
+	return b, nil
 }
 
 // Scenario converts the manifest into the engine's scenario. Request IDs derive from the job, so

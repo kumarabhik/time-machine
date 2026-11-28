@@ -69,7 +69,7 @@ func TestCertificate_ValidatesForEveryVerdict(t *testing.T) {
 			if r.Verdict.Verdict == "" {
 				t.Fatal("no verdict")
 			}
-			c := CertificateOf(r.Verdict, "payment-service", "POST /api/payments")
+			c := CertificateOf(r.Verdict, "payment-service", "POST /api/payments", nil)
 			validCertificate(t, c)
 			if c.ProductionDeployment != "not performed" {
 				t.Errorf("production_deployment = %q: nothing is ever deployed", c.ProductionDeployment)
@@ -89,7 +89,7 @@ func TestCertificate_CopiesTheEvidenceOfTheVerdict(t *testing.T) {
 		patchRuns(in, inCase("P4"), func(o *O) { respond(o, 401, errBody("UNAUTHORIZED")) })
 		in.Patch.ForbiddenEdits = []string{"go.mod"}
 	})
-	c := CertificateOf(r.Verdict, "payment-service", "POST /api/payments")
+	c := CertificateOf(r.Verdict, "payment-service", "POST /api/payments", nil)
 	for name, ch := range r.Verdict.Checks {
 		if c.ContractChecks[name] != ch.State {
 			t.Errorf("check %s = %q in the certificate, %q in the verdict", name, c.ContractChecks[name], ch.State)
@@ -123,7 +123,7 @@ func TestCertificate_CopiesTheEvidenceOfTheVerdict(t *testing.T) {
 			rejectedBeforeSandbox(in, "go.mod", "x")
 			in.Patch.PatchHash, in.Patch.TreeHash = "", ""
 		})
-		c := CertificateOf(r.Verdict, "payment-service", "POST /api/payments")
+		c := CertificateOf(r.Verdict, "payment-service", "POST /api/payments", nil)
 		if c.Hashes["patch"] != nil || c.Hashes["tree"] != nil {
 			t.Errorf("patch and tree hashes must be null: %v %v", c.Hashes["patch"], c.Hashes["tree"])
 		}

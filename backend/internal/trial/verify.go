@@ -144,6 +144,16 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 	if err != nil {
 		return worker.Result{}, worker.Permanent(err)
 	}
+	var repeats *judge.RepeatPolicy
+	if len(runs) > 0 {
+		var seed *uint64
+		if s, ok := d.cfg.Runner.(SeedReporter); ok {
+			v := s.ShuffleSeed(e.id)
+			seed = &v
+		}
+		p := judge.RepeatPolicyOf(seed)
+		repeats = &p
+	}
 
 	return worker.Result{Write: func(ctx context.Context, tx pgx.Tx) error {
 		if err := guard(ctx, tx, e.id, e.inv.Status, e.inv.Version); err != nil {
@@ -158,7 +168,7 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 		if err := d.caseEvents(ctx, tx, e.id, attempt, res); err != nil {
 			return err
 		}
-		if err := d.writeVerdict(ctx, tx, e, res); err != nil {
+		if err := d.writeVerdict(ctx, tx, e, res, repeats); err != nil {
 			return err
 		}
 		return d.afterVerdict(ctx, tx, e, investigation.Validating, e.inv.Version, attempt, res.Verdict.Verdict)

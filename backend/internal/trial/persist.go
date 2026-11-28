@@ -10,6 +10,7 @@ import (
 
 	"timemachine/backend/internal/judge"
 	"timemachine/backend/internal/queue"
+	"timemachine/backend/internal/runview"
 	"timemachine/backend/internal/storage"
 )
 
@@ -26,8 +27,8 @@ type runRow struct {
 }
 
 // runRows prepares the rows outside the completion transaction, so every encoding error is seen
-// before anything is written. A holdout's failures keep only their kinds: no stored text may
-// describe a sealed input (R8.5). The outcome holds only status, transport, duration and image.
+// before anything is written. A holdout's failures keep only their kinds and its stored view has
+// no row values: no stored text may describe a sealed input (R8.5).
 func runRows(l *queue.Lease, runs []judge.Run, res judge.Result) ([]runRow, error) {
 	if len(res.Runs) != len(runs) {
 		return nil, fmt.Errorf("trial: the Judge read %d runs of %d", len(res.Runs), len(runs))
@@ -41,14 +42,13 @@ func runRows(l *queue.Lease, runs []judge.Run, res judge.Result) ([]runRow, erro
 				i, rr.Suite, rr.CaseID, rr.Repeat, run.Suite, run.CaseID, run.Repeat)
 		}
 		o := run.Outcome
-		steps := make([]map[string]any, 0, len(o.Steps))
-		for _, s := range o.Steps {
-			steps = append(steps, map[string]any{"status": s.Observation.Status, "transport": s.Observation.Transport})
-		}
-		outcome, err := json.Marshal(map[string]any{
-			"steps": steps, "incomplete": o.Incomplete != "", "duration_ms": o.Duration.Milliseconds(),
-			"image": o.Image.Tag, "warm_clone": o.WarmClone,
-		})
+		ev := runview.Of(o, run.Suite == judge.SuiteHoldout)
+		outcome, err := json.Marshal(struct {
+			runview.Evidence
+			Incomplete bool   `json:"incomplete"`
+			Image      string `json:"image"`
+			WarmClone  bool   `json:"warm_clone"`
+		}{ev, o.Incomplete != "", o.Image.Tag, o.WarmClone})
 		if err != nil {
 			return nil, fmt.Errorf("trial: run outcome: %w", err)
 		}

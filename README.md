@@ -24,6 +24,8 @@ Every candidate repair goes through the **Patch Court**:
 
 Verdicts: **PROVEN** · **MITIGATED** · **GUILTY** · **UNPROVEN** · **UNRESOLVED**
 
+**What the repeats can and cannot catch.** Every case runs 3 times, each on a fresh database clone, with the case order rotated per repeat. 3 repeats detect a failure that happens in at least 63.2% of runs, at 95% confidence. Rarer flakes can be missed. This assumes independent runs, which scheduler-dependent races are not, so the real power for races is lower (design §35.3). The certificate states the same policy and the seed of the third repeat's order.
+
 > **Status:** in active development for Kiroween 2026 (Frankenstein category). Nothing below is claimed as working until it is listed under "What works" with tests.
 
 ## Architecture

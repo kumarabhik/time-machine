@@ -916,11 +916,64 @@ components:
         commit_sha: { type: string }
         actual_image_digest: { type: string }
         status: { type: string, enum: [QUEUED, PROVISIONING, RESTORING, STARTING, READY, REPLAYING, COLLECTING_RESULTS, CLEANING, CLEANUP_PENDING, COMPLETED, FAILED] }
+        fixture_digest:
+          type: string
+          nullable: true
+          description: Digest of the database fixture the run started from, from the pinned manifest (every run of one investigation starts from it, §33.6). Null when the manifest names none.
+        duration_ms: { type: integer, minimum: 0, nullable: true, description: Wall time of the run as measured by the worker (§35.2 rule 5) }
+        steps:
+          type: array
+          description: What the trusted runner observed per step (status and transport only)
+          items: { $ref: "#/components/schemas/RunStep" }
+        db_changes:
+          type: array
+          nullable: true
+          description: Row-level changes the DB inspector observed at the last step, by primary key and column (§33.7). Null for a holdout run (sealed, R8.5) and for runs that stored no diff.
+          items: { $ref: "#/components/schemas/RowChange" }
+        mock_calls: { $ref: "#/components/schemas/MockCalls" }
         outcome: { $ref: "#/components/schemas/ReplayOutcome" }
         executions:
           type: array
           items: { $ref: "#/components/schemas/CaseExecution" }
         resource_usage: { $ref: "#/components/schemas/ResourceUsage" }
+
+    RunStep:
+      type: object
+      required: [status, transport]
+      properties:
+        id: { type: string }
+        status: { type: integer, description: "0 when no HTTP response arrived" }
+        transport: { type: string, description: "response, timeout or transport_failure" }
+
+    RowChange:
+      type: object
+      required: [table, key, kind]
+      properties:
+        table: { type: string }
+        key: { type: string, description: Primary key of the row }
+        kind: { type: string, enum: [inserted, updated, deleted] }
+        columns:
+          type: array
+          description: Updated rows only, sorted by column
+          items:
+            type: object
+            required: [column]
+            properties:
+              column: { type: string }
+              before: { nullable: true, description: "JSON value; numbers keep their exact text" }
+              after: { nullable: true }
+
+    MockCalls:
+      type: object
+      nullable: true
+      description: What the strict mock recorder saw for the whole run (§33.12). Null when no recording was stored.
+      required: [counts, ok]
+      properties:
+        counts:
+          type: object
+          additionalProperties: { type: integer, minimum: 0 }
+          description: Calls per dependency operation, e.g. payment_gateway.charge
+        ok: { type: boolean, description: "false when a call was unexpected or a required fixture was not consumed" }
 
     ReplayOutcome:
       type: object
@@ -936,6 +989,7 @@ components:
       type: object
       required: [case_id, repeat_no, outcome_class, state]
       properties:
+        suite: { type: string, enum: [replay, protected, adversarial, holdout, experiment] }
         case_id: { type: string }
         repeat_no: { type: integer, minimum: 1, maximum: 3 }
         outcome_class: { $ref: "#/components/schemas/OutcomeClass" }

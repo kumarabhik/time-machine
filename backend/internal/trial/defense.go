@@ -245,7 +245,7 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 		}
 
 		if rejected {
-			if err := d.writeVerdict(ctx, tx, e, rejectedResult); err != nil {
+			if err := d.writeVerdict(ctx, tx, e, rejectedResult, nil); err != nil {
 				return err
 			}
 			return d.afterVerdict(ctx, tx, e, investigation.GeneratingPatch, e.inv.Version, attempt, rejectedResult.Verdict.Verdict)

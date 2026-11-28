@@ -270,7 +270,8 @@ func TestDeployments_IdempotentAndConflicting(t *testing.T) {
 
 func TestNotYetBuiltEndpointsSay501(t *testing.T) {
 	ts := newAPI(t)
-	r := call(t, ts, http.MethodGet, "/api/v1/investigations/inv_x/trial", adminToken, nil)
+	// /trial was the example until Q04 built it (RES-072); the Go regression export is L01
+	r := call(t, ts, http.MethodGet, "/api/v1/investigations/inv_x/export?format=go", adminToken, nil)
 	if r.status != http.StatusNotImplemented || r.code() != "NOT_IMPLEMENTED" {
 		t.Fatalf("got %d %v", r.status, r.body)
 	}

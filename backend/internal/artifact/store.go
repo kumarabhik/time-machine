@@ -134,8 +134,9 @@ func writeAtomic(path string, data []byte) error {
 	return fmt.Errorf("artifact publish: %w", renameErr)
 }
 
-// publishAttempts bounds the publish retry (about 1 s in total).
-const publishAttempts = 20
+// publishAttempts bounds the publish retry: 5 ms, 10 ms, ... 200 ms, about 4.1 s in total. About
+// 1 s (20 attempts) was not enough with 16 writers under the full suite's load (ERR-044).
+const publishAttempts = 40
 
 // publishedMatches reports whether path exists and holds exactly data.
 func publishedMatches(path string, data []byte) bool {

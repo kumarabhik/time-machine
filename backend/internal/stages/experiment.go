@@ -127,12 +127,20 @@ func (d *Deps) Experiment(ctx context.Context, l *queue.Lease) (worker.Result, e
 			if out.Incomplete != "" {
 				r.match = replay.Ambiguous
 			}
-			r.signature, _ = json.Marshal(out.Signature)
+			if r.signature, err = json.Marshal(out.Signature); err != nil {
+				return worker.Result{}, fmt.Errorf("experiment signature: %w", err)
+			}
 			r.class = nonEmpty(out.Signature.OutcomeClass, "NONE")
-			r.host, _ = json.Marshal(out.Host)
-			r.outcome, _ = json.Marshal(map[string]any{"steps": stepSummaries(out), "incomplete": out.Incomplete, "experiment": r.result,
-				"hypothesis": r.hypothesis, "request": json.RawMessage(r.request)})
-			r.expected, _ = json.Marshal(m.ExpectedFailure.StrictSignature)
+			if r.host, err = json.Marshal(out.Host); err != nil {
+				return worker.Result{}, fmt.Errorf("experiment host report: %w", err)
+			}
+			if r.outcome, err = runOutcome(out, map[string]any{"incomplete": out.Incomplete, "experiment": r.result,
+				"hypothesis": r.hypothesis, "request": json.RawMessage(r.request)}); err != nil {
+				return worker.Result{}, err
+			}
+			if r.expected, err = json.Marshal(m.ExpectedFailure.StrictSignature); err != nil {
+				return worker.Result{}, fmt.Errorf("expected signature: %w", err)
+			}
 			runs = append(runs, r)
 		}
 	}

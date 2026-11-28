@@ -291,3 +291,19 @@ func TestRunnerRefusesOtherRepeatCounts(t *testing.T) {
 		t.Fatalf("err = %v, sandboxes %d; want a refusal before any run", err, len(f.slots)+len(f.fresh))
 	}
 }
+
+// J10: the certificate records the seed repeat 3 is ordered with, so the runner reports the very
+// seed its order uses, and the trial can read it.
+func TestRunnerReportsTheSeedOfRepeat3(t *testing.T) {
+	var r trial.CaseRunner = newRunner(&fakeEngine{})
+	s, ok := r.(trial.SeedReporter)
+	if !ok {
+		t.Fatal("caserun.Runner does not implement trial.SeedReporter")
+	}
+	if s.ShuffleSeed("inv_a") != ShuffleSeed("inv_a") {
+		t.Error("the reported seed is not the one repeat 3 is ordered with")
+	}
+	if s.ShuffleSeed("inv_a") == s.ShuffleSeed("inv_b") {
+		t.Error("two investigations share a seed")
+	}
+}
