@@ -616,3 +616,9 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE (U05-U07 endpoint states)
 - **Evidence:** Removed the special under-construction branch for the live `/results` and `/trial` endpoints, deleted the now-unused 501 helper, and removed the three obsolete 501 placeholder tests. Existing successful result and trial page tests remain, and generic API errors still use the standard error states. Focused Vitest: **3 files passed, 9 tests passed, 0 failed**; typecheck and lint passed.
 - **Notes:** The generated API schema contains `/patches`; the frontend has no separate patches screen or 501 placeholder to remove.
+
+### C-RES-031 — RES-072/073 frontend verification
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** Verified on `feat/codex-agents` after commits `4255685` and `6e089ca`.
+- **Evidence:** Full frontend Vitest: **12 files passed, 56 tests passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed; Vite transformed 54 modules.
+- **Notes:** Worktree clean after verification. No merge to main or push.
