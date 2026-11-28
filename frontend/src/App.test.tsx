@@ -44,6 +44,16 @@ describe('App shell', () => {
     expect(screen.getAllByText('Failure').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Deploy').length).toBeGreaterThan(0)
   })
+
+  it('keeps primary navigation reachable in keyboard order', async () => {
+    const user = userEvent.setup()
+    render(<App source={fixtureSource()} initialPath="/" />)
+
+    await user.tab()
+    expect(document.activeElement).toHaveAttribute('href', '#main')
+    await user.tab()
+    expect(document.activeElement).toHaveTextContent('Docket')
+  })
 })
 
 describe('data sources', () => {

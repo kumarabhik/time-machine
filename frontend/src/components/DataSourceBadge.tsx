@@ -5,6 +5,7 @@ export function DataSourceBadge({ kind }: { kind: SourceKind }) {
   const fixtures = kind === 'fixtures'
   return (
     <span
+      data-state-badge
       role="status"
       aria-label={fixtures ? 'Data source: fixture data, not a live run' : 'Data source: live API'}
       className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-xs ${

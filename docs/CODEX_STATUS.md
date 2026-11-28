@@ -392,3 +392,85 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE (provided-sink interface; production transport/queue is the host application's responsibility)
 - **Evidence:** `sdk/python`: **2 passed**; Ruff check passed; Ruff format check: **3 files already formatted**; strict Mypy: **2 source files, no issues**. `sdk/node`: TypeScript build passed; Node tests **2 passed, 0 failed**. No network calls were made.
 - **Notes:** Added Python ASGI and Node HTTP middleware that emits contract-shaped failure events for exceptions and HTTP 5xx responses, bounds body capture, allowlists request headers, omits query values, supports producer redaction, and delegates non-blocking enqueue/retry/drop accounting to the provided sink. Runtime dependencies were not added; Node's TypeScript compiler and Node type definitions are dev dependencies for strict compilation.
+
+### C-ERR-021 — C16 check commands launched from the wrong working directory
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Agent provider budget / A09
+- **Status:** FIXED
+- **Symptom:** The first formatter invocation could not find Ruff, and a follow-up check invocation could not locate its script.
+- **Error output:** `error: Failed to spawn: ruff` / `program not found`; `/usr/bin/bash: agents/scripts/check.sh: No such file or directory`.
+- **Root cause:** A project-local Ruff command ran from the repository root; then a repository-root-relative script path was used from the `agents` subdirectory.
+- **Fix:** Ran Ruff from `agents/`, then ran the check script from the repository root with Git Bash.
+- **Verification:** `bash agents/scripts/check.sh` completed successfully: 24 files formatted, Ruff lint passed, strict Mypy passed for 13 source files, pytest **80 passed, 0 failed**.
+- **Prevention:** Run project-local tools from `agents/` and root-relative scripts from the repository root.
+
+### C-RES-020 — C16 provider-request allowance (A09, §35.5, DEC-041/052)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE
+- **Evidence:** Focused Groq/replay tests: **24 passed**. `bash agents/scripts/check.sh` (Git Bash) → Ruff format: 24 files; Ruff lint passed; strict Mypy passed, 13 source files; pytest **80 passed, 0 failed**. Provider calls used `httpx.MockTransport`; no live network calls.
+- **Notes:** Enforced the request allowance over Groq sends, including transport retries, repair requests and strict-schema fallback; absent allowance defaults to 6. Successful live responses report the actual count, replay hits report 0, and exhausted allowances return `PROVIDER_REQUEST_CAP_REACHED`. Next requested item: C19 split timeline.
+## Requests to Kiro
+- Extend `GET /investigations/{investigationId}/results` with a trusted fixture identifier or digest, structured row diffs, and mock recorder calls per run. U05 can display run status, outcome class, signatures, and case failures from the current generated `ResultsBundle`, but it cannot truthfully populate the requested split evidence without these fields. Kiro owns `contracts/` and the backend.
+
+### C-DEC-004 — Keep split-timeline evidence within generated ResultsBundle
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** API/Contract boundary
+- **Decided by:** agent, following the user's ownership rules and the generated API contract
+- **Status:** ACCEPTED
+- **Context:** `GET /investigations/{investigationId}/results` exists, but `ResultsBundle` has no fixture identifier, structured DB row diff, or mock-call trace. The screen needs to compare baseline and candidate runs without inventing trusted observations.
+- **Decision:** Use the generated `ResultsBundle` for available run observations, visibly report missing split evidence, and request the missing fields from Kiro through this file. Do not infer row diffs or mock calls from signature differences or case failures.
+- **Affects:** U05, `frontend/src/features/split-timeline/`, `contracts/openapi.yaml` (request only)
+
+### C-RES-021 — C19 split timeline (U05, §28.6)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** UI DONE; trusted row-diff and mock-call fields pending Kiro's contract update
+- **Evidence:** Vitest: **11 files, 44 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
+- **Notes:** Added an original-vs-candidate screen using the generated results API, textual status and outcome class, signature/case failure evidence, explicit unavailable states for fixture digest/row diff/mock calls, and a link from the counterfactual screen. Fixture mode remains visibly labeled. The contract update request is above.
+## Requests to Kiro — C20
+- Implement the already-declared `GET /investigations/{investigationId}/trial` endpoint (the generated backend interface currently routes it to `unimplemented.GetTrial`) and return visible accepted/rejected Prosecutor cases with their reasons, plus each attempt's trusted Judge document including `literal_warnings`. U06 consumes the generated `Trial` type and keeps the report visible if this endpoint fails. Do not expose holdout inputs. Once J10 adds `repeat_policy` to the certificate, the UI will render its sentence.
+
+### C-ERR-022 — Verdict fixture was mutated across tests
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Verdict screen / U06
+- **Status:** FIXED
+- **Symptom:** One test expected the fixture verdict `NOT_EVALUATED`, but another test had changed the shared fixture to `GUILTY`.
+- **Error output:** Vitest reported **1 failed, 45 passed**; it could not find the heading `Not judged yet` and rendered `Guilty` instead.
+- **Root cause:** `fixtureSource().getReport()` returned the mutable singleton report object.
+- **Fix:** Return a `structuredClone` of the fixture report for each request.
+- **Verification:** Full Vitest passed: **11 files, 46 passed**; typecheck, lint and build passed.
+- **Prevention:** Fixture data sources return isolated copies for mutable response objects.
+
+### C-ERR-023 — Certificate test expected evidence absent from its fixture
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Verdict screen / U06
+- **Status:** FIXED
+- **Symptom:** The certificate UI test asserted an evidence-ledger message that its report fixture did not contain.
+- **Error output:** Vitest reported **1 failed, 45 passed**; `Unable to find an element with the text: /contract check failed/i`.
+- **Root cause:** The case configured `certificate.contract_checks` but had no matching ledger entry.
+- **Fix:** Assert the certificate's actual `business_contract: FAIL` status.
+- **Verification:** Full Vitest passed: **11 files, 46 passed**; typecheck, lint and build passed.
+- **Prevention:** Assert certificate fields against certificate fixtures and ledger rows against ledger fixtures.
+
+### C-DEC-005 — Keep the report available when trial details fail
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** UI failure handling
+- **Decided by:** agent, following fail-closed and generated-contract rules
+- **Status:** ACCEPTED
+- **Context:** The report endpoint works independently of trial details, but `GET /trial` is declared and its backend implementation is currently unavailable.
+- **Decision:** Load report and trial independently. Show a clear trial-data unavailable state while keeping the deterministic report visible; do not infer rejected cases or literal warnings.
+- **Affects:** U06, `frontend/src/features/verdict/VerdictPage.tsx`, `GET /investigations/{id}/trial`
+
+### C-RES-022 — C20 verdict and certificate screen (U06, §34.7)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** UI DONE; live rejected-case/literal-warning details await Kiro's trial endpoint
+- **Evidence:** Vitest: **11 files, 46 passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed.
+- **Notes:** Shows the deterministic headline and sentence, three evidence bullets, every ledger and certificate check, rejected visible cases with reasons when available, forbidden edits, literal warnings when returned, certificate hashes, production deployment status, PDF link, all seven dimensions under details, and a conditional repeat-policy sentence. Fixture and error states remain explicit. The missing live endpoint is requested above.
+### C-RES-023 — C21 theme, keyboard, reduced-motion and badge text finish (U08, §28.6)
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE
+- **Evidence:** Vitest: **12 files, 48 passed, 0 failed**. `npm run typecheck` passed; `npm run lint` passed; `npm run build` passed.
+- **Notes:** Added a shared `data-state-badge` marker to verdict/state/provenance badges and a test that asserts every shared status, fidelity, data-source and provenance badge has readable text. Added keyboard-order coverage for the skip link and primary navigation. The Gothic theme, global visible-focus rule, and reduced-motion overrides were already present and remain active.
+## Current session position — 2026-11-28
+- C16, C19 UI, C20 UI and C21 are committed on `feat/codex-agents`; the earlier `Now` notes above describe the pre-merge state.
+- Kiro follow-up remains recorded above: add fixture digest, DB row diffs and mock calls to results; implement the declared trial endpoint and return visible rejected-case details and literal warnings. The U05/U06 screens mark missing live evidence explicitly.
+- No merge into `main` or push was performed.

@@ -8,6 +8,7 @@ import math
 import os
 import random
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
@@ -48,6 +49,42 @@ class ProviderOutcomeUnknown(ProviderError):
 
 class ProviderUnavailableError(ProviderError):
     """The selected provider is not configured."""
+
+
+class ProviderRequestCapReached(ProviderError):
+    """The per-agent allowance was exhausted before another HTTP request."""
+
+
+class ProviderRequestBudget:
+    def __init__(self, allowance: int) -> None:
+        self.allowance = allowance
+        self.requests = 0
+
+    def consume(self) -> None:
+        if self.requests >= self.allowance:
+            raise ProviderRequestCapReached
+        self.requests += 1
+
+
+_request_budget: ContextVar[ProviderRequestBudget | None] = ContextVar(
+    "provider_request_budget", default=None
+)
+
+
+def set_provider_request_budget(
+    budget: ProviderRequestBudget,
+) -> Token[ProviderRequestBudget | None]:
+    return _request_budget.set(budget)
+
+
+def reset_provider_request_budget(token: Token[ProviderRequestBudget | None]) -> None:
+    _request_budget.reset(token)
+
+
+def consume_provider_request() -> None:
+    budget = _request_budget.get()
+    if budget is not None:
+        budget.consume()
 
 
 class Clock(Protocol):
@@ -247,6 +284,7 @@ class GroqProvider:
                 transport=self._transport,
                 timeout=httpx.Timeout(None),
             ) as client:
+                consume_provider_request()
                 response = await client.post(
                     self.endpoint,
                     headers={"Authorization": f"Bearer {self._api_key}"},
@@ -260,6 +298,7 @@ class GroqProvider:
                         "type": "json_schema",
                         "json_schema": schema_format,
                     }
+                    consume_provider_request()
                     response = await client.post(
                         self.endpoint,
                         headers={"Authorization": f"Bearer {self._api_key}"},

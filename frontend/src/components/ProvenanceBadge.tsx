@@ -14,6 +14,7 @@ export function ProvenanceBadge({
   const label = provenanceLabel(provenance, origin)
   return (
     <span
+      data-state-badge
       className={`courtroom-provenance ${label.caution ? 'courtroom-provenance--caution' : ''}`}
       aria-label={`Agent output provenance: ${label.text}`}
     >

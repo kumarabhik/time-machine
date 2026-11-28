@@ -39,8 +39,12 @@ from agents.provider import (
     Provider,
     ProviderCompletion,
     ProviderOutcomeUnknown,
+    ProviderRequestBudget,
+    ProviderRequestCapReached,
     ProviderTransientError,
     ProviderUnavailableError,
+    reset_provider_request_budget,
+    set_provider_request_budget,
 )
 from agents.replay import RecordingStore, RecordingUnavailable, unavailable_error
 
@@ -193,10 +197,15 @@ class AgentService:
             if self._recordings is None:
                 return unavailable_error(request.meta.replay_key)
             try:
-                return self._recordings.load(role, request.meta.replay_key)
+                response = self._recordings.load(role, request.meta.replay_key)
+                response["meta"]["provider_requests"] = 0
+                return response
             except RecordingUnavailable:
                 return unavailable_error(request.meta.replay_key)
 
+        allowance = request.meta.max_provider_requests
+        budget = ProviderRequestBudget(allowance if allowance is not None else 6)
+        budget_token = set_provider_request_budget(budget)
         deadline = self._clock.monotonic() + request.meta.deadline_ms / 1000
         try:
             output = await self._within_deadline(self._provider.generate(request), deadline)
@@ -252,6 +261,7 @@ class AgentService:
                             replay_key=request.meta.replay_key,
                         ).model_dump(mode="json", exclude_none=True)
                 response["meta"]["repair_retry_used"] = retry_used
+                response["meta"]["provider_requests"] = budget.requests
                 if isinstance(output, ProviderCompletion):
                     self._store_recording_candidate(
                         role,
@@ -260,6 +270,12 @@ class AgentService:
                         output,
                     )
                 return response
+        except ProviderRequestCapReached:
+            return AgentError(
+                error_code=ErrorCode.PROVIDER_REQUEST_CAP_REACHED,
+                message="Provider request allowance was exhausted.",
+                retryable=False,
+            ).model_dump(mode="json", exclude_none=True)
         except ProviderTimeoutError:
             return self._timeout_error()
         except ProviderOutcomeUnknown as exc:
@@ -281,6 +297,8 @@ class AgentService:
                 message=str(exc),
                 retryable=False,
             ).model_dump(mode="json", exclude_none=True)
+        finally:
+            reset_provider_request_budget(budget_token)
         raise AssertionError("Output validation loop did not return")
 
     def _store_recording_candidate(

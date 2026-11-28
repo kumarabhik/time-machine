@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../../App'
@@ -10,7 +11,7 @@ describe('verdict report screen (U10)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Not judged yet' })).toBeInTheDocument()
     expect(screen.getByText(/fixture report only/i)).toBeInTheDocument()
-    expect(screen.getByText(/no ledger entries/i)).toBeInTheDocument()
+    expect(screen.getByText(/no evidence ledger checks/i)).toBeInTheDocument()
     expect(screen.getByText(/Production deployment:/i)).toHaveTextContent('not performed')
     expect(screen.getByRole('status', { name: /fixture data/i })).toHaveTextContent('FIXTURE DATA')
   })
@@ -39,6 +40,65 @@ describe('verdict report screen (U10)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Guilty' })).toBeInTheDocument()
     expect(screen.getByText(/must not ship/i)).toBeInTheDocument()
-    expect(screen.getByText('contract check failed')).toBeInTheDocument()
+    expect(screen.getAllByText('contract check failed').length).toBeGreaterThan(0)
+  })
+
+  it('shows certificate checks, rejected cases, warnings, hashes and the PDF link', async () => {
+    const source = fixtureSource()
+    const report = await source.getReport('inv_guilty')
+    report.dimensions.candidate_verdict = 'GUILTY'
+    report.production_deployment = 'not performed'
+    report.certificate = {
+      verdict: 'GUILTY',
+      forbidden_edits: ['contracts/business/payments.yaml'],
+      hashes: { manifest: 'sha256:manifest', contract: 'sha256:contract' },
+      contract_checks: { business_contract: 'FAIL', protected_suite: 'PASS' },
+    }
+    const trial = {
+      investigation_id: 'inv_guilty',
+      attempts: [{ attempt_number: 1, patch_id: 'patch-1', verdict: { literal_warnings: ['hardcoded status'] } }],
+      prosecutor_cases: [
+        { case_id: 'P004', status: 'rejected' as const, reject_reason: 'Case did not satisfy contract rule C-2.' },
+      ],
+    }
+
+    render(
+      <App
+        source={{ ...source, getReport: async () => report, getTrial: async () => trial }}
+        initialPath="/investigations/inv_guilty/verdict"
+      />,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Guilty' })).toBeInTheDocument()
+    expect(screen.getByText('business_contract')).toBeInTheDocument()
+    expect(screen.getByText('FAIL')).toBeInTheDocument()
+    expect(screen.getByText('P004')).toBeInTheDocument()
+    expect(screen.getByText('Case did not satisfy contract rule C-2.')).toBeInTheDocument()
+    expect(screen.getByText('contracts/business/payments.yaml')).toBeInTheDocument()
+    expect(screen.getByText('hardcoded status')).toBeInTheDocument()
+    expect(screen.getByText('sha256:manifest')).toBeInTheDocument()
+    expect(screen.getByText(/Production deployment:/i)).toHaveTextContent('not performed')
+    expect(screen.getByRole('link', { name: /certificate\.pdf/i })).toHaveAttribute(
+      'href',
+      '/api/v1/investigations/inv_guilty/certificate.pdf',
+    )
+
+    await userEvent.click(screen.getByText('Evidence dimensions'))
+    const details = screen.getByText('Evidence dimensions').closest('details')
+    expect(details).not.toBeNull()
+    expect(within(details as HTMLElement).getAllByRole('term')).toHaveLength(7)
+  })
+
+  it('keeps the report visible when trial cases are unavailable', async () => {
+    const source = fixtureSource()
+    render(
+      <App
+        source={{ ...source, getTrial: async () => Promise.reject(new Error('trial endpoint unavailable')) }}
+        initialPath="/investigations/inv_fixture_zero_installments/verdict"
+      />,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Not judged yet' })).toBeInTheDocument()
+    expect(await screen.findByText(/rejected cases are unavailable: trial endpoint unavailable/i)).toBeInTheDocument()
   })
 })

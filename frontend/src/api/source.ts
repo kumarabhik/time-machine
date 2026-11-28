@@ -24,6 +24,7 @@ import type { components } from './schema'
 
 export type ResultsBundle = components['schemas']['ResultsBundle']
 export type Report = components['schemas']['Report']
+export type Trial = components['schemas']['Trial']
 export type { EventStreamListener, InvestigationEvent }
 
 export type SourceKind = 'fixtures' | 'live'
@@ -38,6 +39,7 @@ export interface DataSource {
   getFeasibility(id: string): Promise<FeasibilityReport>
   getResults(id: string): Promise<ResultsBundle>
   getReport(id: string): Promise<Report>
+  getTrial(id: string): Promise<Trial>
   watchInvestigationEvents(id: string, listener: EventStreamListener): () => void
   /** Explicitly accepts an APPROXIMATE replay (POST /context with proceed_approximate). */
   proceedApproximate(id: string): Promise<Investigation>
@@ -53,7 +55,8 @@ export function fixtureSource(): DataSource {
     getInvestigation: async () => investigation,
     getFeasibility: async () => fixtureFeasibility,
     getResults: async () => fixtureCounterfactual,
-    getReport: async () => fixtureReport,
+    getReport: async () => structuredClone(fixtureReport),
+    getTrial: async (id) => ({ investigation_id: id, attempts: [], prosecutor_cases: [] }),
     watchInvestigationEvents: (_id, listener) => {
       let active = true
       const timer = setTimeout(() => {
@@ -151,6 +154,13 @@ export function liveSource(
     },
     async getReport(id) {
       const { data, error, response } = await client.GET('/investigations/{investigationId}/report', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
+    async getTrial(id) {
+      const { data, error, response } = await client.GET('/investigations/{investigationId}/trial', {
         params: { path: { investigationId: id } },
       })
       if (!data) fail(response.status, error)
