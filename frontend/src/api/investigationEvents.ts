@@ -21,9 +21,18 @@ const eventTypes = new Set<InvestigationEvent['event_type']>([
   'heartbeat',
   'error',
 ])
+const terminalInvestigationStates = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'UNRESOLVED'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isTerminalStatus(event: InvestigationEvent): boolean {
+  if (event.event_type !== 'status') return false
+  return ['investigation_status', 'to'].some((key) => {
+    const value = event.payload[key]
+    return typeof value === 'string' && terminalInvestigationStates.has(value)
+  })
 }
 
 export function isInvestigationEvent(value: unknown): value is InvestigationEvent {
@@ -72,9 +81,10 @@ export function watchLiveInvestigationEvents(
   let lastSequence = 0
 
   const emit = (event: InvestigationEvent) => {
-    if (event.sequence <= lastSequence) return
+    if (controller.signal.aborted || event.sequence <= lastSequence) return
     lastSequence = event.sequence
     listener.onEvent(event)
+    if (isTerminalStatus(event)) controller.abort()
   }
 
   async function consume(response: Response): Promise<void> {
@@ -143,6 +153,7 @@ export function watchLiveInvestigationEvents(
           signal: controller.signal,
         })
         await consume(response)
+        if (controller.signal.aborted) break
         listener.onState('connected')
       } catch (error) {
         if (controller.signal.aborted) break
@@ -150,7 +161,7 @@ export function watchLiveInvestigationEvents(
         listener.onState('reconnecting', connectionError)
         try {
           await pollOnce()
-          listener.onState('polling')
+          if (!controller.signal.aborted) listener.onState('polling')
         } catch (pollError) {
           if (controller.signal.aborted) break
           listener.onState(
@@ -158,7 +169,7 @@ export function watchLiveInvestigationEvents(
             pollError instanceof Error ? pollError : new Error(String(pollError)),
           )
         }
-        await delay()
+        if (!controller.signal.aborted) await delay()
       }
     }
   }

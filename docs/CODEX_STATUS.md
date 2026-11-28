@@ -670,3 +670,19 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (U04 counterfactual event)
 - **Evidence:** Test confirms the previous commit's result, reason, and commit render, without the generic reproduction fallback. Vitest: **1 file passed, 14 tests passed, 0 failed**.
+
+### C-ERR-036 — Event stream reconnected after terminal completion
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 live event transport
+- **Status:** FIXED
+- **Symptom:** A completed investigation's SSE response closed and the client kept reconnecting. Regression test initially failed: **1 failed, 2 passed**.
+- **Error output:** `expected 3 to be 1` SSE calls after a terminal COMPLETED event.
+- **Root cause:** The event transport retried every closed stream without inspecting investigation status events.
+- **Fix:** Stop its controller on terminal COMPLETED, FAILED, CANCELLED, or UNRESOLVED status, and suppress follow-up polling/reconnect states after abort.
+- **Verification:** `investigationEvents.test.ts`: **1 file passed, 3 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Retain a terminal-event transport test that asserts exactly one SSE call and no polling.
+
+### C-RES-035 — Event transport stops after terminal investigation status
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 stream lifecycle)
+- **Evidence:** Terminal-status test confirms one SSE request, zero polling requests, and no reconnect state after COMPLETED. Vitest: **1 file passed, 3 tests passed, 0 failed**.
