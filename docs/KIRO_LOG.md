@@ -125,3 +125,8 @@ Entry format:
 - **Drove:** RES-073, DEC-055; ROADMAP J10 `[x]`.
 - **Outcome:** judge 84 passed, trial 71 passed, caserun 7 passed and 3 skipped; contracts 63 passed.
 - **Evidence:** commits `b3d8c40` and the J10 code commit; RES-073.
+
+### 2026-11-28 — Sub-agent: context-gatherer maps the design's test tables to existing tests
+- **What:** for the edge-case audit, Kiro sent a read-only context-gatherer sub-agent to map every [v1] row of design §33.19 (T and S tables) and §32.9 to the test that exercises it, by reading test bodies. Kiro spot-checked its findings in `contract_test.go`, `api_test.go`, `docket_test.go`, `coverage_test.go` and `sse_test.go`, and audited the day's own work against its design rules.
+- **Drove:** `docs/EDGE_CASE_AUDIT.md`.
+- **Outcome:** T rows 21 of 21 covered; S rows 14 covered, 9 partial, 2 missing; §32.9 4 covered, 11 partial; 27 gaps in the day's own work, 7 of them marked as risks.
