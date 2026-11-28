@@ -1372,6 +1372,12 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-077 — S09 done: the evidence ledger names the case-runner mode that ran (§35.2 rule 4)
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
+- **Outcome:** DONE. S09 `[x]`: rules 1 to 6 are built, one attempt is measured n = 20 (RES-065), and the §35.8 isolation tests pass (RES-064).
+- **Code:** `trial.RunReport`, `trial.ReportingRunner`; `caserun.Runner.RunReported` returns `slot` (with what that means) or `restart` with the reason, including a fall back during the run ("the engine refused sandbox reuse in repeat N"); `Run` calls it. The verify stage writes an INFO ledger entry `case_runner attempt N` ("mode slot: …" or "mode restart: …"), so `GET /report` and the PDF show it. A runner that does not report gets "mode not reported by the case runner".
+- **Evidence:** caserun `TestRunnerReportsTheModeThatRan` (4 subtests), trial `TestVerify_TheLedgerNamesTheModeTheCasesRanIn`, `TestVerify_ARunnerThatReportsNoModeIsNamedAsSuch`. These tests were written before the code but I did not run them red first. Suites with `TM_TEST_DATABASE_URL`: trial **78 passed, 0 failed** (114 subtests), caserun **8 passed, 0 failed, 3 skipped** (Docker), httpapi **26 passed, 0 failed, 1 skipped**. `go vet`, `gofmt -l` clean.
+
 ### RES-076 — S09 rule 5: an attempt that cannot finish is not started; J03 ticked
 - **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
 - **Outcome:** DONE for rule 5 (design §35.2, DEC-056). J03 `[x]`: 3 repeats per case on a fresh database each (S09's swap per case or restart per case), NONDETERMINISTIC blocks PROVEN (judge J-tests), runs stored (RES-069), and the live trial ran it (RES-074: `deterministic_repeats` PASS over 54 runs). S09 stays `[~]` for one part of rule 4: the report does not yet name the mode (slot or restart) that ran.

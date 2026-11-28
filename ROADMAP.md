@@ -98,7 +98,7 @@ Rules:
 - [x] S06 Cleanup by run ID + generation; reaper — Day 5
 - [x] S07 Admission control: max 2 sandboxes per investigation — Day 5
 - [x] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
-- [~] S09 One sandbox per slot per repeat with a DB swap per case, rotated case order, restart-per-case fallback for stateful patches, start an attempt only if its estimate fits (done, RES-076); measure one attempt n >= 20 (done, RES-065); left: the report names the mode that ran (design §35.2, DEC-038, Kiro RQ-7) — Day 5–6
+- [x] S09 One sandbox per slot per repeat with a DB swap per case, rotated case order, restart-per-case fallback for stateful patches, start an attempt only if its estimate fits (RES-076); measure one attempt n >= 20 (RES-065); the report names the mode that ran (RES-077) (design §35.2, DEC-038, Kiro RQ-7) — Day 5–6
 
 ### G. Replay & trusted observers (§11, §33.4, §33.7)
 
