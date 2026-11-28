@@ -2255,6 +2255,15 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** three copies of `go test -count=10 -run TestWriteAtomicConcurrentSameContent ./internal/artifact/` at once: 3 × ok (30 of 30). Not shown: that 20 fails under the same stress; the original failure was seen once, under the full suite.
 - **Prevention:** none beyond the test; on Linux (the hosting target) the rename does not fail this way.
 
+### ERR-046 — A PowerShell read-and-write corrupted every non-ASCII character in two files
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Tooling / S09
+- **Status:** FIXED (before commit)
+- **Symptom:** after a `Get-Content -Raw` then `[IO.File]::WriteAllText` edit, `git diff --stat ROADMAP.md` showed 388 changed lines for a one-line edit, and `caserun/runner.go` had 6 `§` turned into `Â§`.
+- **Root cause:** Windows PowerShell 5.1 `Get-Content` reads a file without a BOM as cp1252, and `WriteAllText` writes UTF-8, so every UTF-8 sequence was double-encoded.
+- **Fix:** `git checkout -- ROADMAP.md` and the edit redone with the edit tool; `runner.go` repaired with a script that reverses the cp1252 round trip and refuses if any marker remains (0 `Â` left, 6 `§` intact, diff only the intended 26 lines).
+- **Prevention:** never rewrite repository files through PowerShell `Get-Content`/`Set-Content`; use the edit tool, or Python with explicit `encoding="utf-8"`. Check `git diff --stat` after any scripted edit.
+
 ### ERR-045 — The candidate image is built twice at once inside the first case of each slot: two runs took 147 s
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Area / Roadmap ID:** Sandbox build, case runner / S01, S08, S09
