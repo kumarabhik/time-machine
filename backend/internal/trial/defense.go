@@ -123,6 +123,11 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 	if attempt > e.inv.MaxAttempts {
 		return worker.Result{}, worker.Permanent(fmt.Errorf("trial: attempt %d is over the cap of %d", attempt, e.inv.MaxAttempts))
 	}
+	if stop, why, err := d.attemptDoesNotFit(ctx, e, attempt); err != nil {
+		return worker.Result{}, err
+	} else if stop {
+		return d.budgetStop(e, "attempt_estimate", why), nil
+	}
 	hyps := defenseHypotheses(e)
 	if len(hyps) == 0 {
 		return worker.Result{}, worker.Permanent(errors.New("trial: there is no hypothesis to give the Defense"))
@@ -245,7 +250,7 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 		}
 
 		if rejected {
-			if err := d.writeVerdict(ctx, tx, e, rejectedResult, nil); err != nil {
+			if err := d.writeVerdict(ctx, tx, e, rejectedResult, nil, nil); err != nil {
 				return err
 			}
 			return d.afterVerdict(ctx, tx, e, investigation.GeneratingPatch, e.inv.Version, attempt, rejectedResult.Verdict.Verdict)

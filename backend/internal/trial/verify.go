@@ -50,6 +50,7 @@ func replayCase(m manifest.Manifest) judge.Case {
 // anything unless the tree is the stored one, has the case runner execute every case, and has the
 // Judge, never an agent, issue the verdict (R1, R5, R6).
 func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error) {
+	start := d.cfg.Clock() // the stage's measured duration feeds the next attempt's estimate (§35.2 rule 5, DEC-056)
 	e, err := d.loadEnv(ctx, l.InvestigationID)
 	if err != nil {
 		return worker.Result{}, err
@@ -144,6 +145,7 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 	if err != nil {
 		return worker.Result{}, worker.Permanent(err)
 	}
+	verifyMS := d.cfg.Clock().Sub(start).Milliseconds()
 	var repeats *judge.RepeatPolicy
 	if len(runs) > 0 {
 		var seed *uint64
@@ -168,7 +170,7 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 		if err := d.caseEvents(ctx, tx, e.id, attempt, res); err != nil {
 			return err
 		}
-		if err := d.writeVerdict(ctx, tx, e, res, repeats); err != nil {
+		if err := d.writeVerdict(ctx, tx, e, res, repeats, map[string]any{"verify_ms": verifyMS}); err != nil {
 			return err
 		}
 		return d.afterVerdict(ctx, tx, e, investigation.Validating, e.inv.Version, attempt, res.Verdict.Verdict)

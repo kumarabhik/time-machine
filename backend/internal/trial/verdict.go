@@ -62,7 +62,7 @@ func emptySetHash() (string, error) {
 // document with `scope` and `certificate`, validated as a whole (R6.15, DEC-046), the
 // investigation's dimensions, a ledger entry and the verdict event. repeats is the repeat policy
 // of the cases that ran, nil when nothing ran (J10).
-func (d *Deps) writeVerdict(ctx context.Context, tx pgx.Tx, e *env, res judge.Result, repeats *judge.RepeatPolicy) error {
+func (d *Deps) writeVerdict(ctx context.Context, tx pgx.Tx, e *env, res judge.Result, repeats *judge.RepeatPolicy, extra map[string]any) error {
 	v := res.Verdict
 	scope := judge.ScopeOf(v, e.inv.Service, e.m.Contract.Route)
 	cert := judge.CertificateOf(v, e.inv.Service, e.m.Contract.Route, repeats)
@@ -116,10 +116,16 @@ func (d *Deps) writeVerdict(ctx context.Context, tx pgx.Tx, e *env, res judge.Re
 	for name, c := range v.Checks {
 		states[string(name)] = string(c.State)
 	}
-	_, err = investigation.AppendEvent(ctx, tx, e.id, "verdict", map[string]any{
+	payload := map[string]any{
 		"verdict": v.Verdict, "attempt": v.AttemptNumber, "scope": scope, "policy": v.Policy.Name, "checks": states,
 		"counts": v.Counts, "hashes": v.Hashes, "dimensions": v.Dimensions,
-	}, "FRESH")
+	}
+	for k, val := range extra {
+		if _, taken := payload[k]; !taken {
+			payload[k] = val
+		}
+	}
+	_, err = investigation.AppendEvent(ctx, tx, e.id, "verdict", payload, "FRESH")
 	return err
 }
 

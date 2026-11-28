@@ -75,6 +75,7 @@ type SeedReporter interface {
 // Caps are the limits the trial enforces itself until J09 exists (R6.16).
 type Caps struct {
 	Investigation time.Duration // from started_at; default 480 s (TM_INVESTIGATION_TIMEOUT_SECONDS, DEC-049)
+	Sandboxes     int           // sandboxes one attempt runs on at once (S); default 2 (§33.15), used by the estimate (§35.2 rule 5)
 }
 
 // Config wires the trial.
@@ -116,6 +117,9 @@ func New(cfg Config) (*Deps, error) {
 	}
 	if cfg.Caps.Investigation <= 0 {
 		cfg.Caps.Investigation = 480 * time.Second // DEC-049
+	}
+	if cfg.Caps.Sandboxes <= 0 {
+		cfg.Caps.Sandboxes = 2 // §33.15, caserun.DefaultSlots
 	}
 	if cfg.Agent.Deadline <= 0 {
 		cfg.Agent.Deadline = 120 * time.Second
