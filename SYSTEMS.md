@@ -1372,6 +1372,25 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-080 — The 7 risky edge cases tested: 2 real bugs fixed (ERR-048, ERR-049), 5 confirmed correct
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro, on the user's "yes do it" (docs/EDGE_CASE_AUDIT.md).
+- **Outcome:** DONE for the 7 risk rows plus 11 boundary rows written alongside them.
+- **Bugs found (each test red first, then the code fixed, never the test):**
+  - E3/E4/E5 → ERR-048 (estimate crash and overflow).
+  - L2 → ERR-049 (compile errors retried as infrastructure).
+- **Confirmed correct on the first run (new tests pin the behaviour):**
+  - B1: another investigation's spending does not count.
+  - B3: a lease lost after a successful agent answer gives `ErrLeaseLost` and leaves the whole allowance `reserved`.
+  - X1: another project's investigation is 404 with no bundle.
+  - X2: no holdout intent, case ID or request body appears in the bundle (checked against `demo/holdouts/payments-create.json`).
+  - X4/X5: 2 of 3 repeats, repeats under different rules, and a repeat with no rule are all 409.
+  - X6: status 600 and a relative path are refused.
+  - X9: a missing `format` is 400.
+  - E1: an estimate exactly equal to the time left starts, one second more does not.
+  - E2: no `started_at` means no estimate.
+- **Evidence:** full backend `go test -count=1 ./...` with both databases and `DOCKER_BUILDKIT=0`: **32 packages ok, 0 failed** (includes the golden suite). `go vet ./...` and `gofmt -l` clean. Deploy checks after rebuilding api and worker: isolation **15 passed, 0 failed**; e2e reproduce **COMPLETED MATCHED**.
+- **Not run:** `-race` (ERR-004), staticcheck (not installed).
+
 ### RES-079 — L01 Go regression-test export; Q04 complete
 - **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
 - **Outcome:** DONE for L01 and Q04 (`GET /investigations/{id}/export?format=go`, design §24.3, §28.7). The only endpoint left unbuilt is `POST /demo/session/reset` (L02).
@@ -2286,6 +2305,24 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Root cause:** Windows PowerShell 5.1 `Get-Content` reads a file without a BOM as cp1252, and `WriteAllText` writes UTF-8, so every UTF-8 sequence was double-encoded.
 - **Fix:** `git checkout -- ROADMAP.md` and the edit redone with the edit tool; `runner.go` repaired with a script that reverses the cp1252 round trip and refuses if any marker remains (0 `Â` left, 6 `§` intact, diff only the intended 26 lines).
 - **Prevention:** never rewrite repository files through PowerShell `Get-Content`/`Set-Content`; use the edit tool, or Python with explicit `encoding="utf-8"`. Check `git diff --stat` after any scripted edit.
+
+### ERR-048 — The attempt estimate crashed on a stored duration that is not an integer, and overflowed on a huge one
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Trial / S09 rule 5 (edge-case audit E3 to E5)
+- **Status:** FIXED
+- **Symptom (red tests first):** `TestEstimate_ARunWithoutAValidDurationIsNotAMeasurement`: `trial: longest measured run: ERROR: invalid input syntax for type bigint: "abc" (SQLSTATE 22P02)` for a string, a fraction (`1.5`) and an object; the defense stage failed, so the worker would retry it until FAILED. `TestEstimate_AHugeDurationNeverOverflowsIntoAStart`: a stored 9223372036854775807 ms, and a huge `verify_ms`, let the attempt start (`status = VALIDATING`). `TestEstimate_ANegativeVerifyDurationIsNotUsed`: a negative `verify_ms` was used.
+- **Root cause:** the SQL cast trusted every stored value, and `time.Duration` multiplication overflowed int64 into a small number.
+- **Fix:** a stored value counts only if it is a non-negative integer JSON number, checked with a `CASE` guard so Postgres never casts anything else; durations are read as float8 and converted with saturation (`saturatingMS`, `saturatingAdd`). Invalid values are skipped, never trusted, and the valid ones decide.
+- **Verification:** all 9 estimate tests and their 13 subtests pass; trial 90 passed, 0 failed; full backend 32 packages ok.
+- **Prevention:** any value read back from storage for a decision gets a boundary test (0, negative, fraction, non-number, max int64), per DEC-057.
+
+### ERR-049 — A candidate that does not compile was retried as an infrastructure error instead of being judged GUILTY
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Sandbox build, trial / J04, A-5, RQ-3 (edge-case audit L2)
+- **Status:** FIXED
+- **Symptom (red tests first):** `TestVerify_ACandidateThatDoesNotCompileIsGuiltyAndTheDefenseIsTold` failed: the verify stage returned `caserun: repeat 1 slot 1: sandbox: the candidate does not compile: …` as a handler error (retry, then FAILED). Before this fix the build error was an untyped error, so a patch that parses but does not type-check (an ordinary LLM mistake) would have ended the investigation FAILED instead of giving the Defense its next attempt. RQ-3 (a typed build error) had never been built; `judge.PatchFacts.BuildError` existed but nothing set it.
+- **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
+- **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
 
 ### ERR-047 — The headline refund case cannot be ingested as the duplicate-refund scenario, so it cannot reproduce from an incident
 - **Date / Day:** 2026-11-28 / calendar Day 4
