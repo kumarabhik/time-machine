@@ -77,4 +77,41 @@ describe('investigation event transport', () => {
     expect(states).toContain('polling')
     expect(sseCalls).toBe(2)
   })
+
+  it('stops reconnecting after a terminal investigation status', async () => {
+    let sseCalls = 0
+    let pollCalls = 0
+    const terminal: InvestigationEvent = {
+      sequence: 1,
+      event_type: 'status',
+      payload: { to: 'COMPLETED', investigation_status: 'COMPLETED' },
+      created_at: '2026-11-28T10:00:02Z',
+    }
+    const fetchImpl: typeof fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://court.test')
+      if (url.searchParams.has('after')) {
+        pollCalls += 1
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      sseCalls += 1
+      return new Response(`data: ${JSON.stringify(terminal)}\n\n`, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      })
+    })
+    const states: string[] = []
+    const stop = watchLiveInvestigationEvents('inv-done', {
+      onEvent: () => undefined,
+      onState: (state) => states.push(state),
+    }, { fetchImpl, baseUrl: 'http://court.test/api/v1', reconnectDelayMs: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    stop()
+
+    expect(sseCalls).toBe(1)
+    expect(pollCalls).toBe(0)
+    expect(states).not.toContain('reconnecting')
+  })
 })

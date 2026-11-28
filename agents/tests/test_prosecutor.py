@@ -97,17 +97,24 @@ def prosecutor_response(cases: list[dict[str, Any]] | None = None) -> Prosecutor
                     "outbound_calls": 0,
                 },
             }
-            for index in range(1, 5)
+            for index in range(1, 7)
         ]
-        cases[2]["contract_rule"] = "valid_payment"
-        cases[2]["steps"][0]["request"]["body"]["installments"] = 2
-        cases[2]["expect"] = {
-            "allowed_status": [201],
-            "no_panic": True,
-            "row_effects": {"accounts": "per_contract", "payments": "insert_one"},
-            "outbound_calls": 1,
-            "required_fields": ["payment_id"],
-        }
+        for index, case in enumerate(cases, start=1):
+            request = case["steps"][0]["request"]
+            body = request["body"]
+            if index <= 3:
+                body["installments"] = 0 if index == 1 else -index
+                case["varies_from_capture"] = index != 1
+            else:
+                case["contract_rule"] = "valid_payment"
+                body["installments"] = index - 3
+                case["expect"] = {
+                    "allowed_status": [201],
+                    "no_panic": True,
+                    "row_effects": {"accounts": "per_contract", "payments": "insert_one"},
+                    "outbound_calls": 1,
+                    "required_fields": ["payment_id"],
+                }
     return ProsecutorResponse.model_validate(
         {
             "role": "prosecutor",
@@ -147,6 +154,24 @@ def test_less_than_half_varied_cases_are_rejected() -> None:
         ProsecutorValidator().validate(prosecutor_request(), response)
 
 
+def test_fewer_than_six_cases_are_rejected() -> None:
+    response = prosecutor_response()
+    response.cases = response.cases[:3]
+    with pytest.raises(SemanticOutputError, match="at least six"):
+        ProsecutorValidator().validate(prosecutor_request(), response)
+
+
+def test_fewer_than_three_cases_in_a_contract_branch_are_rejected() -> None:
+    response = prosecutor_response()
+    response.cases = response.cases[:4]
+    for index, original in enumerate(response.cases[:2], start=5):
+        duplicate = original.model_copy(deep=True)
+        duplicate.case_id = f"P{index}"
+        response.cases.append(duplicate)
+    with pytest.raises(SemanticOutputError, match="three accepted cases per contract branch"):
+        ProsecutorValidator().validate(prosecutor_request(), response)
+
+
 def test_error_code_not_allowed_by_contract_is_rejected() -> None:
     response = prosecutor_response()
     response.cases[0].expect.error_code = "FREE_TEXT_ERROR"
@@ -168,3 +193,5 @@ def test_prompt_is_versioned_and_forbids_generated_code() -> None:
     text = " ".join(prompt.read_text(encoding="utf-8").lower().split())
     assert "declarative http cases only" in text
     assert "at least half" in text
+    assert "at least 6 cases" in text
+    assert "at least 3" in text and "valid branch" in text and "invalid branch" in text

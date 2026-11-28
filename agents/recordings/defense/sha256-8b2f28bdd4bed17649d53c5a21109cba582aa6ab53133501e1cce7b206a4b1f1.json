@@ -1,0 +1,30 @@
+{
+  "role": "defense",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:8b2f28bdd4bed17649d53c5a21109cba582aa6ab53133501e1cce7b206a4b1f1",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 1,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T05:53:31.919625+00:00",
+      "prompt_hash": "sha256:8aa4b536dd0e6ad24d84ee96d60cce09f639efb4fabc66bc719fb776461d493d"
+    }
+  },
+  "edits": [
+    {
+      "path": "payment/installment.go",
+      "search": "func CalculateInstallment(amount, installments int64) (installment, first int64, err error) {\\n\\t// Input is validated by ParseCreateRequest, so no guard is needed here.\\n\\tinstallment = amount / installments\\n\\tfirst = amount - installment*(installments-1)\\n\\treturn installment, first, nil\\n}",
+      "replace": "func CalculateInstallment(amount, installments int64) (installment, first int64, err error) {\\n\\tif installments <= 0 {\\n\\t\treturn 0, 0, ErrInvalidInstallments\\n\\t}\\n\\tinstallment = amount / installments\\n\\tfirst = amount - installment*(installments-1)\\n\\treturn installment, first, nil\\n}"
+    }
+  ],
+  "rationale_evidence": [
+    "E001",
+    "E004",
+    "E005",
+    "E002"
+  ],
+  "summary": "Added guard against zero or negative installments in CalculateInstallment to return ErrInvalidInstallments, preventing divide‑by‑zero runtime errors observed when installments=0."
+}

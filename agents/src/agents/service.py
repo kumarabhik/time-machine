@@ -27,6 +27,7 @@ from agents.contracts_gen.agent_io import (
     ProsecutorResponse,
 )
 from agents.defense import UnknownEvidenceCitation, validate_defense_output
+from agents.detective import validate_detective_experiments
 from agents.gateway_log import GatewayLogger
 from agents.idempotency import (
     IdempotencyConflict,
@@ -213,6 +214,10 @@ class AgentService:
                 candidate, repair_input = self._response_candidate(output, role, request)
                 try:
                     validated = response_model.model_validate(candidate)
+                    if isinstance(request, DetectiveRequest) and isinstance(
+                        validated, DetectiveResponse
+                    ):
+                        validate_detective_experiments(validated)
                     if isinstance(request, ProsecutorRequest) and isinstance(
                         validated, ProsecutorResponse
                     ):

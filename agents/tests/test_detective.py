@@ -4,6 +4,8 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from agents.contracts_gen.agent_io import DetectiveResponse
 from agents.provider import AgentRequest, FakeProvider
 from agents.service import AgentService
@@ -66,6 +68,46 @@ def test_detective_rejects_unknown_evidence_ids() -> None:
         AgentService(UnknownEvidenceProvider()).invoke("detective", request_payload())
     )
     assert response["error_code"] == "UNKNOWN_EVIDENCE_ID"
+
+
+@pytest.mark.parametrize(
+    "override",
+    [None, {"body": {"installments": 1}, "unknown": "refused"}],
+    ids=["missing", "unknown-key"],
+)
+def test_detective_requires_known_request_override_fields(override: object) -> None:
+    class InvalidOverrideProvider(FakeProvider):
+        async def generate(self, request: AgentRequest) -> object:
+            return self.with_override(await super().generate(request), override)
+
+        async def repair(
+            self, request: AgentRequest, invalid_output: object, validation_error: str
+        ) -> object:
+            del invalid_output, validation_error
+            return self.with_override(await super().generate(request), override)
+
+        @staticmethod
+        def with_override(response: object, value: object) -> object:
+            assert isinstance(response, dict)
+            experiment = response["hypotheses"][0]["experiment"]
+            if value is None:
+                experiment.pop("request_override", None)
+            else:
+                experiment["request_override"] = value
+            return response
+
+    response = asyncio.run(
+        AgentService(InvalidOverrideProvider()).invoke("detective", request_payload())
+    )
+    assert response["error_code"] == "SCHEMA_INVALID_AFTER_RETRY"
+
+
+def test_detective_prompt_requires_machine_runnable_json_merge_patch_overrides() -> None:
+    prompt = Path(__file__).parents[1] / "prompts" / "detective" / "v1.md"
+    text = " ".join(prompt.read_text(encoding="utf-8").lower().split())
+    assert "experiment.request_override" in text
+    assert "json merge patch" in text
+    assert "unknown keys are refused" in text
 
 
 def test_detective_rejects_unsupported_prompt_version() -> None:

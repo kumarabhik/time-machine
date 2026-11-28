@@ -1,9 +1,7 @@
-# Claude Code fills this with exact role/key pairs supplied by the Go worker.
+# Exact role/key pairs supplied from the live recording capture for inv_3aedb100ce35ab2d.
 # Format: <role> <sha256:64-lowercase-hex>
-# Do not calculate or guess these keys.
-#
-# Source: tests/deploy/capture_replay_keys.sh against the compose stack (2026-11-27, after DEC-044:
-# the key names the model openai/gpt-oss-120b instead of "recorded"; earlier: DEC-032, DEC-033). The demo zero-installments incident on commit c1; the same key was
-# sent by two separate investigations. Defense and Prosecutor keys are added when Kiro's trial
-# (K8) makes those calls.
+# The keys are from the source filenames; do not calculate or guess them.
+defense sha256:16d7f68cd5ee63ce11d1aabc3843c77bd85c05af3ce38dadee4116a322945c96
+defense sha256:8b2f28bdd4bed17649d53c5a21109cba582aa6ab53133501e1cce7b206a4b1f1
 detective sha256:f1ef0f6915bd10f5f2de826e2fae55a7c5f54034668e2ad4c599c4bfa421297e
+prosecutor sha256:34ffe884020aec5d1be988d690e1420d9a66d3995d534a23203b272e05a2ac7e

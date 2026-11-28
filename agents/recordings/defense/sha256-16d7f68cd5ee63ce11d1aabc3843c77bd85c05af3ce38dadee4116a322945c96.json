@@ -1,0 +1,30 @@
+{
+  "role": "defense",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:16d7f68cd5ee63ce11d1aabc3843c77bd85c05af3ce38dadee4116a322945c96",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 2,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T05:53:54.501674+00:00",
+      "prompt_hash": "sha256:6bc20431e2253a5b4f28b5be739afb5727310e52ff57de303e62c1270a263a82"
+    }
+  },
+  "edits": [
+    {
+      "path": "payment/installment.go",
+      "search": "\t// Input is validated by ParseCreateRequest, so no guard is needed here.",
+      "replace": "\tif installments <= 0 {\n\t\treturn 0, 0, ErrInvalidInstallments\n\t}"
+    }
+  ],
+  "rationale_evidence": [
+    "E001",
+    "E004",
+    "E005",
+    "E002"
+  ],
+  "summary": "Added a guard in CalculateInstallment to reject zero or negative installment counts, returning ErrInvalidInstallments instead of performing division, thereby preventing runtime divide‑by‑zero errors observed in zero‑installment payment requests."
+}

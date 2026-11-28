@@ -106,8 +106,8 @@ def prosecutor_payload() -> dict[str, Any]:
 
 def prosecutor_cases(request: ProsecutorRequest) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
-    for number, installments in enumerate((0, -1, 2, -4), start=1):
-        rule = "valid_payment" if installments == 2 else "invalid_installments"
+    for number, installments in enumerate((0, -1, -4, 1, 2, 3), start=1):
+        rule = "valid_payment" if installments > 0 else "invalid_installments"
         expectation: dict[str, Any] = (
             {
                 "allowed_status": [201],
@@ -254,7 +254,7 @@ def test_prosecutor_injection_in_contract_and_diff_preserves_valid_real_cases(
         "invalid_installments",
         "valid_payment",
     }
-    assert len(validated.cases) == 4
+    assert len(validated.cases) == 6
 
     record = json.loads(log_path.read_text(encoding="utf-8"))
     assert record["input_hash"] == GatewayLogger.input_hash(payload)

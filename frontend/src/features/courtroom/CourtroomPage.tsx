@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import type { EventStreamState, InvestigationEvent } from '../../api/investigationEvents'
 import { useDataSource } from '../../api/dataSourceCtx'
 import type { DataSource } from '../../api/source'
+import { useAsync } from '../../api/useAsync'
 import { ProvenanceBadge, type AgentRecordingOrigin } from '../../components/ProvenanceBadge'
 import { Empty, Loading } from '../../components/States'
 import './courtroom.css'
@@ -79,10 +80,13 @@ function recordingOrigin(payload: Record<string, unknown>): string | undefined {
   return typeof recording?.origin === 'string' ? recording.origin : undefined
 }
 
-function originLabel(payload: Record<string, unknown>): string {
+function originLabel(payload: Record<string, unknown>, provenance: InvestigationEvent['provenance']): string {
   const origin = recordingOrigin(payload)
   if (origin === 'hand-authored') return 'SCRIPTED'
-  return typeof origin === 'string' && origin.length > 0 ? origin : 'Origin not recorded'
+  if (typeof origin === 'string' && origin.length > 0) return origin
+  return provenance === 'LIVE' && !isRecord(payload.recording)
+    ? 'live model call (no recording)'
+    : 'Origin not recorded'
 }
 
 function StateLabel({ value }: { value: unknown }) {
@@ -98,14 +102,16 @@ function StateLabel({ value }: { value: unknown }) {
   )
 }
 
-function EventContent({ event }: { event: InvestigationEvent }) {
+function EventContent({ event, hypotheses }: { event: InvestigationEvent; hypotheses?: unknown[] }) {
   const payload = event.payload
   switch (event.event_type) {
     case 'agent_message': {
       const role = textField(payload, 'role', 'agent', 'speaker') ?? 'Agent'
-      const message = textField(payload, 'message', 'content', 'text') ?? 'No message text was recorded.'
+      const message = textField(payload, 'message', 'content', 'text')
+        ?? (role.toLowerCase() === 'defense' ? textField(payload, 'summary') : undefined)
+        ?? 'Agent response recorded.'
       const origin = recordingOrigin(payload)
-      const provenance = event.provenance ?? (origin === 'live-recorded' ? 'RECORDED' : origin ? 'REPLAY' : undefined)
+      const provenance = event.provenance
       const knownOrigin: AgentRecordingOrigin | undefined =
         origin === 'hand-authored' || origin === 'live-recorded' ? origin : undefined
       const recording = isRecord(payload.recording) ? payload.recording : undefined
@@ -113,13 +119,45 @@ function EventContent({ event }: { event: InvestigationEvent }) {
         <div className="space-y-2">
           <p className="font-semibold">{role}</p>
           <p className="whitespace-pre-wrap text-sm">{message}</p>
+          {role.toLowerCase() === 'prosecutor' && (
+            <p className="text-xs text-parchment-dim">
+              Accepted cases: {nonNegativeInteger(payload.accepted) ?? 'not reported'}
+              {' · '}Rejected cases: {nonNegativeInteger(payload.rejected) ?? 'not reported'}
+              {' · '}Varied cases: {nonNegativeInteger(payload.varied) ?? 'not reported'}
+            </p>
+          )}
+          {role.toLowerCase() === 'detective' && (
+            <div className="space-y-1 text-xs text-parchment-dim">
+              <p>
+                Hypotheses recorded: {nonNegativeInteger(payload.hypotheses)
+                  ?? (Array.isArray(payload.hypotheses) ? payload.hypotheses.length : 'not reported')}
+              </p>
+              {hypotheses && hypotheses.length > 0 && (
+                <ul className="list-disc space-y-1 pl-5">
+                  {hypotheses.filter(isRecord).map((hypothesis, index) => {
+                    const id = textField(hypothesis, 'id') ?? `Hypothesis ${index + 1}`
+                    const summary = textField(hypothesis, 'hypothesis')
+                    if (!summary) return null
+                    return (
+                      <li key={id}>
+                        <strong>{id} · {summary}</strong>
+                        {textField(hypothesis, 'observation') && (
+                          <p>Observation: {textField(hypothesis, 'observation')}</p>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {provenance ? (
               <ProvenanceBadge provenance={provenance} origin={knownOrigin} />
             ) : (
               <span className="courtroom-origin">Provenance not recorded</span>
             )}
-            <span className="courtroom-origin">Origin: {originLabel(payload)}</span>
+            <span className="courtroom-origin">Origin: {originLabel(payload, event.provenance)}</span>
           </div>
           {recording && (
             <p className="text-xs text-parchment-dim">
@@ -165,12 +203,22 @@ function EventContent({ event }: { event: InvestigationEvent }) {
       )
     }
     case 'replay_result': {
+      const runType = textField(payload, 'run_type')
+      if (runType === 'PREVIOUS_COMMIT') {
+        return (
+          <div className="space-y-1">
+            <p>{runType}: {textField(payload, 'result') ?? 'result not reported'}</p>
+            <p className="text-xs text-parchment-dim">Reason: {textField(payload, 'reason') ?? 'not reported'}</p>
+            <p className="font-mono text-xs text-parchment-dim">Commit: {textField(payload, 'commit') ?? 'not recorded'}</p>
+          </div>
+        )
+      }
       const signature = isRecord(payload.signature) ? payload.signature : undefined
       const location = signature && isRecord(signature.location) ? signature.location : undefined
       return (
         <div className="space-y-1">
           <p>
-            {textField(payload, 'run_type') ?? 'Replay'}: {textField(payload, 'reproduction_status') ?? 'reproduction not reported'}
+            {runType ?? 'Replay'}: {textField(payload, 'reproduction_status') ?? 'reproduction not reported'}
             {' · '}{textField(signature ?? {}, 'outcome_class') ?? 'Outcome not reported'}
           </p>
           <p className="text-xs text-parchment-dim">
@@ -243,6 +291,8 @@ function connectionMessage(state: EventStreamState): string {
 export function CourtroomPage() {
   const { id = '' } = useParams()
   const source = useDataSource()
+  const trialState = useAsync(() => source.getTrial(id), [source, id])
+  const hypotheses = trialState.status === 'ready' ? trialState.data.hypotheses : undefined
   const [snapshot, setSnapshot] = useState<CourtroomSnapshot>(() => emptySnapshot(id, source))
   const currentSnapshot = snapshot.id === id && snapshot.source === source ? snapshot : emptySnapshot(id, source)
   const { events, connection, streamError } = currentSnapshot
@@ -339,7 +389,7 @@ export function CourtroomPage() {
                     {event.event_type.replaceAll('_', ' ')}
                   </span>
                 </div>
-                <div className="mt-2"><EventContent event={event} /></div>
+                <div className="mt-2"><EventContent event={event} hypotheses={hypotheses} /></div>
               </li>
             ))}
           </ol>

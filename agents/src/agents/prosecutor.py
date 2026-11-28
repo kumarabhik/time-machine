@@ -26,16 +26,34 @@ class ProsecutorValidator:
         for rule in contract["rules"]:
             if isinstance(rule, dict) and isinstance(rule.get("id"), str):
                 rules[rule["id"]] = rule
-        if len(response.cases) < 3:
-            raise SemanticOutputError("Prosecutor must provide at least three cases.")
+        if len(response.cases) < 6:
+            raise SemanticOutputError("Prosecutor must provide at least six cases.")
 
         varied = 0
+        branches = {"valid": 0, "invalid": 0}
         for case in response.cases:
             case_dict = case.model_dump(mode="json", exclude_none=True)
             actual_varies = self._case_varies(case_dict, request.captured_request)
             if actual_varies:
                 varied += 1
             self._validate_contract_expectations(case_dict, rules, contract)
+            rule = rules[case_dict["contract_rule"]]
+            expected_statuses = rule["expect"]["allowed_status"]
+            valid_statuses = [200 <= status < 300 for status in expected_statuses]
+            if all(valid_statuses):
+                branches["valid"] += 1
+            elif not any(valid_statuses):
+                branches["invalid"] += 1
+            else:
+                raise SemanticOutputError(
+                    f"Contract rule {case_dict['contract_rule']!r} mixes branch outcomes."
+                )
+
+        if min(branches.values()) < 3:
+            raise SemanticOutputError(
+                "Prosecutor must provide at least three accepted cases per contract branch "
+                "(valid and invalid)."
+            )
 
         if varied * 2 < len(response.cases):
             raise SemanticOutputError("At least half of Prosecutor cases must vary from capture.")

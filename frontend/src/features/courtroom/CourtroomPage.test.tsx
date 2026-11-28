@@ -133,7 +133,7 @@ describe('Courtroom U04', () => {
         role: 'defense',
         message: 'Reviewing the candidate patch.',
         recording: { origin: 'live-recorded', model: 'model-x', recorded_at: '2026-11-27T17:33:49Z' },
-      }))
+      }, 'RECORDED'))
       return () => undefined
     })
     render(<App source={source} initialPath="/investigations/inv-fields/courtroom" />)
@@ -145,6 +145,89 @@ describe('Courtroom U04', () => {
     expect(within(log).getByText('Reviewing the candidate patch.')).toBeInTheDocument()
     expect(within(log).getByText(/RECORDED · from a real model run/)).toBeInTheDocument()
     expect(within(log).getByText(/model-x.*2026-11-27T17:33:49Z/)).toBeInTheDocument()
+  })
+
+  it('renders live agent summaries, prosecutor counts, and detective hypothesis count', async () => {
+    const source: DataSource = {
+      ...sourceWithWatch((_id, listener) => {
+        listener.onState('connected')
+        listener.onEvent(testEvent(1, 'agent_message', {
+          role: 'defense',
+          summary: 'Reject invalid installment counts before division.',
+        }))
+        listener.onEvent(testEvent(2, 'agent_message', {
+          role: 'prosecutor', accepted: 6, rejected: 2, varied: 5,
+        }))
+        listener.onEvent(testEvent(3, 'agent_message', {
+          role: 'detective', hypotheses: 3,
+        }))
+        return () => undefined
+      }),
+      getTrial: async (id) => ({
+        investigation_id: id,
+        hypotheses: [{
+          id: 'H1',
+          hypothesis: 'CalculateInstallment can divide by zero.',
+          observation: 'The captured failure had installments set to zero.',
+          status: 'SUPPORTED',
+        }],
+        attempts: [],
+        prosecutor_cases: [],
+      }),
+    }
+    render(<App source={source} initialPath="/investigations/inv-agent-messages/courtroom" />)
+    const log = await screen.findByRole('log', { name: 'Trial event log' })
+
+    expect(within(log).getByText('Reject invalid installment counts before division.')).toBeInTheDocument()
+    expect(within(log).getByText('Accepted cases: 6 · Rejected cases: 2 · Varied cases: 5')).toBeInTheDocument()
+    expect(within(log).getByText('Hypotheses recorded: 3')).toBeInTheDocument()
+    expect(within(log).getByText('H1 · CalculateInstallment can divide by zero.')).toBeInTheDocument()
+    expect(within(log).queryByText('No message text was recorded.')).not.toBeInTheDocument()
+  })
+
+  it('labels a LIVE model call without a recording explicitly', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onEvent(testEvent(1, 'agent_message', { role: 'detective', hypotheses: 1 }, 'LIVE'))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-live-call/courtroom" />)
+
+    expect(await screen.findByText('Origin: live model call (no recording)')).toBeInTheDocument()
+  })
+
+  it('shows the previous-commit counterfactual result, reason, and commit', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onEvent(testEvent(1, 'replay_result', {
+        run_type: 'PREVIOUS_COMMIT',
+        commit: 'abc123previous',
+        result: 'PREVIOUS_COMMIT_PASSES',
+        reason: 'The previous version passed the captured scenario.',
+      }))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-previous/courtroom" />)
+    const log = await screen.findByRole('log', { name: 'Trial event log' })
+
+    expect(within(log).getByText(/PREVIOUS_COMMIT_PASSES/)).toBeInTheDocument()
+    expect(within(log).getByText('Reason: The previous version passed the captured scenario.')).toBeInTheDocument()
+    expect(within(log).getByText('Commit: abc123previous')).toBeInTheDocument()
+    expect(within(log).queryByText(/reproduction not reported/)).not.toBeInTheDocument()
+  })
+
+  it('does not infer event provenance from a recording origin', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onEvent(testEvent(1, 'agent_message', {
+        role: 'defense',
+        summary: 'A patch summary.',
+        recording: { origin: 'live-recorded' },
+      }))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-no-provenance/courtroom" />)
+
+    expect(await screen.findByText('Provenance not recorded')).toBeInTheDocument()
+    expect(screen.getByText('Origin: live-recorded')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Agent output provenance: RECORDED/)).not.toBeInTheDocument()
   })
 
   it('shows a loading state while the event feed connects', () => {
