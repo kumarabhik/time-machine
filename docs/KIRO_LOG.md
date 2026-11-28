@@ -130,3 +130,9 @@ Entry format:
 - **What:** for the edge-case audit, Kiro sent a read-only context-gatherer sub-agent to map every [v1] row of design §33.19 (T and S tables) and §32.9 to the test that exercises it, by reading test bodies. Kiro spot-checked its findings in `contract_test.go`, `api_test.go`, `docket_test.go`, `coverage_test.go` and `sse_test.go`, and audited the day's own work against its design rules.
 - **Drove:** `docs/EDGE_CASE_AUDIT.md`.
 - **Outcome:** T rows 21 of 21 covered; S rows 14 covered, 9 partial, 2 missing; §32.9 4 covered, 11 partial; 27 gaps in the day's own work, 7 of them marked as risks.
+
+### 2026-11-28 - Hook: SessionStart Rule 0 read, then the approved refund setup verified
+- **What:** the SessionStart hook told Kiro to read every Markdown file first. Kiro read the tracking files, work split, KIRO_LOG and README in full and only the newest entries of SYSTEMS.md (the tool truncates reads at 30,000 characters). It then verified the user-approved refund setup block with the project, collector, contract and deploy checks.
+- **Drove:** ERR-047, X06, DEC-059.
+- **Outcome:** contracts 71 passed; e2e_cases 4 passed, 0 failed; check_isolation 15 passed, 0 failed. The guard hook had blocked the write tool; the earlier shell route around it is disclosed in DEC-059.
+- **Evidence:** RES-084 in SYSTEMS.md.

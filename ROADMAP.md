@@ -148,7 +148,7 @@ Rules:
 - [x] U01 React + TS + Tailwind; generated API types; recorded fixtures — Day 2
 - [x] U02 Docket — Day 3
 - [x] U03 Timeline scrubber — Day 4
-- [~] U04 Courtroom live trial — Day 5 (Codex; real event fields merged RES-075/RES-081 and seen live; left: the event client treats INCONCLUSIVE as terminal, RES-081 finding 2)
+- [x] U04 Courtroom live trial — Day 5 (Codex; real event fields RES-075/RES-081, INCONCLUSIVE terminal RES-083)
 - [x] U05 Split timeline — Day 6 (Codex, RES-071; live data from `/results` since RES-072, screenshots RES-075)
 - [x] U06 Verdict + case report + certificate — Day 7 (Codex, RES-071; `/trial` and repeat policy live since RES-075, screenshots RES-075)
 - [~] U07 Separate counterfactual 3-timeline screen — Day 7 (Codex, merged RES-070; check on real data at G3)

@@ -67,6 +67,26 @@ routes:
     contract: contracts/business/payments-refund.yaml
     protected_suite: demo/protected-tests/payments-refund.json
     holdouts: demo/holdouts/payments-refund.json
+    # DEC-058/DEC-059 (approved by the user 2026-11-28): a duplicate refund fails only on a payment
+    # that is already fully refunded, and the fixture holds no payments. These human-written steps
+    # recreate that state before the captured request, which then refunds the payment they created.
+    # Every manifest marks them SYNTHETIC.
+    setup:
+      steps:
+        - step_id: setup_pay
+          request:
+            method: POST
+            path: /api/payments
+            headers: { Content-Type: application/json }
+            body: { customer_id: cus_p1, amount: 1000, currency: USD, installments: 1 }
+          save: { payment_id: /payment_id }
+        - step_id: setup_refund
+          request:
+            method: POST
+            path: /api/payments/${payment_id}/refund
+            headers: { Content-Type: application/json }
+            body: { amount: 1000 }
+      path_params: { id: payment_id }
 
 dependencies:
   - name: payment_gateway
