@@ -3,28 +3,66 @@
   "meta": {
     "provenance": "REPLAY",
     "replay_key": "sha256:f1ef0f6915bd10f5f2de826e2fae55a7c5f54034668e2ad4c599c4bfa421297e",
-    "model": "hand-authored-demo-fixture",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 2,
     "recording": {
-      "origin": "hand-authored",
-      "model": "hand-authored-demo-fixture",
-      "recorded_at": "2026-11-26T10:00:00Z",
-      "prompt_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "temperature": 0
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T05:53:15.539563+00:00",
+      "prompt_hash": "sha256:6c7726b9c3a0d5d9aa2c6c42557322809bfaea8a04ab5404cdf5f91bcb75fda1"
     }
   },
   "hypotheses": [
     {
       "id": "H1",
-      "hypothesis": "The payment path divides by the requested installment count without rejecting zero.",
-      "observation": "The captured failure is an integer divide-by-zero panic in CalculateInstallment.",
-      "evidence": ["E001", "E002"],
+      "hypothesis": "Removing the guard against zero installments caused division by zero when a payment is created with installments set to 0.",
+      "observation": "The request with installments=0 triggers a runtime divide‑by‑zero error in CalculateInstallment.",
+      "evidence": [
+        "E001",
+        "E004",
+        "E005",
+        "E002"
+      ],
       "contradicting_evidence": [],
       "experiment": {
-        "change": "Change installments from zero to two.",
-        "predicted_outcome": "The panic should disappear while the payment amount is split across two installments."
+        "change": "Re‑introduce validation in CalculateInstallment: if installments <= 0 return ErrInvalidInstallments.",
+        "predicted_outcome": "Requests with installments=0 will return a 400 validation error instead of a 500 runtime error."
       },
       "status": "SUPPORTED",
       "rank": 1
+    },
+    {
+      "id": "H2",
+      "hypothesis": "ParseCreateRequest does not enforce the new MinInstallments=0 rule correctly, allowing zero installments to reach CalculateInstallment.",
+      "observation": "Zero‑installment payments bypass validation and reach the division logic, causing a crash.",
+      "evidence": [
+        "E001",
+        "E004"
+      ],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Add explicit check in ParseCreateRequest to reject installments == 0 with a validation error.",
+        "predicted_outcome": "Server will respond with 400 Bad Request for zero‑installment payloads, preventing the divide‑by‑zero."
+      },
+      "status": "SUSPECTED",
+      "rank": 2
+    },
+    {
+      "id": "H3",
+      "hypothesis": "The client mistakenly sends installments=0, which was never intended to be allowed, leading to the divide‑by‑zero crash.",
+      "observation": "A POST /api/payments request contains installments:0 and results in a 500 error.",
+      "evidence": [
+        "E004",
+        "E002"
+      ],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Implement client‑side validation to prevent sending installments set to 0.",
+        "predicted_outcome": "No zero‑installment requests are sent, so the server error does not occur."
+      },
+      "status": "SUSPECTED",
+      "rank": 3
     }
   ]
 }

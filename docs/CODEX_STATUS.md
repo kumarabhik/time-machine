@@ -702,3 +702,31 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (U04 provenance integrity)
 - **Evidence:** Absent top-level provenance displays “Provenance not recorded” even when `recording.origin` is `live-recorded`; an explicit RECORDED event keeps its badge. Vitest: **1 file passed, 15 tests passed, 0 failed**.
+
+### C-ERR-038 — Recording copy command used a repository-root-relative path from agents/
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C22 live recording import
+- **Status:** FIXED
+- **Symptom:** First copy attempt targeted `agents/recordings/...` while already running inside `agents/`, so no candidate files were copied; the two new tests failed because only 3 JSON fixtures existed and the required keys were absent.
+- **Error output:** `Could not find a part of the path '...time-machine-codex\\agents\\agents\\recordings\\defense\\sha256-16d7...json'.`
+- **Root cause:** Destination paths were written relative to the repository root but the command ran from `agents/`.
+- **Fix:** Re-ran copy and documentation updates relative to the actual working directory.
+- **Verification:** Recording and completeness tests: **5 passed, 0 failed**.
+- **Prevention:** Use paths relative to the command's declared working directory.
+
+### C-ERR-039 — Required replay key file included a UTF-8 BOM
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** C22 required recording registry
+- **Status:** FIXED
+- **Symptom:** The replay completeness parser treated the first comment as a malformed key and the registry assertion saw an unexpected first line.
+- **Error output:** `ValueError: Invalid required replay key at ...\\agents\\recordings\\required-keys.txt:1.`
+- **Root cause:** PowerShell `Set-Content -Encoding utf8` wrote a BOM, while the parser only trims whitespace and recognizes `#` at the first character.
+- **Fix:** Rewrote the Markdown and key list as UTF-8 without BOM.
+- **Verification:** Recording and completeness tests: **5 passed, 0 failed**.
+- **Prevention:** Write parser input files without BOM.
+
+### C-RES-037 — Four supplied live-recorded responses registered for replay
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (C22)
+- **Evidence:** Four source JSON files copied into their exact role/key paths, schema-validated with `origin=live-recorded`; `KEYS.md` and `required-keys.txt` updated with the supplied keys. Recording and completeness tests: **5 passed, 0 failed**.
+- **Notes:** The two existing hand-authored placeholder JSON files remain and are documented as unregistered examples.

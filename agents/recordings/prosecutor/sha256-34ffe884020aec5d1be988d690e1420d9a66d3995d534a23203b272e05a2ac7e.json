@@ -1,0 +1,164 @@
+{
+  "role": "prosecutor",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:34ffe884020aec5d1be988d690e1420d9a66d3995d534a23203b272e05a2ac7e",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 4,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T05:54:23.175696+00:00",
+      "prompt_hash": "sha256:2aafb95e64fd9d9843d7ce3de07d77f4f84e8fc21c6c70888e3ec46ae52e4037"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "P1",
+      "intent": "invalid_installments_original",
+      "contract_rule": "invalid_installments",
+      "varies_from_capture": false,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {},
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          400,
+          422
+        ],
+        "error_code": "INVALID_INSTALLMENTS",
+        "no_panic": true,
+        "row_effects": {
+          "customers": "unchanged",
+          "accounts": "unchanged",
+          "payments": "unchanged",
+          "refunds": "unchanged",
+          "ledger_entries": "unchanged"
+        },
+        "outbound_calls": 0
+      }
+    },
+    {
+      "case_id": "P2",
+      "intent": "valid_payment",
+      "contract_rule": "valid_payment",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {},
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          201
+        ],
+        "no_panic": true,
+        "row_effects": {
+          "customers": "unchanged",
+          "accounts": "per_contract",
+          "payments": "per_contract",
+          "refunds": "unchanged",
+          "ledger_entries": "per_contract"
+        },
+        "outbound_calls": 1
+      }
+    },
+    {
+      "case_id": "P3",
+      "intent": "invalid_amount_zero",
+      "contract_rule": "invalid_amount",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {},
+            "body": {
+              "amount": 0,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          400,
+          422
+        ],
+        "error_code": "INVALID_AMOUNT",
+        "no_panic": true,
+        "row_effects": {
+          "customers": "unchanged",
+          "accounts": "unchanged",
+          "payments": "unchanged",
+          "refunds": "unchanged",
+          "ledger_entries": "unchanged"
+        },
+        "outbound_calls": 0
+      }
+    },
+    {
+      "case_id": "P4",
+      "intent": "invalid_currency_unsupported",
+      "contract_rule": "invalid_currency",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {},
+            "body": {
+              "amount": 1000,
+              "currency": "GBP",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          400,
+          422
+        ],
+        "error_code": "INVALID_CURRENCY",
+        "no_panic": true,
+        "row_effects": {
+          "customers": "unchanged",
+          "accounts": "unchanged",
+          "payments": "unchanged",
+          "refunds": "unchanged",
+          "ledger_entries": "unchanged"
+        },
+        "outbound_calls": 0
+      }
+    }
+  ]
+}
