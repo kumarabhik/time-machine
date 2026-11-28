@@ -199,6 +199,43 @@ if {"service", "case_suite"} <= loaded.keys():
             assert_invalid(loaded["service"], doc)
         check(f"service with idle_recheck_ms={bad!r} is rejected (DEC-048)", refused)
 
+    # DEC-058: a route may declare the human-written setup that recreates the state its captured
+    # request needs (the refund route: a fully refunded payment, §33.11). The demo registration is
+    # human-owned, so these checks inject the setup the user is asked to approve.
+    refund_setup = {
+        "steps": [
+            {"step_id": "setup_pay", "request": {"method": "POST", "path": "/api/payments", "headers": {"Content-Type": "application/json"},
+                                                 "body": {"customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 1}},
+             "save": {"payment_id": "/payment_id"}},
+            {"step_id": "setup_refund", "request": {"method": "POST", "path": "/api/payments/${payment_id}/refund",
+                                                    "headers": {"Content-Type": "application/json"}, "body": {"amount": 1000}}},
+        ],
+        "path_params": {"id": "payment_id"},
+    }
+
+    def with_setup(fn: Callable[[Any], None]) -> Any:
+        doc = copy.deepcopy(demo_service)
+        route = [r for r in doc["routes"] if r["route"] == "POST /api/payments/{id}/refund"][0]
+        route.setdefault("setup", copy.deepcopy(refund_setup))
+        fn(route["setup"])
+        return doc
+
+    check("refund route with setup steps validates (DEC-058)",
+          lambda: assert_valid(loaded["service"], with_setup(lambda s: None)))
+
+    for name, fn in {
+        "a setup step id without the setup_ prefix": lambda s: s["steps"][0].__setitem__("step_id", "pay"),
+        "a save pointer that is not a JSON pointer": lambda s: s["steps"][0].__setitem__("save", {"payment_id": "payment_id"}),
+        "a relative setup path": lambda s: s["steps"][0]["request"].__setitem__("path", "api/payments"),
+        "a path parameter bound to a bad name": lambda s: s.__setitem__("path_params", {"id": "1bad"}),
+        "an unknown setup key": lambda s: s.__setitem__("expect", {"status": 201}),
+        "no steps": lambda s: s.__setitem__("steps", []),
+        "an unknown method": lambda s: s["steps"][0]["request"].__setitem__("method", "TRACE"),
+    }.items():
+        def refused_setup(fn: Callable[[Any], None] = fn) -> None:
+            assert_invalid(loaded["service"], with_setup(fn))
+        check(f"service with {name} is rejected (DEC-058)", refused_setup)
+
 # ---------- 4. Examples ----------
 if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     manifest_example = load_json("examples/manifest.zero-installments.json")
