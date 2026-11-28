@@ -53,6 +53,15 @@ describe('verdict report screen (U10)', () => {
       forbidden_edits: ['contracts/business/payments.yaml'],
       hashes: { manifest: 'sha256:manifest', contract: 'sha256:contract' },
       contract_checks: { business_contract: 'FAIL', protected_suite: 'PASS' },
+      repeat_policy: {
+        repeats: 3,
+        detects_failure_rate_at_least: 0.632,
+        confidence: 0.95,
+        independence_assumed: true,
+        case_order: 'rotated per repeat',
+        shuffle_seed: '18446744073709551615',
+        statement: 'Three repeats can detect a failure rate of at least 63.2%.',
+      },
     }
     const trial = {
       investigation_id: 'inv_guilty',
@@ -77,6 +86,8 @@ describe('verdict report screen (U10)', () => {
     expect(screen.getByText('contracts/business/payments.yaml')).toBeInTheDocument()
     expect(screen.getByText('hardcoded status')).toBeInTheDocument()
     expect(screen.getByText('sha256:manifest')).toBeInTheDocument()
+    expect(screen.getByText('Three repeats can detect a failure rate of at least 63.2%.')).toBeInTheDocument()
+    expect(screen.getByText('Shuffle seed: 18446744073709551615')).toBeInTheDocument()
     expect(screen.getByText(/Production deployment:/i)).toHaveTextContent('not performed')
     expect(screen.getByRole('link', { name: /certificate\.pdf/i })).toHaveAttribute(
       'href',

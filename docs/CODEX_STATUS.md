@@ -593,3 +593,20 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE (UI rendering; browser check pending)
 - **Evidence:** Real six-event payload from `GET /api/v1/investigations/inv_7bafe8c487dec178/events?after=0` is embedded in the focused test. `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` Ã¢â€ â€™ **1 file passed, 10 tests passed, 0 failed**. Coverage includes status transitions, feasibility, replay result, stage target mapping, patch `attempt`, holdout aggregate fields with case details hidden, and agent role/recording metadata.
 - **Notes:** Browser verification against the live compose UI is part of the remaining screen checks.
+
+### C-ERR-032 — Verdict page treated the repeat policy as a string
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Certificate repeat policy / U06
+- **Status:** FIXED
+- **Symptom:** The new regression assertion could not find the repeat policy statement. Focused Vitest initially reported **1 failed, 4 passed**.
+- **Error output:** `Unable to find an element with the text: Three repeats can detect a failure rate of at least 63.2%.`
+- **Root cause:** The UI read `certificate.repeat_policy` as a string, while RES-073 changed it to an object.
+- **Fix:** Read and render the object's `statement`, plus `shuffle_seed` when present.
+- **Verification:** Focused Vitest across verdict, split timeline, and counterfactual: **3 files passed, 9 tests passed, 0 failed**; `npm run typecheck` and `npm run lint` passed.
+- **Prevention:** Keep the certificate fixture aligned with the verdict schema and assert both the statement and optional seed.
+
+### C-RES-029 — Verdict certificate displays repeat policy
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U06 certificate display)
+- **Evidence:** Regression test uses a schema-shaped RepeatPolicy object and checks the statement and large decimal shuffle seed. Focused Vitest: **3 files passed, 9 tests passed, 0 failed**; typecheck and lint passed.
+- **Notes:** This work follows RES-073. Endpoint 501-state cleanup is recorded separately.

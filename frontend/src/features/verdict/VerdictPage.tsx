@@ -41,7 +41,7 @@ export function VerdictPage() {
   const contractChecks = asRecord(certificate?.contract_checks)
   const forbiddenEdits = stringArray(certificate?.forbidden_edits)
   const literalWarnings = trial ? latestLiteralWarnings(trial) : undefined
-  const repeatPolicy = stringValue(certificate?.repeat_policy)
+  const repeatPolicy = asRecord(certificate?.repeat_policy)
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="verdict-title">
@@ -194,7 +194,12 @@ export function VerdictPage() {
         ) : (
           <p className="mt-2 text-sm text-parchment-dim">Certificate hashes are not available.</p>
         )}
-        {repeatPolicy && <p className="mt-3 text-sm">{repeatPolicy}</p>}
+        {typeof repeatPolicy?.statement === 'string' && (
+          <p className="mt-3 text-sm">{repeatPolicy.statement}</p>
+        )}
+        {typeof repeatPolicy?.shuffle_seed === 'string' && (
+          <p className="mt-2 text-xs text-parchment-dim">Shuffle seed: {repeatPolicy.shuffle_seed}</p>
+        )}
         <p className="mt-3 rounded border border-candle/50 p-3 text-sm">
           Production deployment: <strong>{report.production_deployment ?? 'not performed'}</strong>
         </p>
@@ -246,10 +251,6 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
 }
 
 function latestLiteralWarnings(trial: Trial): string[] | undefined {
