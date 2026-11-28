@@ -220,6 +220,23 @@ func Build(ctx context.Context, ev Evidence, reg project.Registration, env Env) 
 		holdoutHash = &h
 	}
 
+	captured := manifest.HTTPRequest{
+		Method:   method,
+		Path:     path,
+		Query:    stringMap(req["query"]),
+		Headers:  stringMap(req["headers"]),
+		AuthRole: str(req["auth_role"]),
+		Body:     body,
+	}
+	steps, setupNote, err := scenarioSteps(route, captured)
+	if err != nil {
+		return manifest.Manifest{}, nil, err
+	}
+	if setupNote != "" {
+		inputs["scenario_setup"] = manifest.InputRecord{Status: manifest.StatusSynthetic, Required: true, OnCodePath: true, Source: "registration:" + route.Route}
+		assumptions = append(assumptions, setupNote)
+	}
+
 	m := manifest.Manifest{
 		SchemaVersion:      1,
 		ManifestVersion:    1,
@@ -263,14 +280,7 @@ func Build(ctx context.Context, ev Evidence, reg project.Registration, env Env) 
 		Scenario: manifest.Scenario{
 			ScenarioID:  "occurrence-" + ev.EventID,
 			FailingStep: "s1",
-			Steps: []manifest.Step{{StepID: "s1", Request: manifest.HTTPRequest{
-				Method:   method,
-				Path:     path,
-				Query:    stringMap(req["query"]),
-				Headers:  stringMap(req["headers"]),
-				AuthRole: str(req["auth_role"]),
-				Body:     body,
-			}}},
+			Steps:       steps,
 		},
 		ExpectedFailure: manifest.ExpectedFailure{StrictSignature: expectedSignature(ev, commit, operation)},
 		Dependencies:    deps,

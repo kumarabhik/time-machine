@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -87,6 +88,7 @@ type seedOpts struct {
 	withDeployment bool
 	payload        []byte
 	completeness   string
+	routeTemplate  string // events.route_template; default POST /api/payments
 }
 
 func seed(t *testing.T, o seedOpts) *pgxpool.Pool {
@@ -116,11 +118,14 @@ func seed(t *testing.T, o seedOpts) *pgxpool.Pool {
 	if o.completeness == "" {
 		o.completeness = `{"request_body":"CAPTURED"}`
 	}
+	if o.routeTemplate == "" {
+		o.routeTemplate = "POST /api/payments"
+	}
 	exec(`INSERT INTO events (id, project_id, service_id, deployment_id, producer_id, source_event_id, event_type, schema_version,
 			environment, route_template, error_type, occurred_at, payload, payload_digest, capture_completeness)
-		VALUES ('evt_1', 'prj_1', 'svc_1', $1, 'p', 'e', 'http_request_failed', 1, 'production', 'POST /api/payments',
+		VALUES ('evt_1', 'prj_1', 'svc_1', $1, 'p', 'e', 'http_request_failed', 1, 'production', $5,
 			'runtime.Error: integer divide by zero', '2026-11-24T11:32:04Z', $2, $3, $4)`,
-		dep, o.payload, storage.Digest(o.payload), o.completeness)
+		dep, o.payload, storage.Digest(o.payload), o.completeness, o.routeTemplate)
 	exec(`INSERT INTO incidents (id, project_id, service_id, environment, fingerprint, fingerprint_version, error_type, severity, first_seen, last_seen)
 		VALUES ('inc_1', 'prj_1', 'svc_1', 'production', 'fp', 1, 'e', 'high', now(), now())`)
 	exec(`INSERT INTO investigations (id, incident_id, requested_by, mode, llm_mode, pinned_occurrence_id, policy_version, idempotency_key, request_hash)
@@ -316,5 +321,111 @@ func TestStore_ImmutableVersionChain(t *testing.T) {
 	}
 	if _, err := collector.Store(ctx, pool, tampered); err == nil {
 		t.Fatal("rewriting version 1 must fail")
+	}
+}
+
+// DEC-058 (ERR-047, design §33.11): a route's human-written setup runs before the captured
+// request, which is bound to the values the setup saved. The setup is SYNTHETIC: it was not
+// captured, so fidelity is never HIGH, and the manifest says so.
+func refundSetup() *project.RouteSetup {
+	return &project.RouteSetup{
+		Steps: []project.SetupStep{
+			{StepID: "setup_pay", Request: project.SetupRequest{Method: "POST", Path: "/api/payments", Headers: map[string]string{"Content-Type": "application/json"},
+				Body: map[string]any{"customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 1}}, Save: map[string]string{"payment_id": "/payment_id"}},
+			{StepID: "setup_refund", Request: project.SetupRequest{Method: "POST", Path: "/api/payments/${payment_id}/refund", Headers: map[string]string{"Content-Type": "application/json"},
+				Body: map[string]any{"amount": 1000}}},
+		},
+		PathParams: map[string]string{"id": "payment_id"},
+	}
+}
+
+func refundPayload(path string) []byte {
+	return failurePayload(func(p map[string]any) {
+		p["request"] = map[string]any{
+			"method": "POST", "path": path, "route_template": "POST /api/payments/{id}/refund",
+			"headers": map[string]any{"Content-Type": "application/json"}, "body": map[string]any{"amount": 500},
+		}
+		p["error"] = map[string]any{"type": "runtime.Error: integer divide by zero", "frames": []any{
+			map[string]any{"function": "refund.(*Service).Refund.func1", "file": "refund/service.go", "line": 76, "in_app": true}}}
+	})
+}
+
+func withRefundSetup(t *testing.T, setup *project.RouteSetup) project.Registration {
+	t.Helper()
+	reg := registration(t)
+	reg.Routes = append([]project.Route(nil), reg.Routes...)
+	for i := range reg.Routes {
+		if reg.Routes[i].Route == "POST /api/payments/{id}/refund" {
+			reg.Routes[i].Setup = setup
+		}
+	}
+	return reg
+}
+
+func TestCollect_ARouteSetupRunsBeforeTheCapturedRequestAndIsSynthetic(t *testing.T) {
+	pool := seed(t, seedOpts{withDeployment: true, routeTemplate: "POST /api/payments/{id}/refund", payload: refundPayload("/api/payments/pay_prod_77/refund")})
+	s, err := collector.Collect(context.Background(), pool, "inv_1", withRefundSetup(t, refundSetup()), env(t), validator(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := s.Manifest
+	var ids []string
+	for _, st := range m.Scenario.Steps {
+		ids = append(ids, st.StepID)
+	}
+	if strings.Join(ids, ",") != "setup_pay,setup_refund,s1" || m.Scenario.FailingStep != "s1" {
+		t.Fatalf("steps = %v, failing %s", ids, m.Scenario.FailingStep)
+	}
+	pay, refund, captured := m.Scenario.Steps[0], m.Scenario.Steps[1], m.Scenario.Steps[2]
+	if pay.Save["payment_id"] != "/payment_id" || string(pay.Request.Body) != `{"amount":1000,"currency":"USD","customer_id":"cus_p1","installments":1}` {
+		t.Errorf("setup_pay = %+v body %s", pay, pay.Request.Body)
+	}
+	if refund.Request.Path != "/api/payments/${payment_id}/refund" {
+		t.Errorf("setup_refund path = %s", refund.Request.Path)
+	}
+	if captured.Request.Path != "/api/payments/${payment_id}/refund" || string(captured.Request.Body) != `{"amount":500}` {
+		t.Errorf("the captured request must keep its body and refund the payment the setup made: %s %s", captured.Request.Path, captured.Request.Body)
+	}
+	rec := m.InputStatus["scenario_setup"]
+	if rec.Status != manifest.StatusSynthetic || !rec.Required || !rec.OnCodePath {
+		t.Errorf("scenario_setup input = %+v, want SYNTHETIC, required, on the code path", rec)
+	}
+	if m.Fidelity == manifest.FidelityHigh {
+		t.Errorf("fidelity HIGH with synthetic setup steps")
+	}
+	found := false
+	for _, a := range m.Assumptions {
+		if strings.Contains(a, "setup_pay") && strings.Contains(a, "not captured") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("assumptions do not name the synthetic setup: %v", m.Assumptions)
+	}
+	if m.ExpectedFailure.StrictSignature.Operation != "POST /api/payments/{id}/refund" {
+		t.Errorf("signature operation = %s", m.ExpectedFailure.StrictSignature.Operation)
+	}
+}
+
+func TestCollect_ARouteSetupThatCannotBindFailsClosed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		path  string
+		setup func(*project.RouteSetup)
+	}{
+		"the captured path does not match the route":      {"/api/payments/pay_1/extra/refund", nil},
+		"a bound parameter that the route lacks":          {"/api/payments/pay_1/refund", func(s *project.RouteSetup) { s.PathParams = map[string]string{"nope": "payment_id"} }},
+		"a bound variable no setup step saves":            {"/api/payments/pay_1/refund", func(s *project.RouteSetup) { s.PathParams = map[string]string{"id": "never_saved"} }},
+		"a setup step that uses a variable not saved yet": {"/api/payments/pay_1/refund", func(s *project.RouteSetup) { s.Steps[0].Request.Path = "/api/x/${payment_id}" }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup := refundSetup()
+			if tc.setup != nil {
+				tc.setup(setup)
+			}
+			pool := seed(t, seedOpts{withDeployment: true, routeTemplate: "POST /api/payments/{id}/refund", payload: refundPayload(tc.path)})
+			if _, err := collector.Collect(context.Background(), pool, "inv_1", withRefundSetup(t, setup), env(t), validator(t)); err == nil {
+				t.Error("a setup that cannot bind was accepted")
+			}
+		})
 	}
 }
