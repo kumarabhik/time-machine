@@ -140,7 +140,7 @@ Rules:
 - [x] Q01 Jobs table, lease, fencing, lease predicate on every write — Day 3
 - [x] Q02 Investigation state machine — Day 4
 - [x] Q03 Cancel vs complete race — Day 7
-- [~] Q04 API endpoints §15 + `/trial` + `/export?format=go` — Day 4–7
+- [x] Q04 API endpoints §15 + `/trial` + `/export?format=go` — Day 4–7 (RES-072, RES-079; `/demo/session/reset` is L02)
 - [x] Q05 SSE with Last-Event-ID, heartbeat, polling fallback — Day 7
 
 ### K. Courtroom UI (§17, §28.6)
@@ -169,7 +169,7 @@ Rules:
 
 ### M. Delivery (§31.3, §32.13)
 
-- [ ] L01 Go regression test export — Day 7
+- [x] L01 Go regression test export — Day 7 (RES-079)
 - [ ] L02 VM deploy: guest mode, rate limit, spend caps, kill switch, session reset — Day 7
 - [~] L03 Keyless `docker-compose up` on a fresh x86 and ARM machine — Day 8
 - [ ] L04 Full demo 3× → **G3** — Day 7
