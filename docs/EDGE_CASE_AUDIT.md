@@ -121,7 +121,9 @@ Found by reading the code against its rules. Items marked **risk** could hide a 
 
 ## 3. Suggested order
 
-1. **The risk rows:** B1, B3, E3, E4, X1, X2, L2. Each is a short test; any red one is a real bug.
+**Progress 2026-11-28 (RES-080):** step 1 is done. B1, B3, X1, X2 were correct and are now pinned by tests. E3, E4 and E5 were real bugs (ERR-048, fixed), and so was L2 (ERR-049, fixed). E1, E2, X4, X5, X6 and X9 were also tested and were correct.
+
+1. **The risk rows:** B1, B3, E3, E4, X1, X2, L2. Done.
 2. **Cheap boundaries:** B2, B4, B5, E1, E2, E5, X3 to X9, L1, L3, L4.
 3. **Design partials that are only tests:** S01, S17, S18, S26, E03 (out-of-order `first_seen`), SSE headers, reopen evidence link, both timestamps on skew.
 4. **Behaviour that is not built:** token cap and recording (B7, B9, §32.9), partial forensic report (S24), session reset (S28, L02). These need code, and some need a decision.
