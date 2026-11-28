@@ -2065,6 +2065,24 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** Codex reverts both files to main's version in a new commit (no history rewrite), then merges main.
 - **Prevention:** a prompt never cites a DEC that is not yet on main; Codex records decisions only in docs/CODEX_STATUS.md.
 
+### ERR-043 — The compose UI showed only fixture data, from a stale image, so no screen reflected the real system
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Compose / F08, U01–U10
+- **Status:** FIXED for the configuration (`6725bb8`); the screen defects it uncovered are listed below and still open
+- **Symptom:** the user found the frontend "so broken". `time-machine-frontend-1` was 6 hours old with no source mount, so it served the pre-merge code (`/src/App.tsx` had no courtroom route). And compose never set `VITE_DATA_SOURCE`, so `sourceFromEnv` chose fixtures: every screen showed the FIXTURE DATA badge and illustrative data (four fake incidents, an old c0 SHA `48c8f88`, case IDs `PT001`), not the one real incident in tm-db.
+- **Error output (evidence):** `served App.tsx mentions courtroom route: False` / `main App.tsx mentions courtroom: True`; `docker inspect` showed no mounts; `grep VITE_ docker-compose.yml` found nothing.
+- **Root cause:** compose builds the UI into the image (F08) and no rebuild followed the Codex merge; the fixture default was never switched off for the compose stack.
+- **Fix:** `docker-compose.yml` frontend gets `VITE_DATA_SOURCE: ${VITE_DATA_SOURCE:-live}` and `VITE_TM_TOKEN: ${TM_ADMIN_TOKEN:-dev-admin-token}` (the local dev admin token the API already defaults to; it ends up in the browser, so it is for local use only, and L02 hosting must use guest mode instead). Rebuilt with `docker compose up -d --build --wait frontend`.
+- **Verification:** `docker exec time-machine-frontend-1 printenv VITE_DATA_SOURCE` → `live`; headless Edge screenshots show the LIVE API badge, the real incident `inc_37d97bcd55075ac3`, and the real case report for `inv_7bafe8c487dec178` (MATCHED, APPROXIMATE, ledger E001–E006).
+- **Defects the live screens show (open):**
+  1. Counterfactual screen: "Could not load data: this endpoint is not implemented yet". `GET /investigations/{id}/results`, `/trial` and `/patches` return 501 (Q04, Kiro).
+  2. Courtroom: the seats and log ignore the real status events (field names, RES-070 finding; Codex). In headless Edge the log stayed at "Connecting to trial events" or "No trial events have been recorded", although `curl` through the same proxy streams all six events; not confirmed in a real browser.
+  3. Docket card: the long real deployment ID `deploy_e2e_1795800812` runs into the OCCURRENCES column (layout, Codex). Fidelity shows "unknown" for an incident with no finished manifest.
+  4. Case report: the ledger table headers run together ("EvidenceSource", "ResultExpected") (layout, Codex).
+  5. No screen links feasibility → courtroom, so a user who presses "Put on trial" cannot reach the courtroom without typing the URL (Codex).
+  6. No full trial has ever run in compose (the Defense and Prosecutor recordings are placeholders), so "Not judged yet" on the case report is true, not a bug.
+- **Prevention:** after every merge that touches `frontend/`, rebuild the compose frontend and take live-mode screenshots of every screen, not only vitest (vitest passed 42 of 42 on the fixture shapes). Added to DEC-053's review steps as step 3b.
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
 ### C-ERR-012 — ERR-036 schema helper formatting and lint findings

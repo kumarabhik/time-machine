@@ -144,6 +144,7 @@ The user no longer needs to say "merge Codex". Kiro merges `feat/codex-agents` i
 1. **Ownership:** every changed path is Codex's. A path outside it is logged as an ERR, and main's version wins.
 2. **Behavior:** the diff respects the design rules (fail closed, provenance labels, holdouts as counts, replay keys never computed or loosened, no hardcoded success).
 3. **Checks on the merged tree before the merge commit:** `agents/scripts/check.sh`; frontend typecheck, lint and vitest; mcp and sdk tests; the backend when something it uses changed. Exact counts in the merge commit and a RES.
+   - **3b (ERR-043):** when `frontend/` changed, rebuild the compose frontend (`docker compose up -d --build --wait frontend`) and screenshot every screen in live mode against the real API. Vitest on fixtures is not enough.
 4. **Records:** new `C-` entries copied verbatim into SYSTEMS.md.
 5. **Findings:** changes Codex must make go back as a prompt and are listed in the RES.
 
