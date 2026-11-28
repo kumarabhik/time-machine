@@ -145,7 +145,7 @@ func (s *Slot) start(ctx context.Context, plan mockrec.Plan, out *ScenarioOutcom
 		s.teardown = append(s.teardown, func(context.Context) error { release(); return nil })
 	}
 	mark("admission")
-	img, err := e.Docker.EnsureImage(ctx, sandbox.BuildSpec{
+	img, err := e.ensureImage(ctx, sandbox.BuildSpec{
 		RepoDir:   filepath.Join(e.RepoRoot, filepath.FromSlash(spec.Reg.Repository.LocalPath)),
 		CommitSHA: spec.Commit,
 		Overlay:   spec.Overlay,

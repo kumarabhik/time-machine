@@ -45,6 +45,29 @@ type Engine struct {
 	// Owner names this Time Machine instance (label tm.owner, clone-name tag) so its reaper
 	// never touches another instance's runs (ERR-028). "" for tests and tools.
 	Owner string
+	// Builds lets one build per image tag run at a time, so two slots never compile the same
+	// candidate image at once (ERR-045).
+	Builds sandbox.BuildLocks
+}
+
+// ensureImage builds or reuses the image for spec, one build per tag at a time (ERR-045): a
+// caller that waited finds the image the first one built.
+func (e *Engine) ensureImage(ctx context.Context, spec sandbox.BuildSpec) (sandbox.Image, error) {
+	unlockBuilder, err := e.Builds.Lock(ctx, sandbox.BuilderTag(spec))
+	if err != nil {
+		return sandbox.Image{}, fmt.Errorf("replayengine: wait for the builder: %w", err)
+	}
+	_, err = e.Docker.EnsureBuilder(ctx, spec)
+	unlockBuilder()
+	if err != nil {
+		return sandbox.Image{}, err
+	}
+	unlock, err := e.Builds.Lock(ctx, sandbox.ImageTag(spec))
+	if err != nil {
+		return sandbox.Image{}, fmt.Errorf("replayengine: wait for the image build: %w", err)
+	}
+	defer unlock()
+	return e.Docker.EnsureImage(ctx, spec)
 }
 
 // Prepare must run once before the first replay: it revokes default database access so each
@@ -164,7 +187,7 @@ func (e *Engine) ReplayScenario(ctx context.Context, reg project.Registration, c
 		teardown = append(teardown, func(context.Context) error { release(); return nil })
 	}
 	mark("admission")
-	img, err := e.Docker.EnsureImage(ctx, sandbox.BuildSpec{
+	img, err := e.ensureImage(ctx, sandbox.BuildSpec{
 		RepoDir:   filepath.Join(e.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath)),
 		CommitSHA: commitSHA,
 		Overlay:   overlay,

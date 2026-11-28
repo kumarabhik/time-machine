@@ -59,7 +59,7 @@ func TestImageTagChangesWithEveryInput(t *testing.T) {
 }
 
 func TestDockerfileIsTrustedAndHardened(t *testing.T) {
-	df := dockerfile(Recipe{BuilderImage: "golang:1.26-bookworm", RuntimeImage: "tm-runtime", Flags: []string{"-mod=vendor"}, MainPackage: "."})
+	df := dockerfile(Recipe{BuilderImage: "golang:1.26-bookworm", RuntimeImage: "tm-runtime", Flags: []string{"-mod=vendor"}, MainPackage: "."}, "tm-builder:abc-def")
 	for _, want := range []string{"USER 65534:65534", "GOPROXY=off", "/usr/local/bin/warden", `"go","build","-mod=vendor","-o","/out/service","."`} {
 		if !strings.Contains(df, want) {
 			t.Errorf("dockerfile missing %q:\n%s", want, df)
