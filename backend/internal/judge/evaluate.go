@@ -237,7 +237,7 @@ func runResults(in Input, results []CaseResult, evals [][]runEval) []RunResult {
 			rr.State, rr.Failures = results[ci].State.Effective(), slices.Clone(results[ci].Failures)
 		default:
 			ev := evals[ci][pos[k]]
-			rr.State, rr.OutcomeClass, rr.Failures = ev.state.Effective(), ev.class, slices.Clone(ev.fails)
+			rr.State, rr.OutcomeClass, rr.Failures, rr.Rule = ev.state.Effective(), ev.class, slices.Clone(ev.fails), ev.rule
 		}
 		if listed {
 			pos[k]++

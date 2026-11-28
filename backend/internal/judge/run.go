@@ -64,6 +64,7 @@ type runEval struct {
 	state   CheckState
 	fails   []Failure
 	class   string
+	rule    string // the contract rule the request selected; "" when none could be selected
 	timeout bool
 	trusted bool // every trusted observation is present
 	healthy bool // the host monitor saw a healthy app container
@@ -161,6 +162,9 @@ func (e *evaluator) evalRun(cs Case, run Run) runEval {
 
 	ctx := newReqCtx(e.contract, step)
 	rule, err := e.ruleFor(ctx)
+	if err == nil {
+		re.rule = rule.ID
+	}
 	switch {
 	case errors.Is(err, errNeedsState):
 		miss = append(miss, failure("evidence", "cannot select the contract rule: %v", err))

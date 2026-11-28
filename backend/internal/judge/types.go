@@ -191,4 +191,5 @@ type RunResult struct {
 	State        CheckState
 	OutcomeClass string
 	Failures     []Failure
+	Rule         string // the contract rule the run's request selected; "" when none could be (L01)
 }

@@ -24,6 +24,7 @@ type runRow struct {
 	durationMS          int64
 	outcome, usage      []byte
 	failures            []byte
+	rule                *string // the contract rule the Judge held the run to; nil for a holdout (R8.5)
 }
 
 // runRows prepares the rows outside the completion transaction, so every encoding error is seen
@@ -70,11 +71,15 @@ func runRows(l *queue.Lease, runs []judge.Run, res judge.Result) ([]runRow, erro
 		}
 		repeat := strconv.Itoa(run.Repeat)
 		runID := storage.StableID("run", l.JobID, token, string(run.Suite), run.CaseID, repeat)
+		var rule *string
+		if run.Suite != judge.SuiteHoldout && rr.Rule != "" {
+			rule = &rr.Rule
+		}
 		rows = append(rows, runRow{
 			runID: runID, execID: storage.StableID("tex", runID),
 			suite: string(run.Suite), caseID: run.CaseID, repeat: run.Repeat,
 			outcomeClass: rr.OutcomeClass, state: string(rr.State), durationMS: o.Duration.Milliseconds(),
-			outcome: outcome, usage: usage, failures: failures,
+			outcome: outcome, usage: usage, failures: failures, rule: rule,
 		})
 	}
 	return rows, nil
@@ -90,9 +95,9 @@ func storeRuns(ctx context.Context, tx pgx.Tx, l *queue.Lease, manifestID, patch
 			r.runID, manifestID, patchID, int(l.Token), l.WorkerID, l.Token, commit, r.outcome, r.usage, r.durationMS); err != nil {
 			return fmt.Errorf("trial: store run %s/%s/%d: %w", r.suite, r.caseID, r.repeat, err)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO test_executions (id, run_id, suite, case_id, repeat_no, outcome_class, state, failures)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			r.execID, r.runID, r.suite, r.caseID, r.repeat, r.outcomeClass, r.state, r.failures); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO test_executions (id, run_id, suite, case_id, repeat_no, outcome_class, state, failures, contract_rule)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			r.execID, r.runID, r.suite, r.caseID, r.repeat, r.outcomeClass, r.state, r.failures, r.rule); err != nil {
 			return fmt.Errorf("trial: store execution %s/%s/%d: %w", r.suite, r.caseID, r.repeat, err)
 		}
 	}
