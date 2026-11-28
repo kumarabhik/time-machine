@@ -113,6 +113,19 @@ func TestReserve_ARetryOfTheSameCallReusesItsReservation(t *testing.T) {
 	if n := used(t, b, budget.ProviderRequests); n != 6 {
 		t.Errorf("used = %d: a retry never reserves twice (R7.4)", n)
 	}
+	// After a charge the retry still gets the allowance it first sent: the agent service
+	// hashes the whole request under one idempotency key, so a different allowance would be
+	// refused as IDEMPOTENCY_KEY_REUSED.
+	if err := b.Charge(ctx, l, r2, 1); err != nil {
+		t.Fatal(err)
+	}
+	r3, err := b.Reserve(ctx, l, "inv_1", budget.ProviderRequests, 6, 12, "defense:1")
+	if err != nil || r3.Amount != 6 || !r3.Reused {
+		t.Fatalf("retry after a charge = %+v %v, want the original allowance 6", r3, err)
+	}
+	if n := used(t, b, budget.ProviderRequests); n != 1 {
+		t.Errorf("used = %d: reusing a charged reservation does not re-reserve it", n)
+	}
 }
 
 func TestCharge_KeepsWhatWasReallySentAndUncertainKeepsTheWholeAllowance(t *testing.T) {

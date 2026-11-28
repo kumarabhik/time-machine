@@ -50,7 +50,8 @@ func (e *ExhaustedError) Error() string {
 // Is makes errors.Is(err, ErrBudget) true.
 func (e *ExhaustedError) Is(target error) bool { return target == ErrBudget }
 
-// Reservation is one row of budget_reservations.
+// Reservation is one row of budget_reservations. Amount is the allowance reserved for the call;
+// a retry of the same call gets the same allowance back, even after a charge lowered the row.
 type Reservation struct {
 	ID       string
 	Resource Resource
@@ -97,7 +98,7 @@ func (b *Budget) Reserve(ctx context.Context, l *queue.Lease, investigationID st
 		}
 		var state string
 		var amount int
-		err := tx.QueryRow(ctx, `SELECT state, amount::int FROM budget_reservations WHERE id = $1`, r.ID).Scan(&state, &amount)
+		err := tx.QueryRow(ctx, `SELECT state, COALESCE(allowance, amount)::int FROM budget_reservations WHERE id = $1`, r.ID).Scan(&state, &amount)
 		switch {
 		case err == nil && state != "released":
 			r.Amount, r.Reused = amount, true
@@ -114,9 +115,9 @@ func (b *Budget) Reserve(ctx context.Context, l *queue.Lease, investigationID st
 			return &ExhaustedError{Resource: res, Cap: limit, Used: spent}
 		}
 		r.Amount = min(ask, limit-spent)
-		if _, err := tx.Exec(ctx, `INSERT INTO budget_reservations (id, investigation_id, scope, scope_key, resource, amount, state)
-			VALUES ($1, $2, 'investigation', $2, $3, $4, 'reserved')
-			ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, state = 'reserved', updated_at = now()`,
+		if _, err := tx.Exec(ctx, `INSERT INTO budget_reservations (id, investigation_id, scope, scope_key, resource, amount, allowance, state)
+			VALUES ($1, $2, 'investigation', $2, $3, $4, $4, 'reserved')
+			ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, allowance = EXCLUDED.allowance, state = 'reserved', updated_at = now()`,
 			r.ID, investigationID, string(res), r.Amount); err != nil {
 			return fmt.Errorf("budget: reserve: %w", err)
 		}

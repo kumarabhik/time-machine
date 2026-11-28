@@ -30,6 +30,9 @@ import (
 var (
 	ErrInvalidResponse = errors.New("agentclient: response does not match contracts/agent-io.schema.json")
 	ErrWrongAnswer     = errors.New("agentclient: response does not answer this request")
+	// ErrNotSent wraps every refusal before the request left the worker, so the budget can
+	// release its reservation. Any other error may have reached the service.
+	ErrNotSent = errors.New("agentclient: not sent")
 )
 
 // ServiceError is an AgentError the service returned (RECORDED_RESPONSE_UNAVAILABLE, ...).
@@ -118,32 +121,57 @@ const maxDeadline = 120 * time.Second
 // idempotency key is derived from the
 // investigation, role, attempt and replay key, so a retried call is the same call (F-14).
 func (c *Client) Do(ctx context.Context, call Call) (Response, error) {
-	setHash, err := agentkey.SetHash(call.Evidence)
+	body, key, deadline, err := c.prepare(ctx, call)
+	if err != nil {
+		return Response{}, fmt.Errorf("%w: %w", ErrNotSent, err)
+	}
+	hctx, cancel := context.WithTimeout(ctx, deadline+2*time.Second)
+	defer cancel()
+	hreq, err := http.NewRequestWithContext(hctx, http.MethodPost, c.BaseURL+"/agents/"+call.Role, bytes.NewReader(body))
+	if err != nil {
+		return Response{}, fmt.Errorf("%w: %w", ErrNotSent, err)
+	}
+	hreq.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(hreq)
+	if err != nil {
+		return Response{}, fmt.Errorf("agentclient: %s call: %w", call.Role, err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return Response{}, err
+	}
+	return c.check(raw, call, key)
+}
+
+// prepare builds and validates the request body; nothing is sent.
+func (c *Client) prepare(ctx context.Context, call Call) (body []byte, key string, deadline time.Duration, err error) {
+	setHash, err := agentkey.SetHash(call.Evidence)
+	if err != nil {
+		return nil, "", 0, err
 	}
 	fieldsHash, err := agentkey.FieldsHash(call.Fields)
 	if err != nil {
-		return Response{}, err
+		return nil, "", 0, err
 	}
-	key, err := agentkey.ReplayKey(agentkey.KeyInput{
+	key, err = agentkey.ReplayKey(agentkey.KeyInput{
 		Role: call.Role, PromptVersion: call.PromptVersion, Model: call.Model, EvidenceSetHash: setHash,
 		CandidateHash: call.CandidateHash, PolicyVersion: call.PolicyVersion, FieldsHash: fieldsHash,
 	})
 	if err != nil {
-		return Response{}, err
+		return nil, "", 0, err
 	}
 	idem, err := storage.CanonicalDigest(map[string]any{"inv": call.InvestigationID, "role": call.Role, "attempt": call.Attempt, "key": key})
 	if err != nil {
-		return Response{}, err
+		return nil, "", 0, err
 	}
-	deadline := call.Deadline
+	deadline = call.Deadline
 	if d, ok := ctx.Deadline(); ok && time.Until(d) < deadline {
 		deadline = time.Until(d)
 	}
 	deadline = min(deadline, maxDeadline)
 	if deadline < time.Millisecond {
-		return Response{}, fmt.Errorf("agentclient: no time left for the %s call", call.Role)
+		return nil, "", 0, fmt.Errorf("agentclient: no time left for the %s call", call.Role)
 	}
 
 	meta := map[string]any{
@@ -164,31 +192,14 @@ func (c *Client) Do(ctx context.Context, call Call) (Response, error) {
 	if len(call.Evidence) > 0 {
 		req["evidence"] = call.Evidence
 	}
-	body, err := json.Marshal(req)
+	body, err = json.Marshal(req)
 	if err != nil {
-		return Response{}, err
+		return nil, "", 0, err
 	}
 	if err := c.validate(body); err != nil {
-		return Response{}, fmt.Errorf("agentclient: refusing to send an invalid %s request: %w", call.Role, err)
+		return nil, "", 0, fmt.Errorf("agentclient: refusing to send an invalid %s request: %w", call.Role, err)
 	}
-
-	hctx, cancel := context.WithTimeout(ctx, deadline+2*time.Second)
-	defer cancel()
-	hreq, err := http.NewRequestWithContext(hctx, http.MethodPost, c.BaseURL+"/agents/"+call.Role, bytes.NewReader(body))
-	if err != nil {
-		return Response{}, err
-	}
-	hreq.Header.Set("Content-Type", "application/json")
-	resp, err := c.HTTP.Do(hreq)
-	if err != nil {
-		return Response{}, fmt.Errorf("agentclient: %s call: %w", call.Role, err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return Response{}, err
-	}
-	return c.check(raw, call, key)
+	return body, key, deadline, nil
 }
 
 func (c *Client) validate(b []byte) error {

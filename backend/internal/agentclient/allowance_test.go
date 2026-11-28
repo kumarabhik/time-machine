@@ -6,7 +6,9 @@ package agentclient
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 )
 
 func TestDoSendsTheAllowanceAndReadsTheCount(t *testing.T) {
@@ -66,5 +68,34 @@ func TestDoRefusesAnAllowanceOutsideTheContract(t *testing.T) {
 	}
 	if hits.Load() != 0 {
 		t.Errorf("%d requests reached the service", hits.Load())
+	}
+}
+
+// J09: the budget releases a reservation only when the call was certainly never sent, so every
+// refusal before sending says so, and nothing after sending does.
+func TestDoSaysWhenNothingWasSent(t *testing.T) {
+	c, hits, _ := fakeService(t, nil)
+	bad := call(t)
+	delete(bad.Fields, "incident_summary")
+	if _, err := c.Do(context.Background(), bad); !errors.Is(err, ErrNotSent) {
+		t.Errorf("invalid request: err = %v, want ErrNotSent", err)
+	}
+	over := call(t)
+	over.MaxProviderRequests = 7
+	if _, err := c.Do(context.Background(), over); !errors.Is(err, ErrNotSent) {
+		t.Errorf("allowance 7: err = %v, want ErrNotSent", err)
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	if _, err := c.Do(ctx, call(t)); !errors.Is(err, ErrNotSent) {
+		t.Errorf("no time left: err = %v, want ErrNotSent", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("%d requests reached the service", hits.Load())
+	}
+
+	wrong, _, _ := fakeService(t, func(resp, _ map[string]any) { resp["role"] = "defense" })
+	if _, err := wrong.Do(context.Background(), call(t)); err == nil || errors.Is(err, ErrNotSent) {
+		t.Errorf("an answered call: err = %v; it was sent", err)
 	}
 }
