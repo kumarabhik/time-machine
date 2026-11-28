@@ -3373,6 +3373,15 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** (B), plus the agent deadline as rule 5 states. It is still this investigation's own measurement, and it includes what a real attempt costs (build, slot starts, quiet periods). (A) refuses every second attempt; (C) is not measured.
 - **Affects:** `internal/trial` (the defense stage), design §35.2 rule 5 (As built note when built)
 
+### DEC-057 — After v1, each agent builds one whole bonus feature; reviews add an edge-case and input-bounds checklist
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** Scope / process
+- **Decided by:** user
+- **Status:** ACCEPTED (extends DEC-053 and DEC-054)
+- **Decision:** the v1 split holds until v1 is complete. Then Kiro, Codex and Claude Code each take one whole P2 feature (every layer), merged by Kiro after review, then the next. Each feature reserves a migration number; contract changes merge one at a time. Kiro's review adds four checks: edge cases and failure paths tested; numeric inputs bounded at the trust boundary (0, negative, non-integer, overflow refused where only positive values make sense, in the contract and the handler, with boundary tests); every suite and the 3× demo run green; fail closed. Details in docs/WORK_SPLIT.md.
+- **Target:** about 75% of all roadmap items (v1 complete is 100 of 133), plus as many bonus features as pass review. The user's target is 70–80%.
+- **Affects:** docs/WORK_SPLIT.md, ROADMAP P2, DEC-053 review steps
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 
 ### C-DEC-004 — Keep split-timeline evidence within generated ResultsBundle

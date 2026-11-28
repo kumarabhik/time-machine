@@ -149,3 +149,16 @@ The user no longer needs to say "merge Codex". Kiro merges `feat/codex-agents` i
 5. **Findings:** changes Codex must make go back as a prompt and are listed in the RES.
 
 Codex still never merges into `main`, and never edits Kiro's files (`SYSTEMS.md`, `ROADMAP.md`, `WHAT_AM_I_DOING_NOW.md`, this file, `contracts/`, generated clients). Pushing still needs the user.
+
+## Update 2026-11-28 (DEC-057): one whole bonus feature per agent after v1; stricter review
+
+Decided by the user.
+
+- **Until v1 is complete** the split above holds.
+- **After v1:** Kiro, Codex and Claude Code each take one whole P2 feature and do every part of it (backend, contract, migration, UI, tests, docs) in their own worktree and branch. When it is merged, the agent takes the next feature.
+- **Shared files:** each feature reserves one migration number before work starts. Contract changes merge one at a time; the later branch rebases and regenerates the clients (never hand-merges generated code). Tracking files (ROADMAP, SYSTEMS, WHAT_AM_I_DOING_NOW, this file) stay Kiro's; other agents report in their own status files.
+- **Kiro reviews and merges every feature** with the DEC-053 steps, plus this checklist (user, 2026-11-28):
+  1. **Edge cases:** empty, missing, null, duplicate, oversized and concurrent inputs; every failure path has a test, not only the happy path.
+  2. **Input bounds:** every numeric input is checked at the trust boundary for its real range. Zero, negative, non-integer, overflow (above 2^53 and int64) and wrong-type values are refused where only positive values make sense; the contract states `minimum`/`exclusiveMinimum` and the handler enforces it. A test covers each boundary (0, 1, -1, max, max+1).
+  3. **Tests that could break it:** the full backend suite with both databases, the golden suite, agents `check.sh`, frontend typecheck, lint and vitest, mcp and sdk tests, the deploy checks, and the 3× demo run. A feature that breaks any of them is not merged.
+  4. **Fail closed:** no new path turns MISSING or ERROR into success; provenance stays labelled; holdouts stay sealed.
