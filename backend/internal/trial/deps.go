@@ -12,6 +12,7 @@ import (
 
 	"timemachine/backend/internal/agentclient"
 	"timemachine/backend/internal/agentkey"
+	"timemachine/backend/internal/budget"
 	"timemachine/backend/internal/judge"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/patch"
@@ -88,8 +89,9 @@ type ReportingRunner interface {
 
 // Caps are the limits the trial enforces itself until J09 exists (R6.16).
 type Caps struct {
-	Investigation time.Duration // from started_at; default 480 s (TM_INVESTIGATION_TIMEOUT_SECONDS, DEC-049)
-	Sandboxes     int           // sandboxes one attempt runs on at once (S); default 2 (§33.15), used by the estimate (§35.2 rule 5)
+	Investigation    time.Duration // from started_at; default 480 s (TM_INVESTIGATION_TIMEOUT_SECONDS, DEC-049)
+	Sandboxes        int           // sandboxes one attempt runs on at once (S); default 2 (§33.15), used by the estimate (§35.2 rule 5)
+	ProviderRequests int           // agent provider requests per investigation; default 12 (§35.5, J09)
 }
 
 // Config wires the trial.
@@ -108,9 +110,10 @@ type Config struct {
 
 // Deps is the trial stage set.
 type Deps struct {
-	cfg  Config
-	val  *Validator
-	docs *judge.DocumentValidator
+	cfg    Config
+	val    *Validator
+	docs   *judge.DocumentValidator
+	budget *budget.Budget
 }
 
 // New reads the schemas under RepoRoot and returns the stage set.
@@ -134,6 +137,9 @@ func New(cfg Config) (*Deps, error) {
 	}
 	if cfg.Caps.Sandboxes <= 0 {
 		cfg.Caps.Sandboxes = 2 // §33.15, caserun.DefaultSlots
+	}
+	if cfg.Caps.ProviderRequests <= 0 {
+		cfg.Caps.ProviderRequests = 12 // §35.5 rule 5
 	}
 	if cfg.Agent.Deadline <= 0 {
 		cfg.Agent.Deadline = 120 * time.Second
@@ -170,7 +176,7 @@ func New(cfg Config) (*Deps, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Deps{cfg: cfg, val: val, docs: docs}, nil
+	return &Deps{cfg: cfg, val: val, docs: docs, budget: &budget.Budget{Pool: cfg.Pool}}, nil
 }
 
 // Handler runs one trial job, dispatching on the lease's StageID.

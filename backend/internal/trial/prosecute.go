@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"timemachine/backend/internal/budget"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/patch"
 	"timemachine/backend/internal/queue"
@@ -102,10 +103,13 @@ func (d *Deps) prosecute(ctx context.Context, l *queue.Lease) (worker.Result, er
 	if len(captured.Body) > 0 {
 		request["body"] = captured.Body
 	}
-	resp, err := d.callAgent(ctx, e, "prosecutor", 0, tree, map[string]any{
+	resp, err := d.callAgent(ctx, l, e, "prosecutor", 0, tree, map[string]any{
 		"contract_yaml": string(in.contractText), "captured_request": request,
 		"baseline_summary": baselineSummary(e), "candidate_diff": candidateDiff(edits), "max_cases": MaxCases,
 	})
+	if errors.Is(err, budget.ErrBudget) {
+		return d.budgetStop(e, string(budget.ProviderRequests), err.Error()), nil
+	}
 	if err != nil {
 		return worker.Result{}, err
 	}

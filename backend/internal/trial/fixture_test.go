@@ -120,6 +120,7 @@ type agentCall struct {
 	Fields    map[string]any
 	Candidate string
 	Evidence  int
+	Allowance int // meta.max_provider_requests (J09)
 }
 
 type fakeAgents struct {
@@ -129,11 +130,12 @@ type fakeAgents struct {
 	Cases      func() []obj                   // the Prosecutor's cases
 	Provenance string
 	Err        map[string]error // role -> error
+	NoCount    bool             // answers without meta.provider_requests
 }
 
 func (a *fakeAgents) Do(_ context.Context, call agentclient.Call) (agentclient.Response, error) {
 	a.mu.Lock()
-	a.Calls = append(a.Calls, agentCall{Role: call.Role, Attempt: call.Attempt, Fields: call.Fields, Candidate: call.CandidateHash, Evidence: len(call.Evidence)})
+	a.Calls = append(a.Calls, agentCall{Role: call.Role, Attempt: call.Attempt, Fields: call.Fields, Candidate: call.CandidateHash, Evidence: len(call.Evidence), Allowance: call.MaxProviderRequests})
 	a.mu.Unlock()
 	if err := a.Err[call.Role]; err != nil {
 		return agentclient.Response{}, err
@@ -143,6 +145,15 @@ func (a *fakeAgents) Do(_ context.Context, call agentclient.Call) (agentclient.R
 		prov = "LIVE"
 	}
 	resp := agentclient.Response{Role: call.Role, ReplayKey: "sha256:" + strings.Repeat("a", 64), Provenance: prov}
+	// the service reports its count (C16): 0 for a replay hit, 1 for one live request; NoCount
+	// leaves it out, so the budget charges the whole allowance (DEC-052)
+	if !a.NoCount {
+		n := 1
+		if prov == "REPLAY" {
+			n = 0
+		}
+		resp.ProviderRequests = &n
+	}
 	if prov == "REPLAY" {
 		resp.Recording = js(obj{"origin": "live-recorded", "model": "m", "recorded_at": "2026-11-26T00:00:00Z", "prompt_hash": "sha256:" + strings.Repeat("b", 64)})
 	}
@@ -398,9 +409,16 @@ func (fx *fixture) seed() {
 	}
 }
 
-// lease is a fresh lease for a stage of inv_1.
+// lease is a fresh lease for a stage of inv_1, backed by a RUNNING job row so the budget's lease
+// predicate holds (J09).
 func (fx *fixture) lease(stage string) *queue.Lease {
-	return &queue.Lease{JobID: "job_" + storage.NewID("x")[2:18], InvestigationID: "inv_1", Type: Job, StageID: stage, Attempts: 1, MaxAttempts: 3, Token: 1, WorkerID: "w1", LeaseUntil: fx.now.Add(time.Minute)}
+	l := &queue.Lease{JobID: "job_" + storage.NewID("x")[2:18], InvestigationID: "inv_1", Type: Job, StageID: stage, Attempts: 1, MaxAttempts: 3, Token: 1, WorkerID: "w1", LeaseUntil: fx.now.Add(time.Minute)}
+	// job_type fixture_lease keeps these rows out of the trial jobs the tests count
+	if _, err := fx.pool.Exec(context.Background(), `INSERT INTO jobs (id, investigation_id, job_type, stage_id, status, worker_id, attempts, fencing_token, lease_until, idempotency_key)
+		VALUES ($1, 'inv_1', 'fixture_lease', NULLIF($2, ''), 'RUNNING', 'w1', 1, 1, clock_timestamp() + interval '10 minutes', $1)`, l.JobID, stage); err != nil {
+		fx.t.Fatalf("lease job row: %v", err)
+	}
+	return l
 }
 
 // stage runs a stage handler and, when it succeeds, commits its writes in one transaction, as the

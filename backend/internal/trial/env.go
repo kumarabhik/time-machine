@@ -13,11 +13,13 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"timemachine/backend/internal/agentclient"
+	"timemachine/backend/internal/budget"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/judge"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/patch"
 	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/storage"
 	"timemachine/backend/internal/worker"
 )
@@ -189,18 +191,20 @@ func (d *Deps) budgetStop(e *env, resource, message string) worker.Result {
 
 // callAgent sends one call and classifies the error: no recording, an invalid answer and a failed
 // repair are permanent (R6.9); a timeout or a rate limit is retried. The deadline is the smaller
-// of the configured one and the time left in the investigation (R7.7).
-func (d *Deps) callAgent(ctx context.Context, e *env, role string, attempt int, candidate string, fields map[string]any) (agentclient.Response, error) {
+// of the configured one and the time left in the investigation (R7.7). The call first reserves
+// its provider-request allowance under the lease (J09, §35.5); an exhausted budget is returned
+// as budget.ErrBudget for the caller's budget stop.
+func (d *Deps) callAgent(ctx context.Context, l *queue.Lease, e *env, role string, attempt int, candidate string, fields map[string]any) (agentclient.Response, error) {
 	ac := d.cfg.Agent
 	deadline := min(ac.Deadline, d.timeLeft(e))
-	resp, err := d.cfg.Agents.Do(ctx, agentclient.Call{
+	resp, err := d.budget.AgentCall(ctx, l, e.id, fmt.Sprintf("%s:%d", role, attempt), d.cfg.Caps.ProviderRequests, d.cfg.Agents, agentclient.Call{
 		Role: role, InvestigationID: e.id, PromptVersion: ac.PromptVersions[role], PolicyVersion: ac.PolicyVersion,
 		Model: ac.Model, LLMMode: ac.LLMMode, Deadline: deadline, CandidateHash: candidate, Attempt: attempt, Fields: fields,
 	})
 	var se *agentclient.ServiceError
 	switch {
-	case err == nil:
-		return resp, nil
+	case err == nil, errors.Is(err, budget.ErrBudget):
+		return resp, err
 	case agentclient.IsUnavailableRecording(err), errors.Is(err, agentclient.ErrInvalidResponse), errors.Is(err, agentclient.ErrWrongAnswer),
 		errors.As(err, &se) && (se.Code == "SCHEMA_INVALID_AFTER_RETRY" || se.Code == "UNKNOWN_EVIDENCE_ID"):
 		return resp, worker.Permanent(err)

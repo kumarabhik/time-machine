@@ -11,6 +11,7 @@ import (
 
 	"timemachine/backend/internal/agentclient"
 	"timemachine/backend/internal/agentkey"
+	"timemachine/backend/internal/budget"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
@@ -27,6 +28,16 @@ type AgentConfig struct {
 	PromptVersions map[string]string // role -> prompt version
 	PolicyVersion  string
 	Deadline       time.Duration
+	// ProviderRequests is the investigation's agent budget in provider requests (§35.5); 0 means
+	// the default of 12. The Detective call reserves from the same budget as the trial's calls.
+	ProviderRequests int
+}
+
+func (a *AgentConfig) providerCap() int {
+	if a.ProviderRequests > 0 {
+		return a.ProviderRequests
+	}
+	return 12
 }
 
 // EventAgentMessage is an agent's answer shown in the courtroom, with its provenance.
@@ -66,13 +77,26 @@ func (d *Deps) Analyze(ctx context.Context, l *queue.Lease) (worker.Result, erro
 		return worker.Result{}, err
 	}
 
-	resp, err := d.Agents.Client.Do(ctx, agentclient.Call{
+	b := &budget.Budget{Pool: d.Pool}
+	resp, err := b.AgentCall(ctx, l, l.InvestigationID, "detective:0", d.Agents.providerCap(), d.Agents.Client, agentclient.Call{
 		Role: "detective", InvestigationID: l.InvestigationID, PromptVersion: d.Agents.PromptVersions["detective"],
 		PolicyVersion: d.Agents.PolicyVersion, Model: d.Agents.Model, LLMMode: d.Agents.LLMMode, Deadline: d.Agents.Deadline,
 		Evidence: in.Evidence, Fields: map[string]any{"incident_summary": in.Summary},
 	})
 	var se *agentclient.ServiceError
 	switch {
+	case errors.Is(err, budget.ErrBudget):
+		// nothing was sent: the investigation stops UNRESOLVED (budget), with no verdict (§35.5 rule 2)
+		msg := err.Error()
+		return worker.Result{Write: func(ctx context.Context, tx pgx.Tx) error {
+			if _, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventError, map[string]any{
+				"kind": "budget", "resource": string(budget.ProviderRequests), "message": msg,
+			}, ""); err != nil {
+				return err
+			}
+			_, err := investigation.Move(ctx, tx, l.InvestigationID, investigation.Analyzing, investigation.Unresolved, st.Version, "budget: provider_requests")
+			return err
+		}}, nil
 	case agentclient.IsUnavailableRecording(err):
 		// Replay mode has no answer for this exact evidence: never a near match (§33.14).
 		return worker.Result{}, worker.Permanent(err)

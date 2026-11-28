@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"timemachine/backend/internal/budget"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/judge"
 	"timemachine/backend/internal/ledger"
@@ -128,6 +129,17 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 	} else if stop {
 		return d.budgetStop(e, "attempt_estimate", why), nil
 	}
+	// the attempt itself is a budgeted resource (R7.1); a retry of this stage reuses its row
+	pa, err := d.budget.Reserve(ctx, l, e.id, budget.PatchAttempts, 1, e.inv.MaxAttempts, fmt.Sprintf("attempt:%d", attempt))
+	if errors.Is(err, budget.ErrBudget) {
+		return d.budgetStop(e, string(budget.PatchAttempts), err.Error()), nil
+	}
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("trial: reserve the patch attempt: %w", err)
+	}
+	if err := d.budget.Charge(ctx, l, pa, 1); err != nil {
+		return worker.Result{}, fmt.Errorf("trial: charge the patch attempt: %w", err)
+	}
 	hyps := defenseHypotheses(e)
 	if len(hyps) == 0 {
 		return worker.Result{}, worker.Permanent(errors.New("trial: there is no hypothesis to give the Defense"))
@@ -152,9 +164,12 @@ func (d *Deps) defense(ctx context.Context, l *queue.Lease) (worker.Result, erro
 		return worker.Result{}, err
 	}
 
-	resp, err := d.callAgent(ctx, e, "defense", attempt, "", map[string]any{
+	resp, err := d.callAgent(ctx, l, e, "defense", attempt, "", map[string]any{
 		"hypotheses": hyps, "editable_files": editable, "feedback": feedback,
 	})
+	if errors.Is(err, budget.ErrBudget) {
+		return d.budgetStop(e, string(budget.ProviderRequests), err.Error()), nil
+	}
 	if err != nil {
 		return worker.Result{}, err
 	}
