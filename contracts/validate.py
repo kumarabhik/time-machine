@@ -260,6 +260,23 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     check("verdict with scope and certificate validates (RQ-12)",
           lambda: assert_valid(loaded["verdict"], stored_verdict))
 
+    # J10 (DEC-039, design §35.3): the certificate states what 3 repeats can detect and the seed
+    # of repeat 3's case order. The seed is a decimal string: a uint64 does not fit a JSON number
+    # that every reader decodes exactly.
+    repeat_policy = {
+        "repeats": 3,
+        "detects_failure_rate_at_least": 0.632,
+        "confidence": 0.95,
+        "independence_assumed": True,
+        "case_order": "rotated per repeat",
+        "shuffle_seed": "18446744073709551615",
+        "statement": "3 repeats detect a failure that happens in at least 63.2% of runs, at 95% confidence. Rarer flakes can be missed.",
+    }
+    with_policy = copy.deepcopy(stored_verdict)
+    with_policy["certificate"]["repeat_policy"] = repeat_policy
+    check("certificate with repeat_policy validates (J10, DEC-039)",
+          lambda: assert_valid(loaded["verdict"], with_policy))
+
     # ---------- 5. Negative tests ----------
     def mutated(doc: Any, fn: Callable[[Any], None]) -> Any:
         out = copy.deepcopy(doc)
@@ -290,6 +307,17 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
          mutated(stored_verdict, lambda d: d["certificate"].pop("scope"))),
         ("verdict with an unknown top-level key is still rejected", loaded["verdict"],
          mutated(stored_verdict, lambda d: d.__setitem__("narrative", "trust me"))),
+        # J10: the repeat policy is typed and closed.
+        ("repeat_policy with a numeric shuffle_seed is rejected", loaded["verdict"],
+         mutated(with_policy, lambda d: d["certificate"]["repeat_policy"].__setitem__("shuffle_seed", 42))),
+        ("repeat_policy without its statement is rejected", loaded["verdict"],
+         mutated(with_policy, lambda d: d["certificate"]["repeat_policy"].pop("statement"))),
+        ("repeat_policy claiming a detection rate above 1 is rejected", loaded["verdict"],
+         mutated(with_policy, lambda d: d["certificate"]["repeat_policy"].__setitem__("detects_failure_rate_at_least", 1.5))),
+        ("repeat_policy with an unknown case order is rejected", loaded["verdict"],
+         mutated(with_policy, lambda d: d["certificate"]["repeat_policy"].__setitem__("case_order", "random"))),
+        ("repeat_policy with an unknown key is rejected", loaded["verdict"],
+         mutated(with_policy, lambda d: d["certificate"]["repeat_policy"].__setitem__("race_detector", True))),
         ("agent cannot claim EXPERIMENTALLY_SUPPORTED", loaded["agent_io"],
          mutated(agent_examples[0], lambda d: d["hypotheses"][0].__setitem__("status", "EXPERIMENTALLY_SUPPORTED"))),
         ("hypothesis without evidence is rejected", loaded["agent_io"],
