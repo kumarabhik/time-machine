@@ -2287,6 +2287,14 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** `git checkout -- ROADMAP.md` and the edit redone with the edit tool; `runner.go` repaired with a script that reverses the cp1252 round trip and refuses if any marker remains (0 `Â` left, 6 `§` intact, diff only the intended 26 lines).
 - **Prevention:** never rewrite repository files through PowerShell `Get-Content`/`Set-Content`; use the edit tool, or Python with explicit `encoding="utf-8"`. Check `git diff --stat` after any scripted edit.
 
+### ERR-047 — The headline refund case cannot be ingested as the duplicate-refund scenario, so it cannot reproduce from an incident
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Manifest / M04, X06, G3
+- **Status:** OPEN (fix planned, DEC-058)
+- **Symptom:** while preparing X06 (4 demo cases), the collector (`collector.go`) always builds a one-step scenario from the pinned occurrence. The refund fake-fix case (c3) fails only on a duplicate refund of an already refunded payment (RES-029: pay → refund → refund gives `HTTP_500_RECOVERED` at `refund/service.go:76`). The fixture `payment-pre-state-v1.sql` holds no payments, and the SDK sends failures only, so the captured refund alone would hit an unknown payment, not the failure.
+- **Root cause:** M04 built sequential scenarios in the replay engine (RES-029) but nothing produces them from an incident; design §33.11 asks for exactly this scenario in v1.
+- **Plan (DEC-058):** the service registration declares, per route, trusted setup steps written by a human (like the contract). The collector prepends them, binds the captured path parameter to the saved value, and marks the setup input SYNTHETIC in the manifest (so fidelity is APPROXIMATE and disclosed). Contract first: `contracts/service.schema.json`.
+
 ### ERR-045 — The candidate image is built twice at once inside the first case of each slot: two runs took 147 s
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Area / Roadmap ID:** Sandbox build, case runner / S01, S08, S09
@@ -3419,6 +3427,16 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the v1 split holds until v1 is complete. Then Kiro, Codex and Claude Code each take one whole P2 feature (every layer), merged by Kiro after review, then the next. Each feature reserves a migration number; contract changes merge one at a time. Kiro's review adds four checks: edge cases and failure paths tested; numeric inputs bounded at the trust boundary (0, negative, non-integer, overflow refused where only positive values make sense, in the contract and the handler, with boundary tests); every suite and the 3× demo run green; fail closed. Details in docs/WORK_SPLIT.md.
 - **Target:** about 75% of all roadmap items (v1 complete is 100 of 133), plus as many bonus features as pass review. The user's target is 70–80%.
 - **Affects:** docs/WORK_SPLIT.md, ROADMAP P2, DEC-053 review steps
+
+### DEC-058 — The refund incident becomes the duplicate-refund scenario through trusted setup steps in the registration
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** Data model / replay (design §33.11, M04)
+- **Decided by:** agent (Kiro); the user leaves technical choices to Kiro. Reversible.
+- **Status:** ACCEPTED
+- **Context:** ERR-047. The headline demo (fake fix, GUILTY then PROVEN) needs pay → refund → refund, but an incident carries only the failing request.
+- **Options:** (a) the SDKs send a bounded trail of earlier requests with each failure (contract + Go, Python and Node SDK changes; real capture); (b) the registration declares human-written setup steps per route, the collector prepends them and labels them SYNTHETIC; (c) the user types the earlier steps through the context endpoint.
+- **Decision:** (b) for v1: one contract change, no SDK change, and the manifest says plainly which steps were not captured. (a) stays a P2 improvement (fits P2-30, retry history and session state).
+- **Affects:** `contracts/service.schema.json`, `project.Route`, `collector.Build`, `demo/services/payment-service.yaml`, X06, G3
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 
