@@ -638,3 +638,19 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (U04 agent messages)
 - **Evidence:** Test covers Defense `summary`, Prosecutor accepted/rejected/varied counts, and Detective `hypotheses` count using production event field names. Focused Vitest: **1 file passed, 12 tests passed, 0 failed**; typecheck and lint passed.
+
+### C-ERR-034 — LIVE call origin lacked a recording-specific label
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 agent-message provenance label
+- **Status:** FIXED
+- **Symptom:** A LIVE agent call without a recording displayed “Origin not recorded.” New focused test initially failed: **1 failed, 12 passed**.
+- **Error output:** `Unable to find an element with the text: Origin: live model call (no recording).`
+- **Root cause:** Origin display did not distinguish a LIVE call with no recording from missing provenance metadata.
+- **Fix:** When the event explicitly reports LIVE and has no recording object, show “live model call (no recording)”.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 13 tests passed, 0 failed**.
+- **Prevention:** Retain a regression test using a LIVE event with no recording.
+
+### C-RES-033 — Live calls without recordings are labeled accurately
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 provenance copy)
+- **Evidence:** The focused test confirms `provenance: LIVE` without `recording` renders “Origin: live model call (no recording)”. Vitest: **1 file passed, 13 tests passed, 0 failed**.

@@ -79,10 +79,13 @@ function recordingOrigin(payload: Record<string, unknown>): string | undefined {
   return typeof recording?.origin === 'string' ? recording.origin : undefined
 }
 
-function originLabel(payload: Record<string, unknown>): string {
+function originLabel(payload: Record<string, unknown>, provenance: InvestigationEvent['provenance']): string {
   const origin = recordingOrigin(payload)
   if (origin === 'hand-authored') return 'SCRIPTED'
-  return typeof origin === 'string' && origin.length > 0 ? origin : 'Origin not recorded'
+  if (typeof origin === 'string' && origin.length > 0) return origin
+  return provenance === 'LIVE' && !isRecord(payload.recording)
+    ? 'live model call (no recording)'
+    : 'Origin not recorded'
 }
 
 function StateLabel({ value }: { value: unknown }) {
@@ -134,7 +137,7 @@ function EventContent({ event }: { event: InvestigationEvent }) {
             ) : (
               <span className="courtroom-origin">Provenance not recorded</span>
             )}
-            <span className="courtroom-origin">Origin: {originLabel(payload)}</span>
+            <span className="courtroom-origin">Origin: {originLabel(payload, event.provenance)}</span>
           </div>
           {recording && (
             <p className="text-xs text-parchment-dim">

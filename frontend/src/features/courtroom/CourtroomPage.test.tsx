@@ -171,6 +171,16 @@ describe('Courtroom U04', () => {
     expect(within(log).queryByText('No message text was recorded.')).not.toBeInTheDocument()
   })
 
+  it('labels a LIVE model call without a recording explicitly', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onEvent(testEvent(1, 'agent_message', { role: 'detective', hypotheses: 1 }, 'LIVE'))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-live-call/courtroom" />)
+
+    expect(await screen.findByText('Origin: live model call (no recording)')).toBeInTheDocument()
+  })
+
   it('shows a loading state while the event feed connects', () => {
     const source = sourceWithWatch(() => () => undefined)
     render(<App source={source} initialPath="/investigations/inv-1/courtroom" />)
