@@ -17,8 +17,11 @@
 - [x] **J10 `repeat_policy`** done (RES-073, DEC-055: 63.2%, not 63%). Contract `b3d8c40`. For Codex: VerdictPage reads `repeat_policy` as a string; it is an object with `statement`.
 - [ ] Next: S09 rule 5 needs a user decision first (which measured runs feed the estimate; see the question in the session reply). Then ERR-037 proposal, J09, L01.
 - **User 2026-11-28:** rule 5 is Kiro's call (chose option B: attempt 1 uses the per-run formula, later attempts the previous attempt's measured duration, plus the agent deadline; DEC-056). **One live Groq run approved** (D09).
-- [~] **Live run (D09):** `tests/deploy/e2e_trial.sh` (new, reproduce_and_repair). Rebuild api/worker/agents with `$env:LLM_MODE="live"; $env:LLM_PROVIDER="groq"`, run once, then reset to replay (`Remove-Item env:LLM_MODE, env:LLM_PROVIDER; docker compose up -d --wait api worker agents`). Live candidates land in the agents-data volume under `/var/lib/agents/recorded/`; Codex copies them into `agents/recordings/` (its path).
-- [ ] Then: Codex merge 3 (`b02e8ac`..`5823577`, DEC-053 incl. 3b screenshots), S09 rule 5 (test first), J09.
+- [x] **Live run (D09):** RES-074, `inv_3aedb100ce35ab2d` COMPLETED, verdict UNPROVEN (4 Prosecutor cases, no `request_override`). Stack back in replay. Live candidates in `%TEMP%\tm_live_recordings_inv_3aedb100ce35ab2d\` (Codex turns them into recordings).
+- [x] ERR-045 fixed (one build per tag, warm per-commit Go cache): 147 s → 28.8 s.
+- [x] Codex merge 3 (RES-075, `76ddb1a`); scope "vv3.1" fixed. Next Codex prompt is in RES-075 "For Codex".
+- [x] S09 rule 5 (RES-076, DEC-056); J03 ticked.
+- [ ] **Next:** S09 rule 4 report names the mode; ERR-037 proposal (ask before changing the Judge's timeout rule); J09 budget; L01 `/export?format=go`; then a replay-mode G3 run once Codex has the recordings and the prompt fixes (a second live run needs the user's approval).
 
 **Session 9 (2026-11-27), Kiro on main (DEC-050: Kiro takes over Claude Code's paths):**
 - [x] Rule 0: every `.md` file read.

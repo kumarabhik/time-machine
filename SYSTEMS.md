@@ -1372,6 +1372,13 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-076 — S09 rule 5: an attempt that cannot finish is not started; J03 ticked
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
+- **Outcome:** DONE for rule 5 (design §35.2, DEC-056). J03 `[x]`: 3 repeats per case on a fresh database each (S09's swap per case or restart per case), NONDETERMINISTIC blocks PROVEN (judge J-tests), runs stored (RES-069), and the live trial ran it (RES-074: `deterministic_repeats` PASS over 54 runs). S09 stays `[~]` for one part of rule 4: the report does not yet name the mode (slot or restart) that ran.
+- **Code:** `trial/estimate.go` (`attemptEstimate`, `attemptDoesNotFit`), called by the defense stage after the deadline check and before the Defense call; `Caps.Sandboxes` (default 2); the verify stage measures itself with the injected clock and writes `verify_ms` on its verdict event.
+- **Evidence (test first):** `trial/estimate_test.go`, 5 tests and 2 subtests. Red: 3 failed (`status = GENERATING_PATCH, want UNRESOLVED (budget)`; no `verify_ms`; attempt 2 reached VALIDATING). Green: all passed. Full trial suite with `TM_TEST_DATABASE_URL`: **76 passed, 0 failed** top-level, 114 subtests. `go build ./...`, `go vet ./...`, `gofmt -l` clean.
+- **What it means for the demo (estimate, not measured end to end yet):** attempt 1 starts if ⌈42 ÷ 2⌉ × the baseline's run (4.8 s in RES-074) + 120 s ≈ 221 s fits; attempt 2 starts if the previous verify (RES-074 measured 231 s before the ERR-045 fix) + 120 s fits.
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
 ### C-RES-015 — U07/U08/U10 counterfactual, accessible labels, and plain-English verdict screens

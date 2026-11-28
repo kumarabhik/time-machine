@@ -98,7 +98,7 @@ Rules:
 - [x] S06 Cleanup by run ID + generation; reaper — Day 5
 - [x] S07 Admission control: max 2 sandboxes per investigation — Day 5
 - [x] S08 Pre-warmed clone pool + warm build cache; measure one attempt p50/p95 cold and warm (review F-6) — Day 4–6
-- [~] S09 One sandbox per slot per repeat with a DB swap per case, rotated case order, restart-per-case fallback for stateful patches, start an attempt only if its estimate fits; measure one attempt n >= 20 (design §35.2, DEC-038, Kiro RQ-7) — Day 5–6
+- [~] S09 One sandbox per slot per repeat with a DB swap per case, rotated case order, restart-per-case fallback for stateful patches, start an attempt only if its estimate fits (done, RES-076); measure one attempt n >= 20 (done, RES-065); left: the report names the mode that ran (design §35.2, DEC-038, Kiro RQ-7) — Day 5–6
 
 ### G. Replay & trusted observers (§11, §33.4, §33.7)
 
@@ -126,7 +126,7 @@ Rules:
 
 - [x] J01 Patch applier: allowlist, atomic, tree hash, AST literal warning — Day 5
 - [x] J02 Case validation vs contract; frozen set; adequacy (≥3/branch, ≥6 total) — Day 6
-- [ ] J03 3 repeats per case on fresh clones; NONDETERMINISTIC blocks PROVEN — Day 6
+- [x] J03 3 repeats per case on fresh clones; NONDETERMINISTIC blocks PROVEN — Day 6 (RES-069, RES-076)
 - [x] J04 Fail-closed Judge, status dimensions, MITIGATED — Day 6
 - [x] J05 Trial loop GUILTY → retry (max 3) → UNRESOLVED — Day 6 (Kiro, RES-063; runs in the worker once S09's runner exists, RQ-8)
 - [x] J06 Causal experiments → EXPERIMENTALLY_SUPPORTED — Day 7
