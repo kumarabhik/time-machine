@@ -181,6 +181,25 @@ describe('Courtroom U04', () => {
     expect(await screen.findByText('Origin: live model call (no recording)')).toBeInTheDocument()
   })
 
+  it('shows the previous-commit counterfactual result, reason, and commit', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onEvent(testEvent(1, 'replay_result', {
+        run_type: 'PREVIOUS_COMMIT',
+        commit: 'abc123previous',
+        result: 'PREVIOUS_COMMIT_PASSES',
+        reason: 'The previous version passed the captured scenario.',
+      }))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-previous/courtroom" />)
+    const log = await screen.findByRole('log', { name: 'Trial event log' })
+
+    expect(within(log).getByText(/PREVIOUS_COMMIT_PASSES/)).toBeInTheDocument()
+    expect(within(log).getByText('Reason: The previous version passed the captured scenario.')).toBeInTheDocument()
+    expect(within(log).getByText('Commit: abc123previous')).toBeInTheDocument()
+    expect(within(log).queryByText(/reproduction not reported/)).not.toBeInTheDocument()
+  })
+
   it('shows a loading state while the event feed connects', () => {
     const source = sourceWithWatch(() => () => undefined)
     render(<App source={source} initialPath="/investigations/inv-1/courtroom" />)

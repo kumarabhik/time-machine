@@ -183,12 +183,22 @@ function EventContent({ event }: { event: InvestigationEvent }) {
       )
     }
     case 'replay_result': {
+      const runType = textField(payload, 'run_type')
+      if (runType === 'PREVIOUS_COMMIT') {
+        return (
+          <div className="space-y-1">
+            <p>{runType}: {textField(payload, 'result') ?? 'result not reported'}</p>
+            <p className="text-xs text-parchment-dim">Reason: {textField(payload, 'reason') ?? 'not reported'}</p>
+            <p className="font-mono text-xs text-parchment-dim">Commit: {textField(payload, 'commit') ?? 'not recorded'}</p>
+          </div>
+        )
+      }
       const signature = isRecord(payload.signature) ? payload.signature : undefined
       const location = signature && isRecord(signature.location) ? signature.location : undefined
       return (
         <div className="space-y-1">
           <p>
-            {textField(payload, 'run_type') ?? 'Replay'}: {textField(payload, 'reproduction_status') ?? 'reproduction not reported'}
+            {runType ?? 'Replay'}: {textField(payload, 'reproduction_status') ?? 'reproduction not reported'}
             {' · '}{textField(signature ?? {}, 'outcome_class') ?? 'Outcome not reported'}
           </p>
           <p className="text-xs text-parchment-dim">

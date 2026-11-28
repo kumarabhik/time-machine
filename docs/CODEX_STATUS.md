@@ -654,3 +654,19 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (U04 provenance copy)
 - **Evidence:** The focused test confirms `provenance: LIVE` without `recording` renders “Origin: live model call (no recording)”. Vitest: **1 file passed, 13 tests passed, 0 failed**.
+
+### C-ERR-035 — PREVIOUS_COMMIT replay events used a different payload shape
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 counterfactual event rendering
+- **Status:** FIXED
+- **Symptom:** The courtroom expected `reproduction_status` on PREVIOUS_COMMIT events and displayed “reproduction not reported”. Regression test initially failed: **1 failed, 13 passed**.
+- **Error output:** `Unable to find an element with the text: /PREVIOUS_COMMIT_PASSES/.`
+- **Root cause:** The previous-commit event carries `result`, `reason`, and `commit`; normal replay events carry `reproduction_status` and `signature`.
+- **Fix:** Render previous-commit events using their actual three fields.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 14 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Keep event fixtures aligned to the backend's distinct counterfactual payload.
+
+### C-RES-034 — Courtroom renders previous-commit counterfactual details
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 counterfactual event)
+- **Evidence:** Test confirms the previous commit's result, reason, and commit render, without the generic reproduction fallback. Vitest: **1 file passed, 14 tests passed, 0 failed**.
