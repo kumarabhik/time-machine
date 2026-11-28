@@ -109,7 +109,7 @@ type PatchFacts struct {
 	Violations      []string // policy violations; any entry makes patch_policy FAIL
 	ForbiddenEdits  []string // paths of the rejected edits (verdict forbidden_edits)
 	LiteralWarnings []string // never a verdict
-	BuildError      string   // set only once a typed build error exists (RQ-3, assumption A-5)
+	BuildError      string   // the compiler's message when the candidate does not compile (sandbox.BuildError, RQ-3, assumption A-5)
 	TreeHash        string
 	PatchHash       string
 }

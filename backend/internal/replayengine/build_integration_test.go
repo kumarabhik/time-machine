@@ -2,9 +2,11 @@ package replayengine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -52,5 +54,37 @@ func TestTwoSlotsBuildANewCandidateImageOnce(t *testing.T) {
 	}
 	if imgs[0].Cached == imgs[1].Cached {
 		t.Errorf("cached = %v and %v: exactly one slot builds and the other reuses its image", imgs[0].Cached, imgs[1].Cached)
+	}
+}
+
+// Edge-case audit L2 (design assumption A-5, RQ-3): a candidate that parses but does not compile
+// is the patch's fault, never an infrastructure error. The build returns a *sandbox.BuildError
+// carrying the compiler's message, so the Judge can rule it GUILTY instead of retrying the job.
+func TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure(t *testing.T) {
+	e, reg, shas, _ := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	repo := filepath.Join(e.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath))
+	base, err := exec.CommandContext(ctx, "git", "-C", repo, "show", shas["c1"]+":payment/installment.go").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := fmt.Appendf(base, "\nvar tmTypeError int = \"not an int\" // L2 probe %d\n", time.Now().UnixNano())
+	spec := sandbox.BuildSpec{
+		RepoDir: repo, CommitSHA: shas["c1"], Overlay: map[string][]byte{"payment/installment.go": broken},
+		Recipe: sandbox.Recipe{BuilderImage: reg.Build.BuilderImage, RuntimeImage: e.RuntimeImg, Flags: reg.Build.Flags, MainPackage: reg.Build.MainPackage, Env: reg.Build.Env},
+	}
+	_, err = e.ensureImage(ctx, spec)
+	var be *sandbox.BuildError
+	switch {
+	case err == nil:
+		t.Fatal("a candidate with a type error built")
+	case errors.Is(err, sandbox.ErrInfra):
+		t.Fatalf("a compile error was classified as infrastructure: %v", err)
+	case !errors.As(err, &be) || !errors.Is(err, sandbox.ErrBuild):
+		t.Fatalf("err = %v, want a *sandbox.BuildError", err)
+	}
+	if !strings.Contains(be.Output, "installment.go") || !strings.Contains(be.Output, "cannot use") || strings.Contains(be.Output, "Sending build context") {
+		t.Errorf("the build error does not carry just the compiler's message: %q", be.Output)
 	}
 }

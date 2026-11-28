@@ -13,13 +13,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
 // RecipeVersion changes whenever the trusted Dockerfile template below changes; it is part of
 // the image cache key, so old images are never reused with a new recipe.
-const RecipeVersion = "go-service-v1.2"
+const RecipeVersion = "go-service-v1.3"
 
 // Recipe is the trusted build recipe from the service registration (never from the repo).
 type Recipe struct {
@@ -109,14 +111,73 @@ ENTRYPOINT ["/usr/local/bin/warden", "--timeout", "600s", "--grace", "5s", "--ou
 }
 
 // envBuildArgs is the go build command prefixed with env(1) and the build environment, as one
-// exec-form RUN.
+// exec-form RUN. sh runs it as "$@" and turns any failure of go build into exit code
+// buildFailedCode, so a compile error can be told from every other build failure (A-5, RQ-3).
 func envBuildArgs(r Recipe) string {
-	args := append([]string{"/usr/bin/env"}, buildEnvList(r)...)
+	args := []string{"/bin/sh", "-c", `"$@" || exit ` + strconv.Itoa(buildFailedCode), "tm-build", "/usr/bin/env"}
+	args = append(args, buildEnvList(r)...)
 	args = append(args, "go", "build")
 	args = append(args, r.Flags...)
 	args = append(args, "-o", "/out/service", r.MainPackage)
 	b, _ := json.Marshal(args)
 	return string(b)
+}
+
+// buildFailedCode is the exit code of the candidate's compile step when go build fails.
+const buildFailedCode = 42
+
+// ErrBuild means the candidate does not compile: the patch's fault, never infrastructure.
+var ErrBuild = errors.New("sandbox: the candidate does not compile")
+
+// BuildError carries the compiler's message. It matches ErrBuild.
+type BuildError struct {
+	Output string
+}
+
+func (e *BuildError) Error() string { return "sandbox: the candidate does not compile: " + e.Output }
+
+// Unwrap makes errors.Is(err, ErrBuild) true.
+func (e *BuildError) Unwrap() error { return ErrBuild }
+
+var (
+	buildFailedRe = regexp.MustCompile(`(returned a non-zero code: |exit code: |exit status )` + strconv.Itoa(buildFailedCode) + `\b`)
+	ansiRe        = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
+	compilerRe    = regexp.MustCompile(`^(# \S|\S+\.go:\d+)`)
+)
+
+// maxBuildOutput bounds the compiler message kept for the Judge and the Defense's feedback.
+const maxBuildOutput = 4 << 10
+
+// classifyBuild turns a failed docker build whose compile step exited with buildFailedCode into a
+// *BuildError carrying only the compiler's lines (from the first "# package" or "file.go:line"
+// line on, without Docker's own messages); any other failure is returned unchanged.
+func classifyBuild(err error, msg string) error {
+	if err == nil || !buildFailedRe.MatchString(msg) {
+		return err
+	}
+	var lines []string
+	started := false
+	for _, line := range strings.Split(ansiRe.ReplaceAllString(msg, ""), "\n") {
+		l := strings.TrimRight(line, " \r\t")
+		if !started {
+			if !compilerRe.MatchString(strings.TrimSpace(l)) {
+				continue
+			}
+			started = true
+		}
+		if strings.Contains(l, "returned a non-zero code") || strings.Contains(l, "did not complete successfully") || strings.TrimSpace(l) == "" {
+			continue
+		}
+		lines = append(lines, l)
+	}
+	out := strings.Join(lines, "\n")
+	if out == "" {
+		out = "the compile step failed without compiler output"
+	}
+	if len(out) > maxBuildOutput {
+		out = out[:maxBuildOutput] + "\n(truncated)"
+	}
+	return &BuildError{Output: out}
 }
 
 // builderDockerfile compiles the base commit once into a Go build cache that candidate builds
@@ -200,7 +261,7 @@ func (d Docker) EnsureImage(ctx context.Context, spec BuildSpec) (Image, error) 
 		return img, err
 	}
 	if err := d.build(ctx, spec, img.Tag, dockerfile(spec.Recipe, from), img.PatchHash); err != nil {
-		return img, err
+		return img, classifyBuild(err, err.Error())
 	}
 	return img, nil
 }

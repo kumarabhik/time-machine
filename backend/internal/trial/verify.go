@@ -120,6 +120,7 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 	cases = append(cases, in.holdout.Cases()...)
 
 	var runs []judge.Run
+	var buildError string
 	mode := "mode not reported by the case runner"
 	if in.pins.Contract && in.pins.Fixture {
 		runCtx := ctx
@@ -136,7 +137,11 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 		} else {
 			runs, err = d.cfg.Runner.Run(runCtx, req)
 		}
+		var be *sandbox.BuildError
 		switch {
+		case errors.As(err, &be):
+			// the candidate does not compile: the patch's fault, judged GUILTY with nothing run (A-5)
+			buildError, runs = be.Output, nil
 		case errors.Is(err, sandbox.ErrAdmission):
 			return d.budgetStop(e, "sandbox_admission", err.Error()), nil
 		case errors.Is(err, context.DeadlineExceeded) && d.pastDeadline(e):
@@ -148,7 +153,7 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 
 	res := judge.Evaluate(d.judgeInput(e, in, attemptFacts{
 		attempt: attempt, patchID: patchID, cases: cases, adequacy: validated.Adequacy, runs: runs, testSetHash: frozen.Hash, retried: l.Attempts > 1,
-		patch: judge.PatchFacts{LiteralWarnings: warnings, TreeHash: treeHash, PatchHash: patchHash},
+		patch: judge.PatchFacts{LiteralWarnings: warnings, TreeHash: treeHash, PatchHash: patchHash, BuildError: buildError},
 	}))
 	rows, err := runRows(l, runs, res)
 	if err != nil {

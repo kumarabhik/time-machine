@@ -344,3 +344,18 @@ func TestRunnerReportsTheModeThatRan(t *testing.T) {
 		})
 	}
 }
+
+// Edge-case audit L2: a candidate that does not compile fails the first case of a slot; the
+// runner hands the *sandbox.BuildError up unchanged, so the trial judges it GUILTY.
+func TestRunnerPassesACompileErrorUpUnchanged(t *testing.T) {
+	be := &sandbox.BuildError{Output: "payment/installment.go:17:23: cannot use"}
+	f := &fakeEngine{failAt: map[string]error{"R0r1": fmt.Errorf("replayengine: start: %w", be)}}
+	runs, err := newRunner(f).Run(context.Background(), testRequest(4))
+	var got *sandbox.BuildError
+	if runs != nil || !errors.As(err, &got) || got.Output != be.Output || errors.Is(err, sandbox.ErrInfra) {
+		t.Fatalf("Run = %d runs, %v; want no runs and the BuildError", len(runs), err)
+	}
+	if len(f.closed) != len(f.slots) {
+		t.Errorf("closed %d of %d slots", len(f.closed), len(f.slots))
+	}
+}
