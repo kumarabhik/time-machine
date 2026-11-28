@@ -28,7 +28,8 @@
 - [x] J03 rows (RES-069): CANDIDATE `sandbox_runs` + `test_executions` per run, `judge.Result.Runs`. ERR-040 fixed (isolation test race), ERR-041 open (OOM test timed out under load; evidence for ERR-037).
 - [x] Codex's branch reviewed and merged (RES-070, `08aea4c`); DEC-053: Kiro merges Codex after its own review. `check.sh` on main 76 passed, 0 failed. Finding sent to Codex: the courtroom's event field names.
 - [x] Codex merge 2 (RES-071, `074b81c`): C16, C19, C20, C21. check.sh 80/0, vitest 48/0.
-- [ ] **Next:** Q04 contract first: `/results` with fixture identity, row diffs and mock calls per run; `/trial` (visible cases with reasons, Judge documents with literal warnings, no holdout input); `/patches`. Then S09 rule 5, J10 `repeat_policy`, ERR-037 proposal, J09.
+- [x] **Q04 three endpoints (RES-072):** `/results` (fixture digest, steps, row changes, mock counts; holdouts sealed), `/trial`, `/patches`. ERR-044 fixed. DEC-054: all P2 in scope after v1.
+- [ ] **Next:** S09 rule 5, J10 `repeat_policy`, ERR-037 proposal, J09, then L01 (`/export?format=go`).
 - [ ] Previously blocked (ERR-039), done. Steps kept for reference:
   1. Check ports (ERR-016): 55432 → tm/timemachine, 55433 → sandbox/sandbox.
   2. Clean the killed attempt 20 (look first, remove only): containers and networks with `job_` in the name; sandbox-db databases `run_job_%`, `run_pool%` or containing `_job_`, plus same-named roles. Never touch `time-machine-*` compose containers or docviewer.

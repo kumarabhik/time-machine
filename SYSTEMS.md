@@ -1320,6 +1320,18 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Requests from Codex to Kiro (Q04):** `GET /results` gains a fixture identity, row diffs and mock calls per run; implement `GET /trial` (visible accepted and rejected cases with reasons; each attempt's Judge document with `literal_warnings`; no holdout input).
 - **C- entries copied below:** C-RES-020 to C-RES-023, C-ERR-021 to C-ERR-023, C-DEC-004, C-DEC-005.
 
+### RES-072 — Q04: GET /results, /trial and /patches built; results carry fixture digest, steps, row changes and mock counts
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
+- **Outcome:** DONE for these three endpoints (Codex's U05/U06 requests). Q04 stays `[~]` for `/export?format=go` (L01).
+- **Contract first (`contracts/openapi.yaml`):** `SandboxRun` gains `fixture_digest`, `duration_ms`, `steps` (`RunStep`: id, status, transport), `db_changes` (`RowChange`: table, key, kind, columns with exact before/after; **null for a holdout run**, R8.5) and `mock_calls` (`MockCalls`: counts per operation, ok); `CaseExecution` gains `suite`. `bash scripts/gen-contracts.sh`: 57 passed, 0 failed; Go, TS and Python clients regenerated.
+- **Stored view (`internal/runview`, new):** one shape for what the observers saw in a run. The trial's CANDIDATE rows and the baseline, counterfactual and experiment stages store it; a sealed (holdout) run stores no row changes. `stages.StableObservation` drops the new keys, so the Detective's evidence and replay key are unchanged (test added). The three stages' ignored `json.Marshal` errors in those lines are now handled.
+- **Handlers (`httpapi/trial_read.go`):** `GET /results` (every run oldest first, fixture digest from the pinned manifest, reproduction status and outcome class from `replay_results`, executions with failure kinds only); `GET /patches` (edits, tree hash, violations, warnings, provenance); `GET /trial` (hypotheses, attempts with the stored Judge document, visible Prosecutor cases with status, intent, rule and reject reason but never their requests, holdout counts from the latest verdict, the stored candidate verdict). Unknown investigation → 404.
+- **Evidence (test first):**
+  - Red: runview `undefined: Of`; trial `27 visible runs lack their row changes, mock counts or steps`; stages `undefined: runOutcome`, then `the runview fields changed the evidence`; httpapi all three endpoints `501 NOT_IMPLEMENTED`.
+  - Green: `runview` 3 tests; `stages` `RunOutcome`, `StableObservation`; `trial` persistence and holdout-leak tests; `httpapi` `TestResults_TrialAndPatches_ServeWhatTheObserversStored` 5 of 5 subtests (one expectation of mine was wrong: a fresh investigation's stored verdict is `NOT_EVALUATED`, not empty).
+  - Full backend `go test -count=1 ./...` with both databases: 28 of 30 packages ok on the first run. `httpapi` `TestNotYetBuiltEndpointsSay501` used `/trial` as its unbuilt example; it now uses `/export?format=go` (same assertion). `artifact` failed under load (ERR-044, fixed). Both re-run ok. `go vet ./...` clean, `gofmt -l` clean. Afterwards, the changed and failed packages in full together (`httpapi`, `artifact`, `runview`, `stages`, `trial`, both databases): **5 of 5 ok**.
+- **For Codex:** the three endpoints are live; the split timeline, counterfactual and verdict pages can drop their 501 handling for them.
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
 ### C-RES-015 — U07/U08/U10 counterfactual, accessible labels, and plain-English verdict screens
@@ -2124,6 +2136,21 @@ These are the important decisions already made in design doc v3.0. They are the 
   5. No screen links feasibility → courtroom, so a user who presses "Put on trial" cannot reach the courtroom without typing the URL (Codex).
   6. No full trial has ever run in compose (the Defense and Prosecutor recordings are placeholders), so "Not judged yet" on the case report is true, not a bug.
 - **Prevention:** after every merge that touches `frontend/`, rebuild the compose frontend and take live-mode screenshots of every screen, not only vitest (vitest passed 42 of 42 on the fixture shapes). Added to DEC-053's review steps as step 3b.
+
+### ERR-044 — The concurrent artifact publish failed again under the full suite's load (ERR-034 retry too short)
+- **Date / Day:** 2026-11-28 / calendar Day 4 (Q04 full run)
+- **Area / Roadmap ID:** Artifact store / I08, ERR-034
+- **Status:** FIXED (retry window widened; see verification for what is and is not shown)
+- **Symptom:** the full backend run for Q04 failed `TestWriteAtomicConcurrentSameContent` in `artifact`, a package Q04 does not touch.
+- **Error output:**
+  ```text
+  --- FAIL: TestWriteAtomicConcurrentSameContent (9.41s)
+      publish_internal_test.go:34: round 0: concurrent publish of identical content failed: artifact publish: rename C:\Users\kumar\AppData\Local\Temp\TestWriteAtomicConcurrentSameContent361897712\001\sha256\ab\.staged-883590980 C:\Users\kumar\AppData\Local\Temp\TestWriteAtomicConcurrentSameContent361897712\001\sha256\ab\cdef: Access is denied.
+  ```
+- **Root cause:** ERR-034's fix retries the Windows rename 20 times with a growing sleep (about 1 s in total). With 16 writers on one path while 29 packages ran, one writer ran out of retries while another still held the destination. Alone the test passed 5 of 5 with the old value, so the failure needs load.
+- **Fix:** `artifact/store.go` `publishAttempts` 20 → 40 (5 ms to 200 ms, about 4.1 s in total). The success condition is unchanged: our rename works, or the destination holds exactly our bytes; different bytes are never accepted.
+- **Verification:** three copies of `go test -count=10 -run TestWriteAtomicConcurrentSameContent ./internal/artifact/` at once: 3 × ok (30 of 30). Not shown: that 20 fails under the same stress; the original failure was seen once, under the full suite.
+- **Prevention:** none beyond the test; on Linux (the hosting target) the rename does not fail this way.
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
@@ -3102,6 +3129,15 @@ These are the important decisions already made in design doc v3.0. They are the 
   5. **Findings:** anything that must change goes back to Codex as a prompt, logged in the RES.
 - **Consequence:** the PLAN merge rule for bonus work still governs the **submission**: before the submission tag, the full demo must pass 3× with everything that is on main. A bonus feature that breaks it is reverted for the submission, not kept. Pushing still needs the user (AGENTS.md Rule 9.4).
 - **Affects:** docs/WORK_SPLIT.md, DEC-050, DEC-051, DEC-045 (merge rule unchanged for the submission)
+
+### DEC-054 — Attempt every P2 bonus item, after v1, in value order
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** Scope
+- **Decided by:** user ("I will try to complete all the bonus features too, so let's do it")
+- **Status:** ACCEPTED (extends DEC-045, which listed most P2 items as "not attempted")
+- **Decision:** all 33 P2 items are in scope for the hackathon, in this order: the DEC-045 lists first (Kiro: P2-01, P2-03, P2-08, P2-28, P2-05, P2-09, P2-24; Codex: P2-02, P2-07, P2-17), then the rest in ROADMAP order. v1 and G3 still come first (DEC-045 hard stop), and the PLAN merge rule still holds for the submission: a bonus item that breaks the full demo 3× is reverted for the submission.
+- **Consequence:** Kiro's estimate (2026-11-28, not measured) is about 50–55 h for the rest of v1; the design's own P2 estimates add up to more than 30 days, so not every item will land before Dec 4. Unfinished items stay on the roadmap, and the README lists only what was built and measured (PD-36).
+- **Affects:** ROADMAP P2, PLAN_10_DAYS Days 9–10, DEC-045
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 
