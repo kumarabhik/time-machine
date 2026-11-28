@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import type { EventStreamState, InvestigationEvent } from '../../api/investigationEvents'
 import { useDataSource } from '../../api/dataSourceCtx'
 import type { DataSource } from '../../api/source'
+import { useAsync } from '../../api/useAsync'
 import { ProvenanceBadge, type AgentRecordingOrigin } from '../../components/ProvenanceBadge'
 import { Empty, Loading } from '../../components/States'
 import './courtroom.css'
@@ -101,7 +102,7 @@ function StateLabel({ value }: { value: unknown }) {
   )
 }
 
-function EventContent({ event }: { event: InvestigationEvent }) {
+function EventContent({ event, hypotheses }: { event: InvestigationEvent; hypotheses?: unknown[] }) {
   const payload = event.payload
   switch (event.event_type) {
     case 'agent_message': {
@@ -126,10 +127,29 @@ function EventContent({ event }: { event: InvestigationEvent }) {
             </p>
           )}
           {role.toLowerCase() === 'detective' && (
-            <p className="text-xs text-parchment-dim">
-              Hypotheses recorded: {nonNegativeInteger(payload.hypotheses)
-                ?? (Array.isArray(payload.hypotheses) ? payload.hypotheses.length : 'not reported')}
-            </p>
+            <div className="space-y-1 text-xs text-parchment-dim">
+              <p>
+                Hypotheses recorded: {nonNegativeInteger(payload.hypotheses)
+                  ?? (Array.isArray(payload.hypotheses) ? payload.hypotheses.length : 'not reported')}
+              </p>
+              {hypotheses && hypotheses.length > 0 && (
+                <ul className="list-disc space-y-1 pl-5">
+                  {hypotheses.filter(isRecord).map((hypothesis, index) => {
+                    const id = textField(hypothesis, 'id') ?? `Hypothesis ${index + 1}`
+                    const summary = textField(hypothesis, 'hypothesis')
+                    if (!summary) return null
+                    return (
+                      <li key={id}>
+                        <strong>{id} · {summary}</strong>
+                        {textField(hypothesis, 'observation') && (
+                          <p>Observation: {textField(hypothesis, 'observation')}</p>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
           )}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {provenance ? (
@@ -271,6 +291,8 @@ function connectionMessage(state: EventStreamState): string {
 export function CourtroomPage() {
   const { id = '' } = useParams()
   const source = useDataSource()
+  const trialState = useAsync(() => source.getTrial(id), [source, id])
+  const hypotheses = trialState.status === 'ready' ? trialState.data.hypotheses : undefined
   const [snapshot, setSnapshot] = useState<CourtroomSnapshot>(() => emptySnapshot(id, source))
   const currentSnapshot = snapshot.id === id && snapshot.source === source ? snapshot : emptySnapshot(id, source)
   const { events, connection, streamError } = currentSnapshot
@@ -367,7 +389,7 @@ export function CourtroomPage() {
                     {event.event_type.replaceAll('_', ' ')}
                   </span>
                 </div>
-                <div className="mt-2"><EventContent event={event} /></div>
+                <div className="mt-2"><EventContent event={event} hypotheses={hypotheses} /></div>
               </li>
             ))}
           </ol>

@@ -730,3 +730,19 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** DONE (C22)
 - **Evidence:** Four source JSON files copied into their exact role/key paths, schema-validated with `origin=live-recorded`; `KEYS.md` and `required-keys.txt` updated with the supplied keys. Recording and completeness tests: **5 passed, 0 failed**.
 - **Notes:** The two existing hand-authored placeholder JSON files remain and are documented as unregistered examples.
+
+### C-ERR-042 — Courtroom only showed the Detective hypothesis count
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 Detective agent message
+- **Status:** FIXED
+- **Symptom:** The agent event's `hypotheses` count appeared, but the actual hypothesis text from the live trial response was absent. Regression test initially failed: **1 failed, 14 passed**.
+- **Error output:** `Unable to find the element with the text: H1 · CalculateInstallment can divide by zero.`
+- **Root cause:** The backend event stores only the hypothesis count; full hypothesis records are served by GET `/trial`.
+- **Fix:** Read the existing trial endpoint and render its hypothesis IDs, text, and observations alongside the event count.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 15 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Keep the Courtroom regression fixture for both the event count and live trial hypothesis details.
+
+### C-RES-038 — Courtroom displays Detective hypotheses
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 Detective event details)
+- **Evidence:** A production-shaped agent event with count 3 and trial response with H1 renders both the count and full hypothesis text/observation. Focused Vitest: **1 file passed, 15 tests passed, 0 failed**; typecheck and lint passed.

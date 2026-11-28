@@ -148,26 +148,40 @@ describe('Courtroom U04', () => {
   })
 
   it('renders live agent summaries, prosecutor counts, and detective hypothesis count', async () => {
-    const source = sourceWithWatch((_id, listener) => {
-      listener.onState('connected')
-      listener.onEvent(testEvent(1, 'agent_message', {
-        role: 'defense',
-        summary: 'Reject invalid installment counts before division.',
-      }))
-      listener.onEvent(testEvent(2, 'agent_message', {
-        role: 'prosecutor', accepted: 6, rejected: 2, varied: 5,
-      }))
-      listener.onEvent(testEvent(3, 'agent_message', {
-        role: 'detective', hypotheses: 3,
-      }))
-      return () => undefined
-    })
+    const source: DataSource = {
+      ...sourceWithWatch((_id, listener) => {
+        listener.onState('connected')
+        listener.onEvent(testEvent(1, 'agent_message', {
+          role: 'defense',
+          summary: 'Reject invalid installment counts before division.',
+        }))
+        listener.onEvent(testEvent(2, 'agent_message', {
+          role: 'prosecutor', accepted: 6, rejected: 2, varied: 5,
+        }))
+        listener.onEvent(testEvent(3, 'agent_message', {
+          role: 'detective', hypotheses: 3,
+        }))
+        return () => undefined
+      }),
+      getTrial: async (id) => ({
+        investigation_id: id,
+        hypotheses: [{
+          id: 'H1',
+          hypothesis: 'CalculateInstallment can divide by zero.',
+          observation: 'The captured failure had installments set to zero.',
+          status: 'SUPPORTED',
+        }],
+        attempts: [],
+        prosecutor_cases: [],
+      }),
+    }
     render(<App source={source} initialPath="/investigations/inv-agent-messages/courtroom" />)
     const log = await screen.findByRole('log', { name: 'Trial event log' })
 
     expect(within(log).getByText('Reject invalid installment counts before division.')).toBeInTheDocument()
     expect(within(log).getByText('Accepted cases: 6 · Rejected cases: 2 · Varied cases: 5')).toBeInTheDocument()
     expect(within(log).getByText('Hypotheses recorded: 3')).toBeInTheDocument()
+    expect(within(log).getByText('H1 · CalculateInstallment can divide by zero.')).toBeInTheDocument()
     expect(within(log).queryByText('No message text was recorded.')).not.toBeInTheDocument()
   })
 
