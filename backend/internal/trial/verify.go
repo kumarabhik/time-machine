@@ -12,6 +12,7 @@ import (
 
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/judge"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/patch"
 	"timemachine/backend/internal/queue"
@@ -119,6 +120,7 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 	cases = append(cases, in.holdout.Cases()...)
 
 	var runs []judge.Run
+	mode := "mode not reported by the case runner"
 	if in.pins.Contract && in.pins.Fixture {
 		runCtx := ctx
 		if e.inv.StartedAt != nil {
@@ -126,7 +128,14 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 			runCtx, cancel = context.WithDeadline(ctx, e.inv.StartedAt.Add(d.cfg.Caps.Investigation))
 			defer cancel()
 		}
-		runs, err = d.cfg.Runner.Run(runCtx, RunRequest{Lease: l, Reg: e.reg, Manifest: e.m, Commit: e.m.Source.CommitSHA, Overlay: applied.Overlay, Cases: cases})
+		req := RunRequest{Lease: l, Reg: e.reg, Manifest: e.m, Commit: e.m.Source.CommitSHA, Overlay: applied.Overlay, Cases: cases}
+		if rr, ok := d.cfg.Runner.(ReportingRunner); ok {
+			var rep RunReport
+			runs, rep, err = rr.RunReported(runCtx, req)
+			mode = fmt.Sprintf("mode %s: %s", rep.Mode, rep.Reason)
+		} else {
+			runs, err = d.cfg.Runner.Run(runCtx, req)
+		}
 		switch {
 		case errors.Is(err, sandbox.ErrAdmission):
 			return d.budgetStop(e, "sandbox_admission", err.Error()), nil
@@ -166,6 +175,12 @@ func (d *Deps) verify(ctx context.Context, l *queue.Lease) (worker.Result, error
 		}
 		if err := storeRuns(ctx, tx, l, e.manifestID, patchID, e.m.Source.CommitSHA, rows); err != nil {
 			return err
+		}
+		if len(runs) > 0 {
+			if _, err := ledger.Append(ctx, tx, e.id, ledger.Entry{Source: fmt.Sprintf("case_runner attempt %d", attempt),
+				Expected: "a fresh database for every case and repeat", Observed: mode, Result: ledger.Info}); err != nil {
+				return err
+			}
 		}
 		if err := d.caseEvents(ctx, tx, e.id, attempt, res); err != nil {
 			return err

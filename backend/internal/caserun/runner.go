@@ -120,19 +120,29 @@ type key struct{ index, repeat int }
 
 // Run implements trial.CaseRunner.
 func (r *Runner) Run(ctx context.Context, req trial.RunRequest) ([]judge.Run, error) {
+	runs, _, err := r.RunReported(ctx, req)
+	return runs, err
+}
+
+// RunReported implements trial.ReportingRunner: it runs every case and says which mode ran and
+// why, including a fall back to restart per case during the run (§35.2 rule 4).
+func (r *Runner) RunReported(ctx context.Context, req trial.RunRequest) ([]judge.Run, trial.RunReport, error) {
 	if n := req.Manifest.ExecutionPolicy.RepeatsPerCase; n != Repeats {
-		return nil, fmt.Errorf("caserun: the manifest asks for %d repeats per case; v1 runs exactly %d", n, Repeats)
+		return nil, trial.RunReport{}, fmt.Errorf("caserun: the manifest asks for %d repeats per case; v1 runs exactly %d", n, Repeats)
 	}
 	if req.Lease == nil || len(req.Cases) == 0 {
-		return nil, errors.New("caserun: a run needs a lease and at least one case")
+		return nil, trial.RunReport{}, errors.New("caserun: a run needs a lease and at least one case")
 	}
 	plan, err := r.Plans(req.Manifest)
 	if err != nil {
-		return nil, fmt.Errorf("caserun: mock plan: %w", err)
+		return nil, trial.RunReport{}, fmt.Errorf("caserun: mock plan: %w", err)
 	}
-	mode, _, err := r.Mode(ctx, req)
+	mode, why, err := r.Mode(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, trial.RunReport{}, err
+	}
+	if mode == "slot" {
+		why = "one sandbox per slot per repeat, the database swapped before every case"
 	}
 	slots := r.Slots
 	if slots <= 0 {
@@ -145,14 +155,14 @@ func (r *Runner) Run(ctx context.Context, req trial.RunRequest) ([]judge.Run, er
 		if mode == "slot" {
 			err = r.repeatOnSlots(ctx, req, plan, rep, order, slots, results, &mu)
 			if errors.Is(err, replayengine.ErrSlotUnsupported) {
-				mode = "restart"
+				mode, why = "restart", fmt.Sprintf("the engine refused sandbox reuse in repeat %d (%v); a fresh sandbox per run from then on", rep, err)
 				err = r.repeatFresh(ctx, req, plan, rep, order, slots, results, &mu)
 			}
 		} else {
 			err = r.repeatFresh(ctx, req, plan, rep, order, slots, results, &mu)
 		}
 		if err != nil {
-			return nil, err
+			return nil, trial.RunReport{}, err
 		}
 	}
 	runs := make([]judge.Run, 0, len(req.Cases)*Repeats)
@@ -161,7 +171,7 @@ func (r *Runner) Run(ctx context.Context, req trial.RunRequest) ([]judge.Run, er
 			runs = append(runs, judge.Run{Suite: c.Suite, CaseID: c.CaseID, Repeat: rep, Outcome: results[key{i, rep}]})
 		}
 	}
-	return runs, nil
+	return runs, trial.RunReport{Mode: mode, Reason: why}, nil
 }
 
 // order is the case order of a repeat: given, reversed, then a shuffle seeded by the

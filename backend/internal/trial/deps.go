@@ -72,6 +72,20 @@ type SeedReporter interface {
 	ShuffleSeed(investigationID string) uint64
 }
 
+// RunReport says how a case runner ran an attempt's cases (design §35.2 rule 4): Mode is "slot"
+// (one sandbox per slot per repeat, a database swap per case) or "restart" (a fresh sandbox per
+// run), with the reason.
+type RunReport struct {
+	Mode   string
+	Reason string
+}
+
+// ReportingRunner is a case runner that reports the mode that actually ran, including a fall
+// back during the run. The verify stage records it in the evidence ledger.
+type ReportingRunner interface {
+	RunReported(ctx context.Context, req RunRequest) ([]judge.Run, RunReport, error)
+}
+
 // Caps are the limits the trial enforces itself until J09 exists (R6.16).
 type Caps struct {
 	Investigation time.Duration // from started_at; default 480 s (TM_INVESTIGATION_TIMEOUT_SECONDS, DEC-049)

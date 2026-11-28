@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -305,5 +306,41 @@ func TestRunnerReportsTheSeedOfRepeat3(t *testing.T) {
 	}
 	if s.ShuffleSeed("inv_a") == s.ShuffleSeed("inv_b") {
 		t.Error("two investigations share a seed")
+	}
+}
+
+// §35.2 rule 4: the report names the mode that ran, and why, including a fall back to restart per
+// case that happened during the run.
+func TestRunnerReportsTheModeThatRan(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, why string
+		mod             func(*fakeEngine, *trial.RunRequest)
+	}{
+		{"stateless candidate", "slot", "", func(*fakeEngine, *trial.RunRequest) {}},
+		{"stateful candidate", "restart", "package-level", func(_ *fakeEngine, req *trial.RunRequest) {
+			req.Overlay = map[string][]byte{"payment/installment.go": []byte("package payment\n\nvar seen = map[int]bool{}\n")}
+		}},
+		{"no declared idle re-check", "restart", "idle_recheck_ms", func(_ *fakeEngine, req *trial.RunRequest) { req.Reg.Database.IdleRecheckMS = 0 }},
+		{"the engine refuses reuse during the run", "restart", "refused", func(f *fakeEngine, _ *trial.RunRequest) { f.unsupported = true }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeEngine{}
+			r, req := newRunner(f), testRequest(4)
+			tc.mod(f, &req)
+			var rr trial.ReportingRunner = r
+			runs, rep, err := rr.RunReported(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(runs) != 12 {
+				t.Fatalf("%d runs", len(runs))
+			}
+			if rep.Mode != tc.mode || !strings.Contains(rep.Reason, tc.why) {
+				t.Errorf("report = %+v, want mode %s with a reason naming %q", rep, tc.mode, tc.why)
+			}
+			if tc.mode == "slot" && rep.Reason == "" {
+				t.Error("the slot mode also says what it is")
+			}
+		})
 	}
 }
