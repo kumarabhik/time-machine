@@ -1372,6 +1372,19 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-082 — DEC-058 built (route setup steps), and X06's four demo cases run through the stack: 3 pass, the refund case waits for the user's approval
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro.
+- **Outcome:** PARTIAL for ERR-047 and X06.
+- **Contract first (`contracts/service.schema.json`):** a route may declare `setup`. It holds `steps` (1 to 10; ids `setup_*`; method, absolute path, headers, any JSON body, `save` as JSON pointers) and `path_params` (a route parameter → a saved variable). `validate.py`: 1 positive and 7 negative checks, **71 passed, 0 failed**.
+- **Code:** `project.RouteSetup`, `collector.scenarioSteps`. Setup steps run first; the captured request keeps its body and headers, and each bound path parameter becomes `${var}`. The manifest gets input `scenario_setup` SYNTHETIC (required, on the code path) and an assumption naming the steps. A setup that cannot bind fails closed. Collector tests **9 passed, 0 failed** (2 new tests, 4 subtests; red first: `undefined: project.RouteSetup`, then `steps = [s1]` until the test's event carried the refund route template).
+- **Waiting on the user:** `demo/services/payment-service.yaml` is human-owned (`protected-guard` hook blocked the edit). The refund route needs the setup in the proposed diff (pay 1000 for cus_p1, refund 1000, bind `{id}` to `payment_id`).
+- **X06 script `tests/deploy/e2e_cases.sh`** (reproduce stage only, no agent call), run on the compose stack:
+  - 1 zero installments (c1): **PASS**, COMPLETED MATCHED APPROXIMATE.
+  - 2 missing customer (c2): **PASS**, COMPLETED MATCHED APPROXIMATE (nil dereference at `payment/service.go:60`).
+  - 3 fake fix refund (c3): **FAIL as expected without the setup**, INCONCLUSIVE MISMATCHED (`outcome_class: expected HTTP_500_RECOVERED, observed HTTP_404`). The single captured refund finds no payment. This is ERR-047 seen in the live stack, and the investigation reports it honestly.
+  - 4 missing context (c1 event without a body, run in staging): **PASS**, WAITING_FOR_CONTEXT NOT_ATTEMPTED FORENSIC.
+- **Script lesson:** the first runs picked the wrong incident (matched by error type only) and an arbitrary pinned occurrence (all events had the same `occurred_at`; the investigation pins the newest). The script now picks the incident by error type, route template, commit and environment, and runs case 4 in staging, so it never becomes the occurrence that case 1 and `e2e_trial.sh` replay.
+
 ### RES-081 — Codex merge 4 reviewed and merged; the trial replays end to end from the live recordings, and the export works live
 - **Date / Day:** 2026-11-28 / calendar Day 4. Reviewed and merged by Kiro (DEC-053, DEC-057 checklist).
 - **Outcome:** DONE (merge `f55812c`, Codex head `51fa347`).
