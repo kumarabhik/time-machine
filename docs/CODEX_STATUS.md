@@ -514,6 +514,35 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Evidence:** `npm test -- --run --maxWorkers=1 src/features/docket/DocketPage.test.tsx` â†’ **1 file passed, 6 tests passed, 0 failed**. The regression test checks `deploy_e2e_1795800812` for an explicit title, `break-all` and a constrained parent column.
 - **Notes:** Tested with the live-shaped deployment ID `deploy_e2e_1795800812`.
 
+### C-ERR-027 — Ledger header test rendered an empty fixture
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Case report table test / U06
+- **Status:** FIXED
+- **Symptom:** Initial focused verdict test run reported **1 failed, 4 passed** before reaching header assertions.
+- **Error output:** `Unable to find role="table" and name "Expected and observed evidence for every ledger check"`.
+- **Root cause:** The shared fixture report intentionally has an empty ledger, so the UI correctly showed its empty state instead of a table.
+- **Fix:** Give the test an isolated report fixture with one ledger entry before asserting the table layout.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/verdict/VerdictPage.test.tsx` -> **1 file passed, 5 tests passed, 0 failed** with the populated fixture.
+- **Prevention:** Tests for table layout must supply at least one row of data.
+- **Verification:** The populated-fixture test reached the header assertions in the next run.
+
+### C-ERR-028 — Ledger columns lacked horizontal spacing
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Case report ledger table / U06
+- **Status:** FIXED
+- **Symptom:** With the test report populated, the header regression test failed: **1 failed, 4 passed**.
+- **Error output:** `Expected the element to have class: px-3 py-2 whitespace-nowrap; Received: py-2`.
+- **Root cause:** The ledger table gave padding only to the first column header, leaving adjacent labels visually crowded.
+- **Fix:** Added independent horizontal and vertical spacing to every header and data cell; prevented header wrapping.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/verdict/VerdictPage.test.tsx` -> **1 file passed, 5 tests passed, 0 failed**.
+- **Prevention:** Keep assertions on all column headers and their spacing.
+
+### C-RES-026 - Case report ledger headers have consistent spacing
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI layout; browser check pending)
+- **Evidence:** `npm test -- --run --maxWorkers=1 src/features/verdict/VerdictPage.test.tsx` -> **1 file passed, 5 tests passed, 0 failed**. Test verifies five distinct column headers and `px-3 py-2 whitespace-nowrap` on each; body columns also have horizontal and vertical spacing.
+- **Notes:** Live browser verification is pending with the other changed screens.
+
 ### C-RES-024 â€” U04 renders backend investigation event payloads
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (UI rendering; browser check pending)

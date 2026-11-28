@@ -117,21 +117,21 @@ export function VerdictPage() {
               <caption className="sr-only">Expected and observed evidence for every ledger check</caption>
               <thead className="text-xs text-parchment-dim">
                 <tr>
-                  <th scope="col" className="py-2">Evidence</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Result</th>
-                  <th scope="col">Expected</th>
-                  <th scope="col">Observed</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Evidence</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Source</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Result</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Expected</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Observed</th>
                 </tr>
               </thead>
               <tbody>
                 {report.ledger.map((entry) => (
                   <tr key={entry.id} className="border-t border-parchment-dim/20 align-top">
-                    <th scope="row" className="py-2 font-mono font-normal">{entry.id}</th>
-                    <td className="py-2">{entry.source}</td>
-                    <td className="py-2 font-mono">{entry.result}</td>
-                    <td className="py-2">{entry.expected ?? 'Not recorded'}</td>
-                    <td className="py-2">{entry.observed ?? 'Not recorded'}</td>
+                    <th scope="row" className="px-3 py-2 font-mono font-normal">{entry.id}</th>
+                    <td className="px-3 py-2">{entry.source}</td>
+                    <td className="px-3 py-2 font-mono">{entry.result}</td>
+                    <td className="px-3 py-2">{entry.expected ?? 'Not recorded'}</td>
+                    <td className="px-3 py-2">{entry.observed ?? 'Not recorded'}</td>
                   </tr>
                 ))}
               </tbody>

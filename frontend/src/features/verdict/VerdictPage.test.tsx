@@ -89,6 +89,33 @@ describe('verdict report screen (U10)', () => {
     expect(within(details as HTMLElement).getAllByRole('term')).toHaveLength(7)
   })
 
+  it('keeps each evidence ledger column header distinct and padded', async () => {
+    const source = fixtureSource()
+    const report = await source.getReport('inv_fixture_zero_installments')
+    report.ledger = [{
+      id: 'E001',
+      source: 'replay_observation',
+      expected: 'HTTP 500 reproduces',
+      observed: 'HTTP 500 observed',
+      result: 'PASS',
+      created_at: '2026-11-28T00:00:00Z',
+    }]
+    render(
+      <App
+        source={{ ...source, getReport: async () => report }}
+        initialPath="/investigations/inv_fixture_zero_installments/verdict"
+      />,
+    )
+
+    const table = await screen.findByRole('table', { name: 'Expected and observed evidence for every ledger check' })
+    const headers = within(table).getAllByRole('columnheader')
+    expect(headers.map((header) => header.textContent)).toEqual(['Evidence', 'Source', 'Result', 'Expected', 'Observed'])
+    expect(headers).toHaveLength(5)
+    for (const header of headers) {
+      expect(header).toHaveClass('px-3', 'py-2', 'whitespace-nowrap')
+    }
+  })
+
   it('keeps the report visible when trial cases are unavailable', async () => {
     const source = fixtureSource()
     render(
