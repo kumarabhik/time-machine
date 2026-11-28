@@ -45,4 +45,16 @@ func TestStableObservationDropsMeasurements(t *testing.T) {
 	if _, err := stages.StableObservation([]byte("not json")); err == nil {
 		t.Fatal("malformed outcome accepted")
 	}
+	// Q04 added the observers' view (runview) to the stored outcome. The run's duration is
+	// measured, and the row changes and mock counts are not part of the Detective's evidence,
+	// so adding them must leave the evidence, and with it the Detective's replay key, unchanged.
+	withView := strings.Replace(run1, `"incomplete":""`, `"incomplete":"","duration_ms":2211,
+		"db_changes":[],"mock_calls":{"counts":{"payment_gateway.charge":0},"ok":true}`, 1)
+	d, err := stages.StableObservation([]byte(withView))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d != a {
+		t.Fatalf("the runview fields changed the evidence:\n%s\n%s", d, a)
+	}
 }

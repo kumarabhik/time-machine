@@ -99,11 +99,18 @@ func (d *Deps) Counterfactual(ctx context.Context, l *queue.Lease) (worker.Resul
 			}
 			reason = ev.Reason
 			r := expRun{runID: runID, class: nonEmpty(out.Signature.OutcomeClass, "NONE"), match: match}
-			r.signature, _ = json.Marshal(out.Signature)
-			r.expected, _ = json.Marshal(expected)
-			r.host, _ = json.Marshal(out.Host)
-			r.outcome, _ = json.Marshal(map[string]any{"steps": stepSummaries(out), "incomplete": out.Incomplete,
-				"commit": prev, "result": result})
+			if r.signature, err = json.Marshal(out.Signature); err != nil {
+				return worker.Result{}, fmt.Errorf("counterfactual signature: %w", err)
+			}
+			if r.expected, err = json.Marshal(expected); err != nil {
+				return worker.Result{}, fmt.Errorf("expected signature: %w", err)
+			}
+			if r.host, err = json.Marshal(out.Host); err != nil {
+				return worker.Result{}, fmt.Errorf("counterfactual host report: %w", err)
+			}
+			if r.outcome, err = runOutcome(out, map[string]any{"incomplete": out.Incomplete, "commit": prev, "result": result}); err != nil {
+				return worker.Result{}, err
+			}
 			run = &r
 		}
 	}

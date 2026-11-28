@@ -49,6 +49,20 @@ func TestVerify_StoresOneCandidateRunAndOneExecutionPerRun(t *testing.T) {
 			t.Errorf("no %s executions stored", suite)
 		}
 	}
+	// Q04 / U05: each run stores the observers' view (runview); a holdout run never row values
+	if n := count(`SELECT count(*) FROM sandbox_runs r JOIN test_executions x ON x.run_id = r.id
+		WHERE x.suite <> 'holdout' AND (jsonb_typeof(r.outcome->'db_changes') <> 'array' OR r.outcome->'mock_calls'->'counts' IS NULL
+		OR jsonb_typeof(r.outcome->'steps') <> 'array')`); n != 0 {
+		t.Errorf("%d visible runs lack their row changes, mock counts or steps", n)
+	}
+	if n := count(`SELECT count(*) FROM sandbox_runs r JOIN test_executions x ON x.run_id = r.id
+		WHERE x.suite = 'holdout' AND r.outcome ? 'db_changes'`); n != 0 {
+		t.Errorf("%d holdout runs store row changes; they are sealed (R8.5)", n)
+	}
+	if n := count(`SELECT count(*) FROM sandbox_runs r JOIN test_executions x ON x.run_id = r.id
+		WHERE x.suite = 'protected' AND jsonb_array_length(r.outcome->'db_changes') = 0`); n == 0 {
+		t.Error("PT2 (invalid n) changes no row: that observation must be stored as an empty list, not left out")
+	}
 }
 
 // A failing run stores FAIL with its failure kinds. A holdout's row names only the kind, never

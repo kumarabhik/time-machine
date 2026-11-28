@@ -99,17 +99,19 @@ func (d *Deps) DetectiveEvidence(ctx context.Context, investigationID string, re
 }
 
 // StableObservation renders a stored baseline outcome as evidence without what was merely
-// measured: phase timings, per-step latency, which clone and which image tag served the run.
-// Those differ on every run and machine, and in the evidence they would change the replay key
-// of every investigation (ERR-033, review F-7). Observed facts (status, transport, match) stay.
+// measured: phase timings, per-step latency, the run's duration, which clone and which image tag
+// served the run. Those differ on every run and machine, and in the evidence they would change
+// the replay key of every investigation (ERR-033, review F-7). The observers' row changes and
+// mock counts (runview, Q04) were never part of this evidence and stay out, so the Detective's
+// key is unchanged. Observed facts (status, transport, match) stay.
 func StableObservation(outcome []byte) (string, error) {
 	var o map[string]any
 	if err := json.Unmarshal(outcome, &o); err != nil {
 		return "", fmt.Errorf("baseline outcome: %w", err)
 	}
-	delete(o, "timings")
-	delete(o, "warm_clone")
-	delete(o, "image")
+	for _, k := range []string{"timings", "warm_clone", "image", "duration_ms", "db_changes", "mock_calls"} {
+		delete(o, k)
+	}
 	if steps, ok := o["steps"].([]any); ok {
 		for _, s := range steps {
 			if step, ok := s.(map[string]any); ok {
