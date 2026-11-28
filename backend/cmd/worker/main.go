@@ -106,6 +106,10 @@ func run(log *slog.Logger) error {
 		return fmt.Errorf("agent contract: %w", err)
 	}
 	q := &queue.Queue{Pool: pool}
+	prompts, err := promptVersions(os.Getenv)
+	if err != nil {
+		return err
+	}
 	deps := &stages.Deps{
 		Pool:      pool,
 		Store:     &artifact.Store{Pool: pool, Dir: env("TM_ARTIFACT_DIR", filepath.Join(root, "var", "artifacts"))},
@@ -117,7 +121,7 @@ func run(log *slog.Logger) error {
 		Agents: &stages.AgentConfig{
 			Client: agents, LLMMode: env("LLM_MODE", "replay"),
 			Model:          agentkey.Model{Name: env("LLM_MODEL", defaultLLMModel), MaxOutputTokens: 4000},
-			PromptVersions: map[string]string{"detective": "detective/v1", "defense": "defense/v1", "prosecutor": "prosecutor/v1"},
+			PromptVersions: prompts,
 			PolicyVersion:  "v3.1",
 			Deadline:       60 * time.Second,
 		},
@@ -133,7 +137,7 @@ func run(log *slog.Logger) error {
 		Pool: pool, Regs: regs, RepoRoot: root, Agents: agents,
 		Agent: trial.AgentConfig{
 			LLMMode: deps.Agents.LLMMode, Model: deps.Agents.Model, PolicyVersion: deps.Agents.PolicyVersion, Deadline: deps.Agents.Deadline,
-			PromptVersions: map[string]string{"defense": "defense/v1", "prosecutor": "prosecutor/v1"},
+			PromptVersions: map[string]string{"defense": prompts["defense"], "prosecutor": prompts["prosecutor"]},
 		},
 		Runner: caserun.New(engine, deps.MockPlan),
 		Caps:   trial.Caps{Investigation: time.Duration(timeout) * time.Second},
