@@ -1355,6 +1355,23 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Live-recorded candidates (C14):** 4 files in the agents-data volume, copied to `%TEMP%\tm_live_recordings_inv_3aedb100ce35ab2d\{detective,defense,prosecutor}\`. Turning them into replay recordings is Codex's (agents/recordings).
 - **Findings:** ERR-045 (the candidate build sits inside the first case of each slot and was built twice at once: 147 s). For Codex: the Prosecutor prompt must ask for at least 6 cases with at least 3 per branch (§33.5), and the Detective prompt must give each hypothesis a machine-runnable `experiment.request_override` (path, headers, RFC 7396 body merge patch; unknown keys are refused).
 
+### RES-075 — Codex merge 3: courtroom reads the real event fields, docket wrap, ledger spacing, navigation, repeat policy
+- **Date / Day:** 2026-11-28 / calendar Day 4. Reviewed and merged by Kiro (DEC-053).
+- **Outcome:** DONE (merge `76ddb1a`, Codex head `2056854`). U04 to U06 stay `[~]` for the findings below.
+- **Review:** every changed path is Codex's (`frontend/`, `docs/CODEX_STATUS.md`). The courtroom now reads `status {from, to, investigation_status, reason}`, `patch.attempt`, the holdout summary `{total, passed, failed}`, feasibility and replay results; holdouts stay counts only. VerdictPage reads `repeat_policy.statement` and `shuffle_seed`.
+- **Checks on the merged tree:** frontend typecheck ok, lint ok, vitest **12 files, 56 passed, 0 failed** (Codex reported 59 before it removed the obsolete 501 tests). No agents, mcp or sdk change.
+- **3b, live screens** (compose frontend rebuilt, investigation `inv_3aedb100ce35ab2d` from RES-074): docket, feasibility, verdict, split timeline and counterfactual screenshots render live data. The courtroom screenshot stays on "Loading" in headless Edge, but its DOM after 20 s of virtual time holds all 30 events, and the UI's own event client run under Node 24 against the live API received all 30. So the courtroom works; headless screenshots of it are unreliable (known).
+- **Found and fixed on main:** the scope sentence said "policy full vv3.1" (the stored version already starts with v). `judge.ScopeOf` trims it; new subtest red then green. judge **84 passed, 0 failed** (211 subtests).
+- **C- entries copied:** C-RES-024 to C-RES-031, C-ERR-024 to C-ERR-032. Codex's `docs/CODEX_STATUS.md` has one line in cp1252 (byte 0x97); the copy script now decodes such lines as cp1252.
+- **For Codex (next prompt):**
+  1. `agent_message` shows "No message text was recorded" for every agent. The backend sends `summary` (Defense), `accepted`/`rejected`/`varied` counts (Prosecutor) and the hypotheses count; show those.
+  2. A LIVE call shows "Origin: Origin not recorded"; say "live model call (no recording)".
+  3. The PREVIOUS_COMMIT `replay_result` shows "reproduction not reported"; it carries `result`, `reason` and `commit`.
+  4. After the server ends the stream of a finished investigation, the client reconnects and polls about once a second forever; stop after a terminal `status` event (COMPLETED, UNRESOLVED, FAILED, CANCELLED, INCONCLUSIVE).
+  5. Do not infer a provenance when `event.provenance` is absent; show it as not recorded.
+  6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
+  7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
 ### C-RES-015 — U07/U08/U10 counterfactual, accessible labels, and plain-English verdict screens
@@ -1430,6 +1447,56 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Outcome:** DONE
 - **Evidence:** Vitest: **12 files, 48 passed, 0 failed**. `npm run typecheck` passed; `npm run lint` passed; `npm run build` passed.
 - **Notes:** Added a shared `data-state-badge` marker to verdict/state/provenance badges and a test that asserts every shared status, fidelity, data-source and provenance badge has readable text. Added keyboard-order coverage for the skip link and primary navigation. The Gothic theme, global visible-focus rule, and reduced-motion overrides were already present and remain active.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 76ddb1a -->
+
+### C-RES-025 — Docket long deployment IDs stay within their column
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI layout; browser check pending)
+- **Evidence:** `npm test -- --run --maxWorkers=1 src/features/docket/DocketPage.test.tsx` â†’ **1 file passed, 6 tests passed, 0 failed**. The regression test checks `deploy_e2e_1795800812` for an explicit title, `break-all` and a constrained parent column.
+- **Notes:** Tested with the live-shaped deployment ID `deploy_e2e_1795800812`.
+
+### C-RES-027 - Investigation navigation and endpoint-under-construction states
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI; live browser check pending)
+- **Evidence:** The combined focused Vitest run across courtroom, feasibility, split timeline, counterfactual and verdict passed: **5 files, 29 tests passed, 0 failed**. Coverage confirms navigation links to courtroom, verdict, split timeline and counterfactual, and HTTP 501 states on both `/results` screens and `/trial` on the verdict page.
+- **Notes:** Other HTTP errors keep their existing error display. The verdict report remains visible when `/trial` returns 501.
+
+### C-RES-028 - Real-data UI fixes and frontend checks
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** UI changes committed; visual browser verification remains open (C-ERR-031)
+- **Evidence:** Full frontend Vitest: **12 files passed, 59 tests passed, 0 failed**; `npm run typecheck` passed; `npm run lint` passed; `npm run build` passed (54 modules). Direct live HTTP checks: frontend **200**, real events **200**, results **501**.
+- **Notes:** Commits on `feat/codex-agents`: `b02e8ac` courtroom event payloads, `d05bbca` deployment wrapping, `3b87ee6` ledger spacing, `d7797e0` navigation and endpoint-under-construction states. No merge or push was done. Real-browser visual checks for each screen remain outstanding.
+
+### C-RES-026 - Case report ledger headers have consistent spacing
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI layout; browser check pending)
+- **Evidence:** `npm test -- --run --maxWorkers=1 src/features/verdict/VerdictPage.test.tsx` -> **1 file passed, 5 tests passed, 0 failed**. Test verifies five distinct column headers and `px-3 py-2 whitespace-nowrap` on each; body columns also have horizontal and vertical spacing.
+- **Notes:** Live browser verification is pending with the other changed screens.
+
+### C-RES-024 â€” U04 renders backend investigation event payloads
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI rendering; browser check pending)
+- **Evidence:** Real six-event payload from `GET /api/v1/investigations/inv_7bafe8c487dec178/events?after=0` is embedded in the focused test. `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` â†’ **1 file passed, 10 tests passed, 0 failed**. Coverage includes status transitions, feasibility, replay result, stage target mapping, patch `attempt`, holdout aggregate fields with case details hidden, and agent role/recording metadata.
+- **Notes:** Browser verification against the live compose UI is part of the remaining screen checks.
+
+### C-RES-029 — Verdict certificate displays repeat policy
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U06 certificate display)
+- **Evidence:** Regression test uses a schema-shaped RepeatPolicy object and checks the statement and large decimal shuffle seed. Focused Vitest: **3 files passed, 9 tests passed, 0 failed**; typecheck and lint passed.
+- **Notes:** This work follows RES-073. Endpoint 501-state cleanup is recorded separately.
+
+### C-RES-030 — Remove obsolete 501 endpoint placeholders
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U05-U07 endpoint states)
+- **Evidence:** Removed the special under-construction branch for the live `/results` and `/trial` endpoints, deleted the now-unused 501 helper, and removed the three obsolete 501 placeholder tests. Existing successful result and trial page tests remain, and generic API errors still use the standard error states. Focused Vitest: **3 files passed, 9 tests passed, 0 failed**; typecheck and lint passed.
+- **Notes:** The generated API schema contains `/patches`; the frontend has no separate patches screen or 501 placeholder to remove.
+
+### C-RES-031 — RES-072/073 frontend verification
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** Verified on `feat/codex-agents` after commits `4255685` and `6e089ca`.
+- **Evidence:** Full frontend Vitest: **12 files passed, 56 tests passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed; Vite transformed 54 modules.
+- **Notes:** Worktree clean after verification. No merge to main or push.
 
 ## Errors
 
@@ -2325,6 +2392,108 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** Assert the certificate's actual `business_contract: FAIL` status.
 - **Verification:** Full Vitest passed: **11 files, 46 passed**; typecheck, lint and build passed.
 - **Prevention:** Assert certificate fields against certificate fixtures and ledger rows against ledger fixtures.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 76ddb1a -->
+
+### C-ERR-024 — Real-payload courtroom tests asserted fields split across elements
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Courtroom live events / U04
+- **Status:** FIXED
+- **Symptom:** Initial serial focused runs reported 2 failed, 8 passed, then 1 failed, 9 passed. The real status text rendered its transition and investigation status in separate paragraphs, and the holdout fixture used `holdout_count` on a status event rather than a holdout `case_result` aggregate.
+- **Error output:** `Unable to find an element with the text: /QUEUED.*COLLECTING_EVIDENCE.*RUNNING/`; `Unable to find an element with the text: Holdouts: 7`; later, duplicate `Investigation: RUNNING` results and an assertion combining the final transition with its separately rendered status.
+- **Root cause:** Test assertions and one synthetic event shape did not match rendered DOM boundaries or the live event contract.
+- **Fix:** Asserted the transition and status separately; changed the holdout event fixture to `{suite: "holdout", total, passed, failed}` and asserted that case identifiers and inputs remain hidden.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` â†’ **1 file passed, 10 tests passed, 0 failed**.
+- **Prevention:** Keep test events in the backend's actual payload shape and query discrete rendered fields independently.
+
+### C-ERR-025 — Unsupported Vitest worker option
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Frontend test invocation / U04
+- **Status:** FIXED
+- **Symptom:** A focused test command exited before test collection.
+- **Error output:** `CACError: Unknown option `--minWorkers``.
+- **Root cause:** Vitest 5.1.1 does not accept this option.
+- **Fix:** Removed `--minWorkers`; ran the serial focused test with `--maxWorkers=1`.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx` â†’ **1 file passed, 10 tests passed, 0 failed**.
+- **Prevention:** Check the installed package's supported CLI flags before adding worker options.
+
+### C-ERR-026 — Long docket deployment value has no wrapping or title
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Docket layout / U02
+- **Status:** FIXED
+- **Symptom:** New regression test for `deploy_e2e_1795800812` failed before the layout fix: **1 failed, 5 passed**.
+- **Error output:** `Expected the element to have attribute: title="deploy_e2e_1795800812"; Received: null`.
+- **Root cause:** The deployment value had no wrapping rule, constrained grid cell, or full-value title.
+- **Fix:** Constrained the deployment cell with `min-w-0`, allowed word breaks, and added the complete ID as `title`.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/docket/DocketPage.test.tsx` â†’ **1 file passed, 6 tests passed, 0 failed**.
+- **Prevention:** Keep the long-ID regression assertion for both title and wrapping classes.
+
+### C-ERR-027 — Ledger header test rendered an empty fixture
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Case report table test / U06
+- **Status:** FIXED
+- **Symptom:** Initial focused verdict test run reported **1 failed, 4 passed** before reaching header assertions.
+- **Error output:** `Unable to find role="table" and name "Expected and observed evidence for every ledger check"`.
+- **Root cause:** The shared fixture report intentionally has an empty ledger, so the UI correctly showed its empty state instead of a table.
+- **Fix:** Give the test an isolated report fixture with one ledger entry before asserting the table layout.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/verdict/VerdictPage.test.tsx` -> **1 file passed, 5 tests passed, 0 failed** with the populated fixture.
+- **Prevention:** Tests for table layout must supply at least one row of data.
+- **Verification:** The populated-fixture test reached the header assertions in the next run.
+
+### C-ERR-028 — Ledger columns lacked horizontal spacing
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Case report ledger table / U06
+- **Status:** FIXED
+- **Symptom:** With the test report populated, the header regression test failed: **1 failed, 4 passed**.
+- **Error output:** `Expected the element to have class: px-3 py-2 whitespace-nowrap; Received: py-2`.
+- **Root cause:** The ledger table gave padding only to the first column header, leaving adjacent labels visually crowded.
+- **Fix:** Added independent horizontal and vertical spacing to every header and data cell; prevented header wrapping.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/verdict/VerdictPage.test.tsx` -> **1 file passed, 5 tests passed, 0 failed**.
+- **Prevention:** Keep assertions on all column headers and their spacing.
+
+### C-ERR-029 - Missing navigation links between investigation screens
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Investigation navigation / U04, U09
+- **Status:** FIXED
+- **Symptom:** Focused navigation tests failed: Docket -> feasibility had no courtroom link, and the courtroom exposed only the case report link.
+- **Error output:** `Unable to find an accessible element with the role "link" and name "Open the courtroom"`; `Unable to find an accessible element with the role "link" and name "View the split timeline"`.
+- **Root cause:** The feasibility view and courtroom did not expose the requested next-screen links.
+- **Fix:** Add the courtroom link to feasibility and the split timeline and counterfactual links to courtroom.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx src/features/feasibility/FeasibilityPage.test.tsx src/features/split-timeline/SplitTimelinePage.test.tsx src/features/counterfactual/CounterfactualPage.test.tsx src/features/verdict/VerdictPage.test.tsx` -> **5 files passed, 29 tests passed, 0 failed**.
+- **Prevention:** Keep route assertions for the Docket -> feasibility -> courtroom and courtroom -> report/timelines path.
+
+### C-ERR-030 - HTTP 501 endpoint responses displayed as generic data failures
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Results and trial endpoint states / U05-U07
+- **Status:** FIXED
+- **Symptom:** Focused tests for `/results` in both timelines and `/trial` on the verdict page all reported the generic unavailable response on HTTP 501.
+- **Error output:** UI rendered `Could not load data` with `not implemented yet`; it did not render the requested backend-under-construction state.
+- **Root cause:** The pages treated every API error status identically.
+- **Fix:** Recognize `ApiRequestError` status 501 and render a clear endpoint-under-construction state; preserve generic error handling for other failures.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx src/features/feasibility/FeasibilityPage.test.tsx src/features/split-timeline/SplitTimelinePage.test.tsx src/features/counterfactual/CounterfactualPage.test.tsx src/features/verdict/VerdictPage.test.tsx` -> **5 files passed, 29 tests passed, 0 failed**.
+- **Prevention:** Keep explicit 501 tests for each page backed by the real API error type.
+
+### C-ERR-031 - Live browser verification unavailable in this session
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Live UI verification / U04-U07
+- **Status:** OPEN
+- **Symptom:** Could not inspect the changed screens in a real browser.
+- **Error output:** `Computer Use native pipe is unavailable: failed to connect native pipe: The system cannot find the file specified (os error 2)` (initial call and retry).
+- **Root cause:** The Windows Computer Use bridge was unavailable; the frontend has no Playwright dependency and no Chrome DevTools endpoint was available on ports 9222 or 9223.
+- **Fix:** No visual workaround was available without installing new tooling. Verified the live frontend and API directly over HTTP instead.
+- **Verification:** `curl.exe` returned frontend **HTTP 200**, events **HTTP 200**, and `/results` **HTTP 501**. This confirms the live routes but does not verify visual layout or navigation in a browser.
+- **Prevention:** Re-run the requested real-browser screen checks when a browser automation bridge or existing browser session is available.
+
+### C-ERR-032 — Verdict page treated the repeat policy as a string
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Certificate repeat policy / U06
+- **Status:** FIXED
+- **Symptom:** The new regression assertion could not find the repeat policy statement. Focused Vitest initially reported **1 failed, 4 passed**.
+- **Error output:** `Unable to find an element with the text: Three repeats can detect a failure rate of at least 63.2%.`
+- **Root cause:** The UI read `certificate.repeat_policy` as a string, while RES-073 changed it to an object.
+- **Fix:** Read and render the object's `statement`, plus `shuffle_seed` when present.
+- **Verification:** Focused Vitest across verdict, split timeline, and counterfactual: **3 files passed, 9 tests passed, 0 failed**; `npm run typecheck` and `npm run lint` passed.
+- **Prevention:** Keep the certificate fixture aligned with the verdict schema and assert both the statement and optional seed.
 
 ## Decisions
 
