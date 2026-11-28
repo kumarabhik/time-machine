@@ -37,7 +37,7 @@ export function VerdictPage() {
   const contractChecks = asRecord(certificate?.contract_checks)
   const forbiddenEdits = stringArray(certificate?.forbidden_edits)
   const literalWarnings = trial ? latestLiteralWarnings(trial) : undefined
-  const repeatPolicy = stringValue(certificate?.repeat_policy)
+  const repeatPolicy = asRecord(certificate?.repeat_policy)
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="verdict-title">
@@ -117,21 +117,21 @@ export function VerdictPage() {
               <caption className="sr-only">Expected and observed evidence for every ledger check</caption>
               <thead className="text-xs text-parchment-dim">
                 <tr>
-                  <th scope="col" className="py-2">Evidence</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Result</th>
-                  <th scope="col">Expected</th>
-                  <th scope="col">Observed</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Evidence</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Source</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Result</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Expected</th>
+                  <th scope="col" className="whitespace-nowrap px-3 py-2">Observed</th>
                 </tr>
               </thead>
               <tbody>
                 {report.ledger.map((entry) => (
                   <tr key={entry.id} className="border-t border-parchment-dim/20 align-top">
-                    <th scope="row" className="py-2 font-mono font-normal">{entry.id}</th>
-                    <td className="py-2">{entry.source}</td>
-                    <td className="py-2 font-mono">{entry.result}</td>
-                    <td className="py-2">{entry.expected ?? 'Not recorded'}</td>
-                    <td className="py-2">{entry.observed ?? 'Not recorded'}</td>
+                    <th scope="row" className="px-3 py-2 font-mono font-normal">{entry.id}</th>
+                    <td className="px-3 py-2">{entry.source}</td>
+                    <td className="px-3 py-2 font-mono">{entry.result}</td>
+                    <td className="px-3 py-2">{entry.expected ?? 'Not recorded'}</td>
+                    <td className="px-3 py-2">{entry.observed ?? 'Not recorded'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -145,7 +145,9 @@ export function VerdictPage() {
         {trialState.status === 'loading' ? (
           <p role="status" className="mt-2 text-sm text-parchment-dim">Loading trial cases…</p>
         ) : trialState.status === 'error' ? (
-          <p role="status" className="mt-2 text-sm text-parchment-dim">Rejected cases are unavailable: {trialState.error.message}</p>
+          <p role="status" className="mt-2 text-sm text-parchment-dim">
+            {`Rejected cases are unavailable: ${trialState.error.message}`}
+          </p>
         ) : trialState.data.prosecutor_cases.filter((item) => item.status === 'rejected').length === 0 ? (
           <p className="mt-2 text-sm text-parchment-dim">No rejected visible cases are reported.</p>
         ) : (
@@ -186,7 +188,12 @@ export function VerdictPage() {
         ) : (
           <p className="mt-2 text-sm text-parchment-dim">Certificate hashes are not available.</p>
         )}
-        {repeatPolicy && <p className="mt-3 text-sm">{repeatPolicy}</p>}
+        {typeof repeatPolicy?.statement === 'string' && (
+          <p className="mt-3 text-sm">{repeatPolicy.statement}</p>
+        )}
+        {typeof repeatPolicy?.shuffle_seed === 'string' && (
+          <p className="mt-2 text-xs text-parchment-dim">Shuffle seed: {repeatPolicy.shuffle_seed}</p>
+        )}
         <p className="mt-3 rounded border border-candle/50 p-3 text-sm">
           Production deployment: <strong>{report.production_deployment ?? 'not performed'}</strong>
         </p>
@@ -238,10 +245,6 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
 }
 
 function latestLiteralWarnings(trial: Trial): string[] | undefined {

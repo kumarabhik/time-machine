@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { DataSource, EventStreamListener, InvestigationEvent } from '../../api/source'
@@ -24,7 +24,129 @@ function sourceWithWatch(watch: (id: string, listener: EventStreamListener) => (
   return { ...fixtureSource(), watchInvestigationEvents: watch }
 }
 
+const realInvestigationEvents: InvestigationEvent[] = [
+  {
+    sequence: 1,
+    event_type: 'status',
+    payload: { from: 'QUEUED', to: 'COLLECTING_EVIDENCE', investigation_status: 'RUNNING' },
+    created_at: '2026-11-27T17:33:36.041004Z',
+  },
+  {
+    sequence: 2,
+    event_type: 'status',
+    payload: { from: 'COLLECTING_EVIDENCE', to: 'BUILDING_MANIFEST', investigation_status: 'RUNNING' },
+    created_at: '2026-11-27T17:33:36.041004Z',
+  },
+  {
+    sequence: 3,
+    event_type: 'feasibility',
+    payload: {
+      feasibility: {
+        can_replay: true,
+        fidelity: 'APPROXIMATE',
+        message: 'APPROXIMATE: db_pre_state is SYNTHETIC; provide them or proceed explicitly',
+        reasons: [{ effect: 'lowers fidelity', input: 'db_pre_state', status: 'SYNTHETIC' }],
+        requires_confirmation: true,
+      },
+      manifest_hash: 'sha256:69bc7d4ddff2db0f1affb1738244ad51003a6cf123222811ccf36b88bc44b5b5',
+      manifest_version: 1,
+    },
+    created_at: '2026-11-27T17:33:36.041004Z',
+  },
+  {
+    sequence: 4,
+    event_type: 'status',
+    payload: { from: 'BUILDING_MANIFEST', to: 'REPRODUCING', investigation_status: 'RUNNING' },
+    created_at: '2026-11-27T17:33:36.041004Z',
+  },
+  {
+    sequence: 5,
+    event_type: 'replay_result',
+    payload: {
+      differences: null,
+      duration_ms: 7663,
+      reproduction_status: 'MATCHED',
+      run_type: 'BASELINE',
+      sandbox_run_id: 'run_1e7b07e342db2818',
+      signature: {
+        app_frames: ['payment.CalculateInstallment', 'payment.(*Service).Create.func1'],
+        commit_sha: 'f7f87e9402521c19d7f340bf946f9e32b740cef5',
+        error_type: 'runtime.Error: integer divide by zero',
+        location: { file: 'payment/installment.go', line: 12 },
+        operation: 'POST /api/payments',
+        outcome_class: 'HTTP_500_RECOVERED',
+      },
+    },
+    provenance: 'FRESH',
+    created_at: '2026-11-27T17:33:49.600324Z',
+  },
+  {
+    sequence: 6,
+    event_type: 'status',
+    payload: { from: 'REPRODUCING', to: 'COMPLETED', investigation_status: 'COMPLETED' },
+    created_at: '2026-11-27T17:33:49.600324Z',
+  },
+]
+
 describe('Courtroom U04', () => {
+  it('renders the six real events returned by the backend for investigation inv_7bafe8c487dec178', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onState('connected')
+      realInvestigationEvents.forEach((event) => listener.onEvent(event))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv_7bafe8c487dec178/courtroom" />)
+
+    const log = await screen.findByRole('log', { name: 'Trial event log' })
+    expect(within(log).getAllByRole('listitem')).toHaveLength(6)
+    expect(within(log).getByText('QUEUED → COLLECTING_EVIDENCE')).toBeInTheDocument()
+    expect(within(log).getAllByText('Investigation: RUNNING')).toHaveLength(3)
+    expect(within(log).getByText(/APPROXIMATE: db_pre_state is SYNTHETIC/)).toBeInTheDocument()
+    expect(within(log).getByText(/MATCHED.*HTTP_500_RECOVERED/)).toBeInTheDocument()
+    expect(within(log).getByText(/integer divide by zero/)).toBeInTheDocument()
+    expect(within(log).getByText('REPRODUCING → COMPLETED')).toBeInTheDocument()
+    expect(within(log).getByText('Investigation: COMPLETED')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['ANALYZING', 'Detective'],
+    ['GENERATING_PATCH', 'Defense'],
+    ['VALIDATING', 'Judge'],
+  ] as const)('lights the %s stage from the status event target', async (to, stage) => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onEvent(testEvent(1, 'status', { from: 'previous', to, investigation_status: 'RUNNING' }))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-stage/courtroom" />)
+
+    expect(await screen.findByRole('listitem', { name: `${stage} Active stage` })).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('reads patch attempts, sealed holdout aggregates and recording metadata from live field names', async () => {
+    const source = sourceWithWatch((_id, listener) => {
+      listener.onState('connected')
+      listener.onEvent(testEvent(1, 'patch', { attempt: 2, status: 'PROPOSED' }))
+      listener.onEvent(testEvent(2, 'case_result', {
+        suite: 'holdout', total: 12, passed: 10, failed: 2, case_id: 'must-not-render', state: 'FAIL',
+      }))
+      listener.onEvent(testEvent(3, 'agent_message', {
+        role: 'defense',
+        message: 'Reviewing the candidate patch.',
+        recording: { origin: 'live-recorded', model: 'model-x', recorded_at: '2026-11-27T17:33:49Z' },
+      }))
+      return () => undefined
+    })
+    render(<App source={source} initialPath="/investigations/inv-fields/courtroom" />)
+    const log = await screen.findByRole('log', { name: 'Trial event log' })
+
+    expect(within(log).getByText('Patch attempt 2: PROPOSED')).toBeInTheDocument()
+    expect(within(log).getByText('Holdouts: 12 total, 10 passed, 2 failed')).toBeInTheDocument()
+    expect(within(log).queryByText('must-not-render')).not.toBeInTheDocument()
+    expect(within(log).getByText('Reviewing the candidate patch.')).toBeInTheDocument()
+    expect(within(log).getByText(/RECORDED · from a real model run/)).toBeInTheDocument()
+    expect(within(log).getByText(/model-x.*2026-11-27T17:33:49Z/)).toBeInTheDocument()
+  })
+
   it('shows a loading state while the event feed connects', () => {
     const source = sourceWithWatch(() => () => undefined)
     render(<App source={source} initialPath="/investigations/inv-1/courtroom" />)
@@ -71,11 +193,13 @@ describe('Courtroom U04', () => {
         ),
       )
       listener.onEvent(
-        testEvent(1, 'status', {
-          stage: 'detective',
-          status: 'active',
-          holdout_count: 7,
-          holdout_inputs: ['private input must not render'],
+        testEvent(1, 'case_result', {
+          suite: 'holdout',
+          total: 7,
+          passed: 5,
+          failed: 2,
+          case_id: 'private holdout id must not render',
+          cases: ['private input must not render'],
         }),
       )
       return () => undefined
@@ -85,7 +209,8 @@ describe('Courtroom U04', () => {
     expect(screen.getByText('The baseline evidence supports this hypothesis.')).toBeInTheDocument()
     expect(screen.getByText('Origin: SCRIPTED')).toBeInTheDocument()
     expect(screen.getByLabelText(/Agent output provenance: REPLAY/)).toBeInTheDocument()
-    expect(screen.getByText('Holdouts: 7')).toBeInTheDocument()
+    expect(screen.getByText('Holdouts: 7 total, 5 passed, 2 failed')).toBeInTheDocument()
+    expect(screen.queryByText('private holdout id must not render')).not.toBeInTheDocument()
     expect(screen.queryByText('private input must not render')).not.toBeInTheDocument()
     expect(screen.getByRole('listitem', { name: /Detective Active stage/ })).toHaveAttribute('aria-current', 'step')
   })
@@ -94,5 +219,18 @@ describe('Courtroom U04', () => {
     render(<App source={fixtureSource()} initialPath="/investigations/inv-fixture/courtroom" />)
     expect(await screen.findByText(/SCRIPTED FIXTURE FEED/)).toBeInTheDocument()
     expect(await screen.findAllByText('Origin: SCRIPTED')).toHaveLength(2)
+  })
+
+  it('links to the verdict, split timeline, and counterfactual screens', async () => {
+    render(<App source={fixtureSource()} initialPath="/investigations/inv-nav/courtroom" />)
+    expect(await screen.findByRole('link', { name: 'View the case report' })).toHaveAttribute(
+      'href', '/investigations/inv-nav/verdict',
+    )
+    expect(screen.getByRole('link', { name: 'View the split timeline' })).toHaveAttribute(
+      'href', '/investigations/inv-nav/split-timeline',
+    )
+    expect(screen.getByRole('link', { name: 'View the counterfactual' })).toHaveAttribute(
+      'href', '/investigations/inv-nav/counterfactual',
+    )
   })
 })

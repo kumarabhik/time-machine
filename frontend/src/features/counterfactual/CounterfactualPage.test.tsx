@@ -28,4 +28,5 @@ describe('counterfactual screen (U07)', () => {
 
     expect(await screen.findByText(/no timeline runs are available/i)).toBeInTheDocument()
   })
+
 })

@@ -34,4 +34,5 @@ describe('split timeline (U05)', () => {
     render(<App source={source} initialPath="/investigations/empty/split-timeline" />)
     expect(await screen.findByText(/no original or patched runs are available/i)).toBeInTheDocument()
   })
+
 })
