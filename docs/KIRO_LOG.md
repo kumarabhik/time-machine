@@ -113,3 +113,9 @@ Entry format:
 - **Drove:** RES-070, DEC-053, ERR-042; ROADMAP U04, U07, U08, U10, P2-02, P2-17 set to `[~]`.
 - **Outcome:** `agents/scripts/check.sh` 76 passed, 0 failed (its first clean run on main since RES-062); frontend 42 passed; mcp 4; sdk/node 2; sdk/python 2. The review found the courtroom reading three event fields the backend never sends; that went back to Codex as a prompt.
 - **Evidence:** merge `08aea4c`; RES-070.
+
+### 2026-11-28 — Agent: second Codex merge with live screenshots (DEC-053 step 3b)
+- **What:** Kiro reviewed Codex's C16, C19, C20 and C21 commits, read the C16 allowance code, merged with `--no-commit`, kept main's version of its own files, ran the agents and frontend checks, rebuilt the compose frontend and screenshotted every screen against the live API before committing.
+- **Drove:** RES-071; ROADMAP U05, U06 to `[~]`; the Q04 endpoint list.
+- **Outcome:** check.sh 80 passed, vitest 48 passed. The live screenshots showed the courtroom still empty and two screens waiting on Kiro's 501 endpoints; those went to the next Codex prompt and to Kiro's Q04.
+- **Evidence:** merge `074b81c`; RES-071.

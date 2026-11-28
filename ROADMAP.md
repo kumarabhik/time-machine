@@ -149,8 +149,8 @@ Rules:
 - [x] U02 Docket — Day 3
 - [x] U03 Timeline scrubber — Day 4
 - [~] U04 Courtroom live trial — Day 5 (Codex, merged RES-070; reads three event fields the backend does not send, fix before G3)
-- [ ] U05 Split timeline — Day 6 (Codex, DEC-051)
-- [ ] U06 Verdict + case report + certificate — Day 7 (Codex, DEC-051; verdict page merged, certificate part is C20)
+- [~] U05 Split timeline — Day 6 (Codex, merged RES-071; live data waits for `/results` fields, Kiro Q04)
+- [~] U06 Verdict + case report + certificate — Day 7 (Codex, merged RES-071; rejected cases and warnings wait for `/trial`, Kiro Q04)
 - [~] U07 Separate counterfactual 3-timeline screen — Day 7 (Codex, merged RES-070; check on real data at G3)
 - [~] U08 Gothic theme, a11y, reduced motion, REPLAY/RECORDED/LIVE labels — Day 7 (Codex; finish is C21)
 - [x] U09 Feasibility analyzer screen — Day 5
