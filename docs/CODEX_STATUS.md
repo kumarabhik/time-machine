@@ -537,6 +537,34 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Verification:** `npm test -- --run --maxWorkers=1 src/features/verdict/VerdictPage.test.tsx` -> **1 file passed, 5 tests passed, 0 failed**.
 - **Prevention:** Keep assertions on all column headers and their spacing.
 
+### C-ERR-029 - Missing navigation links between investigation screens
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Investigation navigation / U04, U09
+- **Status:** FIXED
+- **Symptom:** Focused navigation tests failed: Docket -> feasibility had no courtroom link, and the courtroom exposed only the case report link.
+- **Error output:** `Unable to find an accessible element with the role "link" and name "Open the courtroom"`; `Unable to find an accessible element with the role "link" and name "View the split timeline"`.
+- **Root cause:** The feasibility view and courtroom did not expose the requested next-screen links.
+- **Fix:** Add the courtroom link to feasibility and the split timeline and counterfactual links to courtroom.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx src/features/feasibility/FeasibilityPage.test.tsx src/features/split-timeline/SplitTimelinePage.test.tsx src/features/counterfactual/CounterfactualPage.test.tsx src/features/verdict/VerdictPage.test.tsx` -> **5 files passed, 29 tests passed, 0 failed**.
+- **Prevention:** Keep route assertions for the Docket -> feasibility -> courtroom and courtroom -> report/timelines path.
+
+### C-ERR-030 - HTTP 501 endpoint responses displayed as generic data failures
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Results and trial endpoint states / U05-U07
+- **Status:** FIXED
+- **Symptom:** Focused tests for `/results` in both timelines and `/trial` on the verdict page all reported the generic unavailable response on HTTP 501.
+- **Error output:** UI rendered `Could not load data` with `not implemented yet`; it did not render the requested backend-under-construction state.
+- **Root cause:** The pages treated every API error status identically.
+- **Fix:** Recognize `ApiRequestError` status 501 and render a clear endpoint-under-construction state; preserve generic error handling for other failures.
+- **Verification:** `npm test -- --run --maxWorkers=1 src/features/courtroom/CourtroomPage.test.tsx src/features/feasibility/FeasibilityPage.test.tsx src/features/split-timeline/SplitTimelinePage.test.tsx src/features/counterfactual/CounterfactualPage.test.tsx src/features/verdict/VerdictPage.test.tsx` -> **5 files passed, 29 tests passed, 0 failed**.
+- **Prevention:** Keep explicit 501 tests for each page backed by the real API error type.
+
+### C-RES-027 - Investigation navigation and endpoint-under-construction states
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (UI; live browser check pending)
+- **Evidence:** The combined focused Vitest run across courtroom, feasibility, split timeline, counterfactual and verdict passed: **5 files, 29 tests passed, 0 failed**. Coverage confirms navigation links to courtroom, verdict, split timeline and counterfactual, and HTTP 501 states on both `/results` screens and `/trial` on the verdict page.
+- **Notes:** Other HTTP errors keep their existing error display. The verdict report remains visible when `/trial` returns 501.
+
 ### C-RES-026 - Case report ledger headers have consistent spacing
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Outcome:** DONE (UI layout; browser check pending)

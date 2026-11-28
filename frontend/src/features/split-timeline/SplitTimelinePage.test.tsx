@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../../App'
-import { fixtureSource, type DataSource } from '../../api/source'
+import { ApiRequestError, fixtureSource, type DataSource } from '../../api/source'
 
 describe('split timeline (U05)', () => {
   it('compares original and patched observations and names unavailable evidence', async () => {
@@ -33,5 +33,15 @@ describe('split timeline (U05)', () => {
     const source: DataSource = { ...fixtureSource(), getResults: async () => ({ runs: [] }) }
     render(<App source={source} initialPath="/investigations/empty/split-timeline" />)
     expect(await screen.findByText(/no original or patched runs are available/i)).toBeInTheDocument()
+  })
+
+  it('explains that results are under construction when the backend returns 501', async () => {
+    const source: DataSource = {
+      ...fixtureSource(),
+      getResults: async () => { throw new ApiRequestError(501, 'NOT_IMPLEMENTED', 'not implemented yet') },
+    }
+    render(<App source={source} initialPath="/investigations/inv-building/split-timeline" />)
+    expect(await screen.findByText('Not available yet: the backend endpoint is still being built.')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load data')).not.toBeInTheDocument()
   })
 })

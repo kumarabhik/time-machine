@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../../App'
-import { fixtureSource } from '../../api/source'
+import { ApiRequestError, fixtureSource } from '../../api/source'
 
 describe('counterfactual screen (U07)', () => {
   it('compares three observed timelines and keeps the fixture label visible', async () => {
@@ -27,5 +27,16 @@ describe('counterfactual screen (U07)', () => {
     )
 
     expect(await screen.findByText(/no timeline runs are available/i)).toBeInTheDocument()
+  })
+
+  it('explains that results are under construction when the backend returns 501', async () => {
+    const source = {
+      ...fixtureSource(),
+      getResults: async () => { throw new ApiRequestError(501, 'NOT_IMPLEMENTED', 'not implemented yet') },
+    }
+    render(<App source={source} initialPath="/investigations/inv-building/counterfactual" />)
+
+    expect(await screen.findByText('Not available yet: the backend endpoint is still being built.')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load data')).not.toBeInTheDocument()
   })
 })

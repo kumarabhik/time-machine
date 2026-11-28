@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 
 import type { FeasibilityReport, InputStatus, Investigation } from '../../api/client'
 import { useDataSource } from '../../api/dataSourceCtx'
@@ -88,6 +88,9 @@ export function FeasibilityPage() {
         </p>
       )}
       {actionError && <ErrorState error={actionError} />}
+      <Link className="text-sm text-candle underline underline-offset-4" to={`/investigations/${id}/courtroom`}>
+        Open the courtroom
+      </Link>
     </section>
   )
 }

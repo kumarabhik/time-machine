@@ -60,6 +60,9 @@ describe('Put on trial (Docket → feasibility)', () => {
     if (!first) throw new Error('no Put on trial button')
     await userEvent.click(first)
     expect(await screen.findByRole('heading', { name: 'What was captured' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the courtroom' })).toHaveAttribute(
+      'href', `/investigations/${fixtureInvestigation.id}/courtroom`,
+    )
   })
 
   it('resumes the active investigation when one already exists (409)', async () => {

@@ -88,6 +88,12 @@ export class ApiRequestError extends Error {
   }
 }
 
+export const endpointUnderConstructionMessage = 'Not available yet: the backend endpoint is still being built.'
+
+export function isEndpointUnderConstruction(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 501
+}
+
 function fail(status: number, error: unknown): never {
   const e = (error ?? {}) as { code?: string; message?: string; existing_investigation_id?: string }
   throw new ApiRequestError(

@@ -1,7 +1,11 @@
 import { Link, useParams } from 'react-router-dom'
 
 import { useDataSource } from '../../api/dataSourceCtx'
-import type { Trial } from '../../api/source'
+import {
+  endpointUnderConstructionMessage,
+  isEndpointUnderConstruction,
+  type Trial,
+} from '../../api/source'
 import { useAsync } from '../../api/useAsync'
 import { ProvenanceLegend } from '../../components/ProvenanceBadge'
 import { ErrorState, Loading } from '../../components/States'
@@ -145,7 +149,11 @@ export function VerdictPage() {
         {trialState.status === 'loading' ? (
           <p role="status" className="mt-2 text-sm text-parchment-dim">Loading trial cases…</p>
         ) : trialState.status === 'error' ? (
-          <p role="status" className="mt-2 text-sm text-parchment-dim">Rejected cases are unavailable: {trialState.error.message}</p>
+          <p role="status" className="mt-2 text-sm text-parchment-dim">
+            {isEndpointUnderConstruction(trialState.error)
+              ? endpointUnderConstructionMessage
+              : `Rejected cases are unavailable: ${trialState.error.message}`}
+          </p>
         ) : trialState.data.prosecutor_cases.filter((item) => item.status === 'rejected').length === 0 ? (
           <p className="mt-2 text-sm text-parchment-dim">No rejected visible cases are reported.</p>
         ) : (

@@ -346,11 +346,17 @@ export function CourtroomPage() {
         )}
       </section>
 
-      <p className="text-sm">
+      <nav className="flex flex-wrap gap-4 text-sm" aria-label="Investigation screens">
         <Link className="text-candle underline underline-offset-4" to={`/investigations/${id}/verdict`}>
           View the case report
         </Link>
-      </p>
+        <Link className="text-candle underline underline-offset-4" to={`/investigations/${id}/split-timeline`}>
+          View the split timeline
+        </Link>
+        <Link className="text-candle underline underline-offset-4" to={`/investigations/${id}/counterfactual`}>
+          View the counterfactual
+        </Link>
+      </nav>
     </section>
   )
 }

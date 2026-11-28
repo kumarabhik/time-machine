@@ -220,4 +220,17 @@ describe('Courtroom U04', () => {
     expect(await screen.findByText(/SCRIPTED FIXTURE FEED/)).toBeInTheDocument()
     expect(await screen.findAllByText('Origin: SCRIPTED')).toHaveLength(2)
   })
+
+  it('links to the verdict, split timeline, and counterfactual screens', async () => {
+    render(<App source={fixtureSource()} initialPath="/investigations/inv-nav/courtroom" />)
+    expect(await screen.findByRole('link', { name: 'View the case report' })).toHaveAttribute(
+      'href', '/investigations/inv-nav/verdict',
+    )
+    expect(screen.getByRole('link', { name: 'View the split timeline' })).toHaveAttribute(
+      'href', '/investigations/inv-nav/split-timeline',
+    )
+    expect(screen.getByRole('link', { name: 'View the counterfactual' })).toHaveAttribute(
+      'href', '/investigations/inv-nav/counterfactual',
+    )
+  })
 })
