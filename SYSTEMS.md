@@ -2178,11 +2178,17 @@ These are the important decisions already made in design doc v3.0. They are the 
 ### ERR-045 — The candidate image is built twice at once inside the first case of each slot: two runs took 147 s
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Area / Roadmap ID:** Sandbox build, case runner / S01, S08, S09
-- **Status:** OPEN
+- **Status:** FIXED
 - **Symptom:** in the live trial (RES-074), CANDIDATE runs had p50 2.3 s but `R0` repeat 1 took 147,022 ms and `PT1` repeat 1 took 147,262 ms. Those are the first cases of slot 1 and slot 2. The image `tm-app:f7f87e940252-438505ff7492-…` was created at 05:56:42 UTC; the verify stage began at 05:54:23.
 - **Root cause:** a new patch means a new image tag, so the first case on each slot calls `EnsureImage`, finds no image, and builds. Both slots start together, so the same image is compiled twice in parallel. Measured on this laptop: one patched build from a cold Go cache alone takes **61.8 s** (legacy builder, `DOCKER_BUILDKIT=0` as in the worker). Inside a container whose GOCACHE already holds the base commit's compile, the same `go build` takes **1.26 s** (0 compile actions on a second build), but through `docker build` it still takes 28.9 s, about 5–6 s per Dockerfile step of legacy-builder overhead.
 - **Effect:** every verify stage pays about 2.5 minutes before its first case. With rule 5 (DEC-056) the second attempt of a demo would not fit the 8-minute cap.
 - **Fix plan:** (1) one build per image tag at a time, so the second slot waits and gets the cached image; (2) a per-commit warm builder image whose GOCACHE holds the base compile, with fewer Dockerfile steps, so a patched build recompiles only the changed packages.
+- **Fix (2026-11-28):**
+  - `sandbox.BuildLocks` (one build per tag at a time; waiting ends with the context) and `replayengine.Engine.ensureImage`, used by `ReplayScenario` and slot start. Test first: 3 unit tests red (`undefined: BuildLocks`), then green.
+  - `sandbox.BuilderTag`, `Docker.EnsureBuilder`: `tm-builder:<commit>-<profile>` is built once per commit and recipe from the base tree only (never a patch) and holds `GOCACHE=/gocache`. Candidate and baseline images start `FROM` it; the build environment rides on the exec-form `RUN` through `/usr/bin/env`, so the candidate Dockerfile has 3 build steps. `RecipeVersion` is `go-service-v1.2`, so every image tag changes once. 3 unit tests (builder tag never depends on the patch; builder compiles the base into the cache; candidate starts from the warm builder).
+- **Verification:** new Docker test `TestTwoSlotsBuildANewCandidateImageOnce` (two `ensureImage` calls at once on a new patch: one builds, the other gets `Cached`) passed. With the classic builder (`DOCKER_BUILDKIT=0`, as in the worker): 111.2 s on the first run (it also builds the warm builder), 37.8 s with a warm builder and the old 4-step recipe, **28.8 s** with the 3-step recipe. That is the whole test, with both slots; before the fix, two slots took 147 s. A separate probe: a builder whose cache files are older than Go's 1-hour mtime interval adds about 7.7 s (15.8 s → 23.5 s), because Go touches each cache entry it uses and overlayfs copies it up. Suites: sandbox 21 passed, 0 failed, 2 skipped; replayengine 32 passed, 0 failed, 1 skipped (timing measurement); caserun 9 passed, 0 failed, 1 skipped (measurement).
+- **Status:** FIXED for the double build and the cold compile. The stale-mtime cost (about 8 s) remains and is accepted.
+- **Prevention:** the Docker test above; a build of the same tag from two places is now serialized in the engine.
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
