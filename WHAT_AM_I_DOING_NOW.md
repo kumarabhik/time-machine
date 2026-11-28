@@ -16,6 +16,9 @@
 - [x] Rule 0 re-read: AGENTS, WHAT_AM_I_DOING_NOW, ROADMAP, PLAN_10_DAYS, docs/WORK_SPLIT, the spec's tasks.md, design §35 in full. SYSTEMS.md and the rest of the design doc were read earlier this session and only checked for the latest entries.
 - [x] **J10 `repeat_policy`** done (RES-073, DEC-055: 63.2%, not 63%). Contract `b3d8c40`. For Codex: VerdictPage reads `repeat_policy` as a string; it is an object with `statement`.
 - [ ] Next: S09 rule 5 needs a user decision first (which measured runs feed the estimate; see the question in the session reply). Then ERR-037 proposal, J09, L01.
+- **User 2026-11-28:** rule 5 is Kiro's call (chose option B: attempt 1 uses the per-run formula, later attempts the previous attempt's measured duration, plus the agent deadline; DEC-056). **One live Groq run approved** (D09).
+- [~] **Live run (D09):** `tests/deploy/e2e_trial.sh` (new, reproduce_and_repair). Rebuild api/worker/agents with `$env:LLM_MODE="live"; $env:LLM_PROVIDER="groq"`, run once, then reset to replay (`Remove-Item env:LLM_MODE, env:LLM_PROVIDER; docker compose up -d --wait api worker agents`). Live candidates land in the agents-data volume under `/var/lib/agents/recorded/`; Codex copies them into `agents/recordings/` (its path).
+- [ ] Then: Codex merge 3 (`b02e8ac`..`5823577`, DEC-053 incl. 3b screenshots), S09 rule 5 (test first), J09.
 
 **Session 9 (2026-11-27), Kiro on main (DEC-050: Kiro takes over Claude Code's paths):**
 - [x] Rule 0: every `.md` file read.

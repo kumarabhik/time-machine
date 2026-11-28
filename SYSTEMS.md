@@ -1341,6 +1341,20 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Not run:** `staticcheck` (not installed on this machine), `-race` (ERR-004).
 - **For Codex:** `VerdictPage.tsx` reads `certificate.repeat_policy` as a string; it is an object. Show `repeat_policy.statement`, and `shuffle_seed` when present.
 
+### RES-074 — First full trial end to end in compose, with one user-approved live Groq run: COMPLETED, verdict UNPROVEN (fail closed, correctly)
+- **Date / Day:** 2026-11-28 / calendar Day 4. Kiro, on the user's "make one groq live run".
+- **Outcome:** DONE for the run (L04 evidence, G3 not yet). D09 stays `[~]`: the live Defense did not write the double-credit fake fix (that is the refund case); its first patch was rejected by policy instead.
+- **Setup:** api, worker and agents rebuilt from main (`e484fe2`) with `LLM_MODE=live`, `LLM_PROVIDER=groq` set only in that one shell; reset to replay right after (`worker replay`, `agents replay groq`, checked). New script `tests/deploy/e2e_trial.sh` (reproduce_and_repair, prints every event).
+- **Investigation `inv_3aedb100ce35ab2d`, 05:53:02 to 05:58:15 UTC (5 min 13 s, under the 8-minute cap):**
+  - Baseline MATCHED (7 s), counterfactual PREVIOUS_COMMIT_PASSES, Detective LIVE 3.8 s: H1 SUPPORTED "removing the guard against zero installments caused division by zero", H2, H3 SUSPECTED.
+  - Attempt 1: Defense LIVE 1.8 s, `REJECTED_POLICY` ("payment/installment.go: search text not found"), Judge GUILTY with no sandbox.
+  - Attempt 2: Defense LIVE 18.3 s, applied (`installments <= 0` guard; literal warning "compares with 0, a literal of the captured request"). Prosecutor LIVE 27.8 s: 4 cases, all accepted (1 valid, 3 invalid, 3 varied).
+  - Verify: 18 cases × 3 repeats = 54 CANDIDATE runs in 3 min 51 s. Every case PASS in every repeat, holdouts 7 passed (counts only).
+  - **Verdict UNPROVEN:** `adversarial_sufficient` MISSING ("4 accepted cases (1 valid, 3 invalid, 3 varied) is not adequate"), `cause_experimentally_supported` MISSING (no hypothesis carried a `request_override`, so the experiment stage ran nothing). All other 10 checks PASS. This is the Judge failing closed as designed, not a defect in the Judge.
+- **Agent calls:** 4 (Detective 1, Defense 2, Prosecutor 1), all outcome RESPONSE. The gateway log has no provider-request count, so the exact number of Groq requests is not known; it is at least 4 (no repair was logged).
+- **Live-recorded candidates (C14):** 4 files in the agents-data volume, copied to `%TEMP%\tm_live_recordings_inv_3aedb100ce35ab2d\{detective,defense,prosecutor}\`. Turning them into replay recordings is Codex's (agents/recordings).
+- **Findings:** ERR-045 (the candidate build sits inside the first case of each slot and was built twice at once: 147 s). For Codex: the Prosecutor prompt must ask for at least 6 cases with at least 3 per branch (§33.5), and the Detective prompt must give each hypothesis a machine-runnable `experiment.request_override` (path, headers, RFC 7396 body merge patch; unknown keys are refused).
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
 ### C-RES-015 — U07/U08/U10 counterfactual, accessible labels, and plain-English verdict screens
@@ -2160,6 +2174,15 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** `artifact/store.go` `publishAttempts` 20 → 40 (5 ms to 200 ms, about 4.1 s in total). The success condition is unchanged: our rename works, or the destination holds exactly our bytes; different bytes are never accepted.
 - **Verification:** three copies of `go test -count=10 -run TestWriteAtomicConcurrentSameContent ./internal/artifact/` at once: 3 × ok (30 of 30). Not shown: that 20 fails under the same stress; the original failure was seen once, under the full suite.
 - **Prevention:** none beyond the test; on Linux (the hosting target) the rename does not fail this way.
+
+### ERR-045 — The candidate image is built twice at once inside the first case of each slot: two runs took 147 s
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area / Roadmap ID:** Sandbox build, case runner / S01, S08, S09
+- **Status:** OPEN
+- **Symptom:** in the live trial (RES-074), CANDIDATE runs had p50 2.3 s but `R0` repeat 1 took 147,022 ms and `PT1` repeat 1 took 147,262 ms. Those are the first cases of slot 1 and slot 2. The image `tm-app:f7f87e940252-438505ff7492-…` was created at 05:56:42 UTC; the verify stage began at 05:54:23.
+- **Root cause:** a new patch means a new image tag, so the first case on each slot calls `EnsureImage`, finds no image, and builds. Both slots start together, so the same image is compiled twice in parallel. Measured on this laptop: one patched build from a cold Go cache alone takes **61.8 s** (legacy builder, `DOCKER_BUILDKIT=0` as in the worker). Inside a container whose GOCACHE already holds the base commit's compile, the same `go build` takes **1.26 s** (0 compile actions on a second build), but through `docker build` it still takes 28.9 s, about 5–6 s per Dockerfile step of legacy-builder overhead.
+- **Effect:** every verify stage pays about 2.5 minutes before its first case. With rule 5 (DEC-056) the second attempt of a demo would not fit the 8-minute cap.
+- **Fix plan:** (1) one build per image tag at a time, so the second slot waits and gets the cached image; (2) a per-commit warm builder image whose GOCACHE holds the base compile, with fewer Dockerfile steps, so a patched build recompiles only the changed packages.
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 08aea4c -->
 
@@ -3157,6 +3180,16 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Options:** (a) keep 0.63 as written, a claim that is slightly false; (b) 0.632, the smallest 3-decimal rate that is truly detected at 95% (95.02%); (c) say 64%.
 - **Decision:** (b). `judge.RepeatPolicyOf` computes it and rounds up; a test checks that the stated rate reaches 95% and 0.001 less does not. The certificate also carries `shuffle_seed` (a decimal string, because a uint64 does not survive a float64 JSON reader) and the sentence as `statement`. The policy is present only when cases ran.
 - **Affects:** design §35.3 (As built note), README, `contracts/verdict.schema.json`, `judge/repeat_policy.go`, Codex's VerdictPage (reads the policy as a string today)
+
+### DEC-056 — Rule 5 estimates later attempts from the previous attempt's measured duration
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Category:** Budget / time (design §35.2 rule 5)
+- **Decided by:** agent (Kiro), after the user left the choice to Kiro
+- **Status:** ACCEPTED
+- **Context:** rule 5 says: before an attempt, estimate it from this investigation's own measured runs as max per-run time × runs remaining ÷ S, plus the agent deadline. Measured in RES-074, the longest single run of an attempt was 147 s (it held the image build, ERR-045), and fresh-sandbox runs before the trial take about 5–6 s while slot runs take about 2.3 s. The literal max-run formula would estimate 33 × 147 s for a second attempt and refuse it every time.
+- **Options:** (A) the formula as written; (B) attempt 1 uses the formula with the runs measured so far (before any attempt, those are the baseline and counterfactual runs), and later attempts use the measured duration of the previous attempt's verify stage; (C) a fixed estimate.
+- **Decision:** (B), plus the agent deadline as rule 5 states. It is still this investigation's own measurement, and it includes what a real attempt costs (build, slot starts, quiet periods). (A) refuses every second attempt; (C) is not measured.
+- **Affects:** `internal/trial` (the defense stage), design §35.2 rule 5 (As built note when built)
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 
