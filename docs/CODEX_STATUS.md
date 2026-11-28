@@ -622,3 +622,19 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - **Outcome:** Verified on `feat/codex-agents` after commits `4255685` and `6e089ca`.
 - **Evidence:** Full frontend Vitest: **12 files passed, 56 tests passed, 0 failed**. `npm run typecheck`, `npm run lint`, and `npm run build` passed; Vite transformed 54 modules.
 - **Notes:** Worktree clean after verification. No merge to main or push.
+
+### C-ERR-033 — Courtroom omitted agent-specific event fields
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Area:** U04 agent-message events
+- **Status:** FIXED
+- **Symptom:** Live-shaped agent_message events rendered “No message text was recorded” instead of their role-specific fields. New focused test initially failed: **1 failed, 11 passed**.
+- **Error output:** `Unable to find an element with the text: Reject invalid installment counts before division.`
+- **Root cause:** The renderer only read message/content/text; backend events use `summary` for Defense and accepted/rejected/varied numeric fields for Prosecutor, with a hypothesis count for Detective.
+- **Fix:** Render those backend fields with explicit not-reported fallbacks.
+- **Verification:** `CourtroomPage.test.tsx`: **1 file passed, 12 tests passed, 0 failed**; typecheck and lint passed.
+- **Prevention:** Keep the agent event test aligned with the production payload written by the backend.
+
+### C-RES-032 — Courtroom displays agent-specific message fields
+- **Date / Day:** 2026-11-28 / calendar Day 4
+- **Outcome:** DONE (U04 agent messages)
+- **Evidence:** Test covers Defense `summary`, Prosecutor accepted/rejected/varied counts, and Detective `hypotheses` count using production event field names. Focused Vitest: **1 file passed, 12 tests passed, 0 failed**; typecheck and lint passed.

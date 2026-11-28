@@ -103,7 +103,9 @@ function EventContent({ event }: { event: InvestigationEvent }) {
   switch (event.event_type) {
     case 'agent_message': {
       const role = textField(payload, 'role', 'agent', 'speaker') ?? 'Agent'
-      const message = textField(payload, 'message', 'content', 'text') ?? 'No message text was recorded.'
+      const message = textField(payload, 'message', 'content', 'text')
+        ?? (role.toLowerCase() === 'defense' ? textField(payload, 'summary') : undefined)
+        ?? 'Agent response recorded.'
       const origin = recordingOrigin(payload)
       const provenance = event.provenance ?? (origin === 'live-recorded' ? 'RECORDED' : origin ? 'REPLAY' : undefined)
       const knownOrigin: AgentRecordingOrigin | undefined =
@@ -113,6 +115,19 @@ function EventContent({ event }: { event: InvestigationEvent }) {
         <div className="space-y-2">
           <p className="font-semibold">{role}</p>
           <p className="whitespace-pre-wrap text-sm">{message}</p>
+          {role.toLowerCase() === 'prosecutor' && (
+            <p className="text-xs text-parchment-dim">
+              Accepted cases: {nonNegativeInteger(payload.accepted) ?? 'not reported'}
+              {' · '}Rejected cases: {nonNegativeInteger(payload.rejected) ?? 'not reported'}
+              {' · '}Varied cases: {nonNegativeInteger(payload.varied) ?? 'not reported'}
+            </p>
+          )}
+          {role.toLowerCase() === 'detective' && (
+            <p className="text-xs text-parchment-dim">
+              Hypotheses recorded: {nonNegativeInteger(payload.hypotheses)
+                ?? (Array.isArray(payload.hypotheses) ? payload.hypotheses.length : 'not reported')}
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             {provenance ? (
               <ProvenanceBadge provenance={provenance} origin={knownOrigin} />
