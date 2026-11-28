@@ -152,7 +152,7 @@ Rules:
 - [x] U05 Split timeline — Day 6 (Codex, RES-071; live data from `/results` since RES-072, screenshots RES-075)
 - [x] U06 Verdict + case report + certificate — Day 7 (Codex, RES-071; `/trial` and repeat policy live since RES-075, screenshots RES-075)
 - [~] U07 Separate counterfactual 3-timeline screen — Day 7 (Codex, merged RES-070; check on real data at G3)
-- [~] U08 Gothic theme, a11y, reduced motion, REPLAY/RECORDED/LIVE labels — Day 7 (Codex; finish is C21)
+- [x] U08 Gothic theme, a11y, reduced motion, REPLAY/RECORDED/LIVE labels — Day 7 (Codex, C21 merged RES-071; LIVE-without-recording label RES-081)
 - [x] U09 Feasibility analyzer screen — Day 5
 - [~] U10 Plain-English verdict + provenance labels wired into courtroom and verdict screens (copy module done, `frontend/src/lib/verdictCopy.ts`) — Day 5–7 (Codex, merged RES-070)
 
