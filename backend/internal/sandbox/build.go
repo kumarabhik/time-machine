@@ -238,8 +238,11 @@ func BuilderTag(spec BuildSpec) string {
 // commit alone if it does not exist.
 func (d Docker) EnsureBuilder(ctx context.Context, spec BuildSpec) (string, error) {
 	tag := BuilderTag(spec)
-	if d.Exists(ctx, "image", tag) {
+	if d.cachedImageIsGenuine(ctx, tag, spec.CommitSHA, "builder") {
 		return tag, nil
+	}
+	if err := d.discardMismatched(ctx, tag); err != nil {
+		return "", err
 	}
 	base := spec
 	base.Overlay = nil
@@ -252,9 +255,12 @@ func (d Docker) EnsureBuilder(ctx context.Context, spec BuildSpec) (string, erro
 // EnsureImage returns the cached image for spec, or builds it in a fresh context.
 func (d Docker) EnsureImage(ctx context.Context, spec BuildSpec) (Image, error) {
 	img := Image{Tag: ImageTag(spec), PatchHash: PatchHash(spec.Overlay)}
-	if d.Exists(ctx, "image", img.Tag) {
+	if d.cachedImageIsGenuine(ctx, img.Tag, spec.CommitSHA, img.PatchHash) {
 		img.Cached = true
 		return img, nil
+	}
+	if err := d.discardMismatched(ctx, img.Tag); err != nil {
+		return img, err
 	}
 	from, err := d.EnsureBuilder(ctx, spec)
 	if err != nil {
@@ -264,6 +270,33 @@ func (d Docker) EnsureImage(ctx context.Context, spec BuildSpec) (Image, error) 
 		return img, classifyBuild(err, err.Error())
 	}
 	return img, nil
+}
+
+// cachedImageIsGenuine reports whether an image already present under tag was built from this
+// commit, this patch and this recipe, as its labels (written by build) say. Presence of the tag
+// alone proves nothing: a stale build or a re-tagged foreign image carries the same name (S16).
+func (d Docker) cachedImageIsGenuine(ctx context.Context, tag, commit, patch string) bool {
+	if !d.Exists(ctx, "image", tag) {
+		return false
+	}
+	out, err := d.Run(ctx, nil, "image", "inspect", "--format",
+		`{{index .Config.Labels "tm.commit"}}|{{index .Config.Labels "tm.patch"}}|{{index .Config.Labels "tm.recipe"}}`, tag)
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == commit+"|"+patch+"|"+RecipeVersion
+}
+
+// discardMismatched removes an image that sits under tag but failed cachedImageIsGenuine, so the
+// build that follows replaces it. Nothing runs from an unverified image.
+func (d Docker) discardMismatched(ctx context.Context, tag string) error {
+	if !d.Exists(ctx, "image", tag) {
+		return nil
+	}
+	if _, err := d.Run(ctx, nil, "rmi", "-f", tag); err != nil {
+		return fmt.Errorf("%w: remove the image %s that does not match its labels: %v", ErrInfra, tag, err)
+	}
+	return nil
 }
 
 // build writes the commit's tree plus the overlay into a fresh context and builds it with the
