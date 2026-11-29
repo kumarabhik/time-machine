@@ -1,0 +1,27 @@
+{
+  "_comment": "X08 (design F-10, §34.4 rule 7): the same request bodies go through the demo app (demo/payment-service-go/api/classifier_test.go) and through the Judge's rule selection (backend/internal/judge/classifier_test.go). Each row names the contract rule the Judge must select and the error code the app must answer; the Judge test also checks that the rule's error_code in contracts/business/payments-create.yaml is that code. Only rows that need no fixture state belong here.",
+  "route": "POST /api/payments",
+  "cases": [
+    {"id": "T14", "name": "malformed JSON", "body": "{\"amount\":", "rule": "malformed_json", "error_code": "MALFORMED_JSON"},
+    {"id": "T13", "name": "empty object", "body": "{}", "rule": "invalid_customer_id", "error_code": "INVALID_CUSTOMER_ID"},
+    {"id": "T13b", "name": "json array", "body": "[1,2]", "rule": "invalid_customer_id", "error_code": "INVALID_CUSTOMER_ID"},
+    {"id": "C01", "name": "bad customer id", "body": "{\"customer_id\":\"bob\",\"amount\":100,\"currency\":\"USD\",\"installments\":1}", "rule": "invalid_customer_id", "error_code": "INVALID_CUSTOMER_ID"},
+    {"id": "T05", "name": "amount zero", "body": "{\"customer_id\":\"cus_p1\",\"amount\":0,\"currency\":\"USD\",\"installments\":1}", "rule": "invalid_amount", "error_code": "INVALID_AMOUNT"},
+    {"id": "T06", "name": "amount negative", "body": "{\"customer_id\":\"cus_p1\",\"amount\":-5,\"currency\":\"USD\",\"installments\":1}", "rule": "invalid_amount", "error_code": "INVALID_AMOUNT"},
+    {"id": "T04", "name": "amount max int64", "body": "{\"customer_id\":\"cus_p1\",\"amount\":9223372036854775807,\"currency\":\"USD\",\"installments\":1}", "rule": "invalid_amount", "error_code": "INVALID_AMOUNT"},
+    {"id": "C02", "name": "amount as string", "body": "{\"customer_id\":\"cus_p1\",\"amount\":\"100\",\"currency\":\"USD\",\"installments\":1}", "rule": "invalid_amount", "error_code": "INVALID_AMOUNT"},
+    {"id": "C03", "name": "amount fraction", "body": "{\"customer_id\":\"cus_p1\",\"amount\":10.5,\"currency\":\"USD\",\"installments\":1}", "rule": "invalid_amount", "error_code": "INVALID_AMOUNT"},
+    {"id": "T19", "name": "invalid currency", "body": "{\"customer_id\":\"cus_p1\",\"amount\":100,\"currency\":\"GBP\",\"installments\":1}", "rule": "invalid_currency", "error_code": "INVALID_CURRENCY"},
+    {"id": "T01", "name": "installments zero", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":0}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "T02", "name": "installments negative", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":-1}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "T03", "name": "installments min int64", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":-9223372036854775808}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "T04b", "name": "installments max int64", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":9223372036854775807}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "T09", "name": "installments missing", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\"}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "T10", "name": "installments null", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":null}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "T11", "name": "installments string", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":\"0\"}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "T12", "name": "installments fraction", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":1.5}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "C04", "name": "installments above 24", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":25}", "rule": "invalid_installments", "error_code": "INVALID_INSTALLMENTS"},
+    {"id": "C05", "name": "empty idempotency key", "body": "{\"customer_id\":\"cus_p1\",\"amount\":1000,\"currency\":\"USD\",\"installments\":2,\"idempotency_key\":\"\"}", "rule": "invalid_idempotency_key", "error_code": "INVALID_IDEMPOTENCY_KEY"},
+    {"id": "T07", "name": "installments exceed amount", "body": "{\"customer_id\":\"cus_p1\",\"amount\":5,\"currency\":\"USD\",\"installments\":12}", "rule": "installments_exceed_amount", "error_code": "INVALID_INSTALLMENTS"}
+  ]
+}
