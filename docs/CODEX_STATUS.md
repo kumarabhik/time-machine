@@ -931,3 +931,10 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Evidence: Docket shows a persistent `Guest demo, REPLAY mode, answers are recorded` banner for fixture preview and displays mode, guest status, rate limit, and kill switch when the live endpoint returns the requested fields. Reset calls `POST /api/v1/demo/session/reset`; HTTP 501 shows an unavailable-yet message and reloads docket incidents. Investigation start errors show the Retry-After header for HTTP 429 and a kill-switch message for HTTP 503.
 - Verification: Focused source and docket Vitest: 2 files, 12 passed, 0 failed. Full frontend Vitest: 13 files, 84 passed, 0 failed; typecheck and ESLint passed.
 - Notes: The live demo-status endpoint is not present in the current backend; the UI states that guest/mode data is not available instead of guessing. The request above is pending Kiro. `contracts/` and `frontend/src/api/schema.d.ts` were not edited.
+
+### C-RES-048 - C28 agents and frontend images build for linux/arm64
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: Both requested images built successfully for `linux/arm64` with Docker Buildx and were loaded locally.
+- Evidence: `docker buildx inspect --bootstrap` reported `linux/arm64` support. `docker buildx build --platform linux/arm64 --load -f agents/Dockerfile -t time-machine-agents:arm64-check .` completed and produced the image manifest. `docker buildx build --platform linux/arm64 --load -f infrastructure/docker/frontend/Dockerfile -t time-machine-frontend:arm64-check .` also completed and produced the image manifest.
+- Verification: Final checks: agents Ruff format (25 files), Ruff lint, mypy strict (14 source files), pytest (91 passed, 0 failed); frontend typecheck and ESLint passed, Vitest (13 files, 84 passed, 0 failed); MCP (4 passed, 0 failed); Node SDK (2 passed, 0 failed); Python SDK (2 passed, 0 failed).
+- Notes: No Dockerfile change was needed. The frontend image's Dockerfile is `infrastructure/docker/frontend/Dockerfile`, outside the authorized edit paths, and was left unchanged.
