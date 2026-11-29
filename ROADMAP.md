@@ -160,12 +160,12 @@ Rules:
 
 - [x] X01 Judge golden G1–G10 + [v1] J-tests — Day 6
 - [x] X02 Warden chaos C1–C6 — Day 3
-- [ ] X03 [v1] T-tests — Days 6–8
-- [ ] X04 [v1] S-tests — Day 7
-- [ ] X05 Property-based invariants — Day 7
-- [ ] X06 E2E: 4 demo cases — Day 7
+- [x] X03 [v1] T-tests — Days 6–8 (RES-086)
+- [~] X04 [v1] S-tests — Day 7 (RES-086: S01, S16, S17, S18, S26 done; S08, S10, S11, S20 partial; S24 and S28 need behaviour that is not built)
+- [x] X05 Property-based invariants — Day 7 (RES-086)
+- [~] X06 E2E: 4 demo cases — Day 7 (reproduce stage 4 of 4, RES-084; the refund case through the trial waits for ERR-050)
 - [ ] X07 Measured evaluation in README — Day 8
-- [ ] X08 Judge/app input-classifier equivalence: identical T01–T14 inputs through both (review F-10) — Day 6
+- [x] X08 Judge/app input-classifier equivalence: identical T01–T14 inputs through both (review F-10) — Day 6 (RES-086)
 
 ### M. Delivery (§31.3, §32.13)
 

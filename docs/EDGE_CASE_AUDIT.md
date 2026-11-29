@@ -128,3 +128,5 @@ Found by reading the code against its rules. Items marked **risk** could hide a 
 3. **Design partials that are only tests:** S01, S17, S18, S26, E03 (out-of-order `first_seen`), SSE headers, reopen evidence link, both timestamps on skew.
 4. **Behaviour that is not built:** token cap and recording (B7, B9, §32.9), partial forensic report (S24), session reset (S28, L02). These need code, and some need a decision.
 5. **Property tests (X05):** invalid input never charges, ledger obeys the contract, repeats never duplicate effects, published manifests never change.
+
+**Progress 2026-11-29 (RES-086):** S01 (concurrent), S16, S17, S18, S26, the SSE headers, out-of-order `first_seen` and the property rows are now tested. The audit's "published manifests never change" row was wrong: `TestSchema_ManifestsAreImmutable` already refuses the UPDATE. Real defects found: ERR-051 (SSE headers), ERR-052 (a counterfeit image accepted as cache), ERR-053 (log-capped flag). Still open: S08, S10, S11, S20, S24 (not built), S28 (L02), the token cap (B7, B9), and the cheap boundary rows B2, B4, B5, E1 to E5 beyond those already pinned in RES-080.

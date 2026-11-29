@@ -1372,6 +1372,17 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-086 - The Tests column: X03, X05 and X08 done; X04 mostly done; 3 real defects found by the new tests (ERR-051, ERR-052, ERR-053)
+- **Date / Day:** 2026-11-29 / calendar Day 5. Kiro, on the user's "complete v1 first, the tests column is not all checked".
+- **Outcome:** DONE for X03, X05, X08. X04 stays `[~]` (list below). X06 stays `[~]`: the reproduce stage passes for all four cases (4 passed, 0 failed), the refund case through the trial waits for ERR-050.
+- **X08 (design F-10):** `tests/classifier/payments-create-inputs.json` has 21 rows (T01 to T14, T04b, T19, T07 and others). The Judge test (`judge/classifier_test.go`) checks the rule it selects and that the contract rule's error code is the table's; the app test (`demo/payment-service-go/api/classifier_test.go`) posts the same bodies and checks the error code. 21 subtests pass on each side. Mutation check: changing one row's rule made the Judge test fail with "Judge selects rule invalid_installments, the shared table says invalid_amount"; the table was restored.
+- **X05 (design §33.19, properties):** `api/property_test.go` (seeded, 600 invalid payments, 300 invalid refunds, 25 runs x 40 random operations, with checks that the generator really produced MALFORMED_JSON, INVALID_*, 201 and 409): 3 passed. The first run caught a weak generator (no 409 ever occurred) and the generator was fixed, not the check. Mutation check: letting a refund exceed the payment made it fail with `invariant refunds_not_exceeding_payment: ... refunded 14120 of 9022`; restored. `replayengine/contamination_integration_test.go`: five repeats of an inserting case each see 0 rows before and 1 inserted, one charge (18.7 s); two slots running at once never see each other's rows or charges (20.5 s, S18). The other properties were already tested (manifests immutable: `TestSchema_ManifestsAreImmutable` refuses the UPDATE, which the audit had marked partial; normalization; missing evidence; illegal transitions; fencing; rejected edits; tampered content).
+- **X03:** all 21 [v1] T rows are covered by `demo/payment-service-go/api/contract_test.go` plus the shared table; the weak spot T04 for installments (max int64) is now row T04b. `go test ./...` in the demo service: ok (api, jsonin, payment, store).
+- **X04 (S-tests) now covered:** S01 with real concurrency (24 senders, one accepted, 23 duplicates, one stored row, occurrence_count 1), S16 (ERR-052), S17 (a template with a live connection is `ErrInfra`, leaves no database or role, clones fine after the connection closes), S18 (above), S26 (ERR-053), SSE headers (ERR-051), late events (an older event arriving second moves `first_seen` earlier and never moves `last_seen` back).
+- **X04 still open:** S08 (an unavailable base image), S10 (worker crash during a restore; the reaper and generation tests cover the cleanup half), S11 (the Go side is B3 in RES-080 and the Python side is the idempotency tests, but no single test crosses both), S20 (a browser refresh mid-trial; a frontend test, Codex's), S24 (no partial forensic report exists; behaviour not built), S28 (session reset is L02, not built).
+- **Full run (this session):** `go test -count=1 ./...` in `backend/` with both databases and `DOCKER_BUILDKIT=0`: **33 packages ok, 0 failed** (replayengine 521 s, trial 509 s, httpapi 345 s). Demo service: ok. After `docker compose up -d --build --wait api worker agents`: `check_isolation.sh` **15 passed, 0 failed**; `e2e_cases.sh` **4 passed, 0 failed**; the live stream response now carries `Cache-Control: no-cache` and `X-Accel-Buffering: no`.
+- **Not run:** `-race` (ERR-004), staticcheck, the frontend and agents suites (no change there; agents were 91 passed in the Codex merge).
+
 ### RES-085 — Second live Groq run (user-approved), refund case with v2 prompts: UNRESOLVED (investigation deadline), and it found ERR-050
 - **Date / Day:** 2026-11-28 / calendar Day 4. Kiro, on the user's "switch to the v2 prompts and run the live groq call".
 - **Outcome:** DONE for the run (one live investigation, no rerun). D09 stays `[~]`; G3 not started.
@@ -2450,6 +2461,44 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Symptom (red tests first):** `TestVerify_ACandidateThatDoesNotCompileIsGuiltyAndTheDefenseIsTold` failed: the verify stage returned `caserun: repeat 1 slot 1: sandbox: the candidate does not compile: …` as a handler error (retry, then FAILED). Before this fix the build error was an untyped error, so a patch that parses but does not type-check (an ordinary LLM mistake) would have ended the investigation FAILED instead of giving the Defense its next attempt. RQ-3 (a typed build error) had never been built; `judge.PatchFacts.BuildError` existed but nothing set it.
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
+
+### ERR-053 - A container output flood left the host report saying the log was not capped
+- **Date / Day:** 2026-11-29 / calendar Day 5
+- **Area / Roadmap ID:** Sandbox host monitor / S26, X04
+- **Status:** FIXED (display flag only)
+- **Symptom:** the new S26 test wrote 32 MiB to stdout in a replayed container. The log was bounded, but the report said it was not capped:
+  ```text
+  status=502 transport=response logBytes=785149 capped=false
+  host report does not say the log hit its cap: {... LogBytes:785149 LogCapped:false}
+  ```
+- **Root cause:** `LogCapped` was true only at 90% of 1 MiB read back from `docker logs`. Docker's json-file driver keeps each line with JSON framing, so a log that reached its 1 MiB limit reads back as about 785 KB. The flag could never be true for 1 KB lines, and framing costs more for shorter lines.
+- **Fix:** the threshold is half the cap, documented as a best-effort display flag (nothing in the verdict reads it; AGENTS Rule 5.3). The same test also showed that the app, blocked on its own stdout, answered 502 and the run took 72 s before the fix and 25 s after; the sandbox still tore down cleanly. The test asserts the bounded log, the flag and the clean teardown, and logs the status instead of requiring 201.
+- **Verification:** `go test -run TestContainerOutputFlood ./internal/replayengine/`: PASS (25.5 s), `logBytes=785149 capped=true`.
+- **Prevention:** the S26 test.
+
+### ERR-052 - A re-tagged or stale image under a candidate's tag was accepted as the cache
+- **Date / Day:** 2026-11-29 / calendar Day 5
+- **Area / Roadmap ID:** Sandbox build cache / S16, X04, §33.8
+- **Status:** FIXED
+- **Symptom:** the new S16 test planted an image with forged labels under the tag of a genuine candidate build. `EnsureImage` returned it as a cache hit:
+  ```text
+  the counterfeit image was accepted as a cache hit
+  labels after the rebuild = "0000...|forged|forged", want the genuine "f7f87e94...|52c94e13...|go-service-v1.3"
+  ```
+- **Root cause:** `EnsureImage` and `EnsureBuilder` trusted an image because a tag of that name existed. The tag is a name, not proof of what was built.
+- **Fix:** `Docker.cachedImageIsGenuine` compares the labels the trusted build writes (`tm.commit`, `tm.patch`, `tm.recipe`) with the spec; on a mismatch `discardMismatched` removes the image and the build runs again. A failed removal is `ErrInfra`. Limit: labels prove what the build recipe wrote, not the image's content digest.
+- **Verification:** `TestACachedImageThatDoesNotMatchItsTagIsRejectedAndRebuilt` red, then PASS (57 s); `TestTwoSlotsBuildANewCandidateImageOnce` PASS; full backend suite 33 packages ok.
+- **Prevention:** the S16 test.
+
+### ERR-051 - The progress stream sent no Cache-Control or X-Accel-Buffering header
+- **Date / Day:** 2026-11-29 / calendar Day 5
+- **Area / Roadmap ID:** API SSE / Q05, L02, §32.9
+- **Status:** FIXED
+- **Symptom:** design §32.9 requires `Cache-Control: no-cache` and `X-Accel-Buffering: no` on the SSE route. The three SSE tests, after they started to check the headers, failed first with `Cache-Control = "", want no-cache`. Behind nginx, Caddy or a tunnel this can hold the stream back until it ends, so the courtroom would show nothing live on the hosted demo.
+- **Root cause:** the generated visitor sets only `Content-Type: text/event-stream`; nothing added the other two.
+- **Fix:** `sseResponse` in `httpapi/investigation_read.go` wraps the generated response and sets both headers before delegating. Not a hand edit of generated code.
+- **Verification:** `go test -run 'TestSSE|TestIngest_' ./internal/httpapi/` 10 passed, 0 failed; a live request against the rebuilt API shows `Cache-Control: no-cache`, `X-Accel-Buffering: no`, `Content-Type: text/event-stream`.
+- **Prevention:** `openStream` in `sse_test.go` checks both headers for every SSE test.
 
 ### ERR-050 — Prosecutor cases for the refund route name a payment that does not exist, so 5 of 6 end in ERROR
 - **Date / Day:** 2026-11-28 / calendar Day 4
