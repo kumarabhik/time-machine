@@ -103,10 +103,14 @@ func (d *Deps) prosecute(ctx context.Context, l *queue.Lease) (worker.Result, er
 	if len(captured.Body) > 0 {
 		request["body"] = captured.Body
 	}
-	resp, err := d.callAgent(ctx, l, e, "prosecutor", 0, tree, map[string]any{
+	fields := map[string]any{
 		"contract_yaml": string(in.contractText), "captured_request": request,
 		"baseline_summary": baselineSummary(e), "candidate_diff": candidateDiff(edits), "max_cases": MaxCases,
-	})
+	}
+	if setup := RouteSetupOf(e.m); setup != nil { // absent, not null, so routes without setup keep their replay keys
+		fields["route_setup"] = setup
+	}
+	resp, err := d.callAgent(ctx, l, e, "prosecutor", 0, tree, fields)
 	if errors.Is(err, budget.ErrBudget) {
 		return d.budgetStop(e, string(budget.ProviderRequests), err.Error()), nil
 	}

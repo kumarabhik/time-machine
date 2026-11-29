@@ -305,7 +305,10 @@ func (fx *fixture) write(name string, data []byte) {
 }
 
 // newFixture seeds inv_1 in GENERATING_PATCH with a manifest, three hypotheses and the files.
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T) *fixture { return newFixtureWith(t, nil) }
+
+// newFixtureWith is newFixture after tweak changed the manifest, before it is sealed and stored.
+func newFixtureWith(t *testing.T, tweak func(*manifest.Manifest)) *fixture {
 	t.Helper()
 	fx := &fixture{t: t, pool: testdb.New(t), root: t.TempDir(), now: fixedNow}
 	for _, f := range []string{"agent-io.schema.json", "case-suite.schema.json", "verdict.schema.json"} {
@@ -333,6 +336,9 @@ func newFixture(t *testing.T) *fixture {
 		Contract: manifest.ContractRef{Route: "POST /api/things", ContractVersion: 1, ContractHash: storage.Digest([]byte(thingsContract))},
 		TestSets: manifest.TestSets{ProtectedSuiteHash: storage.Digest(protected), HoldoutHash: &holdoutHash},
 		Fidelity: "HIGH", ExecutionPolicy: manifest.ExecutionPolicy{RepeatsPerCase: 3},
+	}
+	if tweak != nil {
+		tweak(&fx.m)
 	}
 	var err error
 	if fx.mHash, err = manifest.Hash(fx.m); err != nil {
