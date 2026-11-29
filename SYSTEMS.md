@@ -1372,6 +1372,12 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-087 - ERR-050 groundwork: `route_setup` in the contract and the trial (DEC-060)
+- **Date / Day:** 2026-11-29 / calendar Day 5. Kiro.
+- **Outcome:** DONE for the contract and the backend half. ERR-050 stays OPEN until a refund run shows the Prosecutor's cases reach the sandbox with a payment (needs one live run, user's approval).
+- **Evidence:** `bash scripts/gen-contracts.sh`: **80 passed, 0 failed**. `go test ./internal/trial/ ./internal/agentkey/` with the database: ok (trial 173 s). New trial tests, red first (`undefined: RouteSetupOf`), then green: the request carries the two setup steps in order and not the captured request; a route without setup sends no `route_setup`; six table cases of `RouteSetupOf`.
+- **For Codex:** `git merge main` brings `RouteSetup` into the generated model. Prosecutor v3 may now say the request has `route_setup` (new prompt version v4 if the text changes; never edit v3 after a recording exists).
+
 ### RES-086 - The Tests column: X03, X05 and X08 done; X04 mostly done; 3 real defects found by the new tests (ERR-051, ERR-052, ERR-053)
 - **Date / Day:** 2026-11-29 / calendar Day 5. Kiro, on the user's "complete v1 first, the tests column is not all checked".
 - **Outcome:** DONE for X03, X05, X08. X04 stays `[~]` (list below). X06 stays `[~]`: the reproduce stage passes for all four cases (4 passed, 0 failed), the refund case through the trial waits for ERR-050.
@@ -1554,6 +1560,17 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the edit stays, because the user approved it. The guard is not changed here. Next time, the agent asks the user to paste the change, or asks whether to use a shell edit, instead of choosing the shell route itself.
 - **Open question for the user:** should the guard accept an approval marker, or should the shell stay outside it? Not changed without an answer.
 - **Affects:** `demo/services/payment-service.yaml`, DEC-058, ERR-047, `scripts/kiro-hooks/guard-protected.sh` (unchanged)
+### DEC-060 - The Prosecutor request carries the route's setup steps (optional `route_setup`)
+- **Date / Day:** 2026-11-29 / calendar Day 5
+- **Category:** API/Contract (design §33.5, §33.11; ERR-050)
+- **Decided by:** agent (Kiro), answering Codex's C-DEC-006 request; reversible
+- **Status:** ACCEPTED
+- **Context:** the live Prosecutor wrote refund cases that name a payment which does not exist, because the fixture holds no payments and its input said nothing about it (ERR-050, RES-085). Codex asked for an optional `route_setup` on `ProsecutorRequest`.
+- **Options:** (a) only tell the model in the prompt (v3 does this already), with no data; (b) add `route_setup` to the request so the prompt can point at the registered steps; (c) let the trial prepend the setup to every Prosecutor case itself.
+- **Decision:** (b). `contracts/agent-io.schema.json` gets `RouteSetup` (`steps` only, same step shape as `service.schema.json`; `path_params` is not sent, because the manifest holds the already-bound captured path). The trial fills it from the pinned manifest's steps that come before the captured one and start with `setup_` (`trial.RouteSetupOf`), never from the live registration. It is omitted, not null, when there are none, so routes without setup (payments-create) keep every existing replay key; for the refund route the key changes, so the v2 refund recordings of RES-085 no longer match it. (c) was rejected: the Prosecutor's cases are frozen and judged as written, and rewriting them would hide what the model wrote.
+- **Consequence:** `contracts/validate.py` 80 passed (9 new: 2 positive, 7 negative); the generated Python model has `RouteSetup`. Codex's v3 prompt can now name `route_setup`. Backend trial tests: 3 new, all pass.
+- **Affects:** `contracts/agent-io.schema.json`, `backend/internal/trial/{route_setup,prosecute}.go`, `agents/src/agents/contracts_gen/agent_io.py` (generated), C-DEC-006
+
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 
 ### C-RES-020 — C16 provider-request allowance (A09, §35.5, DEC-041/052)
