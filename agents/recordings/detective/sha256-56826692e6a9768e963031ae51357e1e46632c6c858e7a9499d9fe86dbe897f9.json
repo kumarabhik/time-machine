@@ -1,0 +1,117 @@
+{
+  "role": "detective",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:56826692e6a9768e963031ae51357e1e46632c6c858e7a9499d9fe86dbe897f9",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 2,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T15:02:07.853399+00:00",
+      "prompt_hash": "sha256:44ca4fbd0a8d6233a28b3799c955f7216f41440921096df760e659410c8dc5dc"
+    }
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "hypothesis": "The removal of the already‑refunded check allows a refund request when the payment is already fully refunded, making `remaining` zero and causing a divide‑by‑zero in the progress percentage calculation.",
+      "observation": "Runtime error \"integer divide by zero\" occurs at line computing `progressPct`.",
+      "evidence": [
+        "E001",
+        "E007"
+      ],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Reduce refund amount so that remaining stays non‑zero on the first refund.",
+        "predicted_outcome": "The request succeeds (HTTP 201) and no divide‑by‑zero error is raised.",
+        "request_override": {
+          "body": {
+            "amount": 500
+          }
+        }
+      },
+      "status": "SUSPECTED"
+    },
+    {
+      "id": "H2",
+      "hypothesis": "The progress percentage is calculated before the check for `remaining == 0`, so even when the payment is fully refunded the division occurs and crashes.",
+      "observation": "Division by zero happens before the validation that would reject an over‑refund.",
+      "evidence": [
+        "E007"
+      ],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Call a different endpoint that does not execute the refund logic.",
+        "predicted_outcome": "The request returns normally (e.g., 200) without triggering the division.",
+        "request_override": {
+          "path": "/api/payments/${payment_id}/status"
+        }
+      },
+      "status": "SUSPECTED"
+    },
+    {
+      "id": "H3",
+      "hypothesis": "The refund request is sent twice (setup_refund and s1); the second request runs after the payment is already fully refunded, making `remaining` zero and causing the crash.",
+      "observation": "Replay shows a successful first refund (201) followed by a 500 error on the second identical request.",
+      "evidence": [
+        "E003",
+        "E004",
+        "E005"
+      ],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Change the second request to target a different payment so it is not already fully refunded.",
+        "predicted_outcome": "The second request succeeds (201) and no divide‑by‑zero occurs.",
+        "request_override": {
+          "path": "/api/payments/other123/refund"
+        }
+      },
+      "status": "SUSPECTED"
+    },
+    {
+      "id": "H4",
+      "hypothesis": "The new `progressPct` calculation lacks a guard for a zero denominator, introducing a bug that crashes when `remaining` is zero.",
+      "observation": "Division by zero error originates from the newly added line computing `progressPct`.",
+      "evidence": [
+        "E001",
+        "E007"
+      ],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Add a custom header that could be used to skip progress calculation (simulating a guard).",
+        "predicted_outcome": "With the header present the service bypasses the calculation and returns successfully.",
+        "request_override": {
+          "headers": {
+            "X-Disable-Progress": "true"
+          }
+        }
+      },
+      "status": "SUSPECTED"
+    },
+    {
+      "id": "H5",
+      "hypothesis": "The payment amount itself is zero, making `remaining` zero even before any refunds, leading to division by zero.",
+      "observation": "Division by zero occurs during progress calculation.",
+      "evidence": [
+        "E006",
+        "E007"
+      ],
+      "contradicting_evidence": [],
+      "experiment": {
+        "change": "Create a payment with a non‑zero amount before issuing the refund.",
+        "predicted_outcome": "With a positive payment amount, `remaining` is non‑zero and the request succeeds.",
+        "request_override": {
+          "body": {
+            "amount": 1000,
+            "currency": "USD",
+            "customer_id": "cus_p1",
+            "installments": 1
+          }
+        }
+      },
+      "status": "SUSPECTED"
+    }
+  ]
+}

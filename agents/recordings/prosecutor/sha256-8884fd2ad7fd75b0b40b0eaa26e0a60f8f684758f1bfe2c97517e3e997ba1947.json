@@ -1,0 +1,181 @@
+{
+  "role": "prosecutor",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:8884fd2ad7fd75b0b40b0eaa26e0a60f8f684758f1bfe2c97517e3e997ba1947",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 2,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T15:02:46.674215+00:00",
+      "prompt_hash": "sha256:785a25814c145f45903db5ea881746f35366ebc9378f517af99c0f0b73165dd3"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "P1",
+      "intent": "valid partial refund with reduced amount",
+      "contract_rule": "valid_refund",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/123/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 500
+            },
+            "raw_body": "{\"amount\":500}"
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          201
+        ],
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P2",
+      "intent": "valid full refund with different payment id",
+      "contract_rule": "valid_refund",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/456/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000
+            },
+            "raw_body": "{\"amount\":1000}"
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          201
+        ],
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P3",
+      "intent": "valid refund with another payment id",
+      "contract_rule": "valid_refund",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/789/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000
+            },
+            "raw_body": "{\"amount\":1000}"
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          201
+        ],
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P4",
+      "intent": "malformed JSON body",
+      "contract_rule": "malformed_json",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/321/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {},
+            "raw_body": "{\"amount\":1000"
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          400
+        ],
+        "error_code": "MALFORMED_JSON",
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P5",
+      "intent": "amount below minimum",
+      "contract_rule": "invalid_amount",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/654/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 0
+            },
+            "raw_body": "{\"amount\":0}"
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          400
+        ],
+        "error_code": "INVALID_AMOUNT",
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P6",
+      "intent": "duplicate refund attempt",
+      "contract_rule": "already_fully_refunded",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/999/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000
+            },
+            "raw_body": "{\"amount\":1000}"
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          409
+        ],
+        "error_code": "ALREADY_REFUNDED",
+        "no_panic": true
+      }
+    }
+  ]
+}

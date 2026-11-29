@@ -1,0 +1,28 @@
+{
+  "role": "defense",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:ce60444fec86e1bbc592741f2a7b37c2fa31adf498c3df1df6d0a1247dfc3f11",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 1,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T15:05:29.763084+00:00",
+      "prompt_hash": "sha256:924dec64b61a38b734970a4588e4f852ea98a837a1db975a696b6c4de361dc22"
+    }
+  },
+  "edits": [
+    {
+      "path": "refund/service.go",
+      "search": "progressPct := (refunded + amount) * 100 / remaining",
+      "replace": "if remaining == 0 {\n\t\t\treturn apperr.Validation(apperr.AlreadyRefunded, \"payment already fully refunded\")\n\t\t\t}\n\t\t\tif amount > remaining {\n\t\t\t\treturn apperr.Validation(apperr.RefundExceedsPayment, \"refund exceeds the remaining refundable amount\")\n\t\t\t}\n\t\t\tprogressPct := (refunded + amount) * 100 / remaining"
+    }
+  ],
+  "rationale_evidence": [
+    "E007",
+    "E001"
+  ],
+  "summary": "Added guard for zero remaining amount to prevent divide‑by‑zero and return the correct ALREADY_REFUNDED error (409). Moved amount‑exceeds check after zero‑remaining check and before progress percentage calculation."
+}

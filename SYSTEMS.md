@@ -3805,3 +3805,77 @@ These are the important decisions already made in design doc v3.0. They are the 
 | Full demo not stable | Day 7 (Dec 1) | Recorded runs, clearly labeled | §25 |
 | LLM nondeterminism in video | Recording | `LLM_MODE=replay`, labeled REPLAY | §32.6 |
 | `go build` without egress | Sandbox build | Vendored deps, build outside the guest | §32.4 |
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge C23 -->
+
+### C-ERR-045 - Bash shim could not launch the requested check script
+- Date / Day: 2026-11-29 / calendar Day 5
+- Area: Step 0 agent checks
+- Status: FIXED (run constituent commands directly)
+- Symptom: `bash agents/scripts/check.sh` could not start.
+- Error output: `<3>WSL (1488588 - Relay) ERROR: CreateProcessCommon:881: execvpe(/bin/bash) failed: No such file or directory`
+- Root cause: This Windows host exposes a WSL shell shim but has no Linux `/bin/bash` executable.
+- Fix: Run the script's four `uv run` commands directly from `agents/`.
+- Verification: Ruff format check: 25 files already formatted; Ruff lint passed; strict mypy passed (14 source files); pytest: 91 passed, 0 failed.
+- Prevention: Use the constituent commands directly when Bash is unavailable on this host.
+
+### C-ERR-046 - Inspection command used the wrong generated-model path
+- Date / Day: 2026-11-29 / calendar Day 5
+- Area: C23 input-schema inspection
+- Status: FIXED
+- Symptom: The initial read command named `agents/src/agents/agent_io.py`, which does not exist.
+- Error output: `Get-Content : Cannot find path '...\agents\src\agents\agent_io.py' because it does not exist.`
+- Root cause: The request model is generated at `agents/src/agents/contracts_gen/agent_io.py`.
+- Fix: Read the schema and the generated model at the checked-in `contracts_gen` path.
+- Verification: Confirmed ProsecutorRequest exposes contract_yaml, captured_request, baseline_summary, candidate_diff, and max_cases; it has no fixture-state or route-setup field.
+- Prevention: Resolve the generated model path from the repository before reading it.
+
+### C-DEC-006 - Keep the Prosecutor contract unchanged; request registered setup context
+- Date / Day: 2026-11-29 / calendar Day 5
+- Category: Agent input contract boundary
+- Decided by: Codex, following the user's C23 scope instruction
+- Status: REQUESTED (Kiro owns `contracts/`)
+- Context: `ProsecutorRequest` has no fixture-state or service-registration setup field. Its `contract_yaml` carries business rules; `captured_request` is the request, not database state. The service registration's `routes[].setup` block is not included.
+- Decision: Do not edit `contracts/`. Request an optional `route_setup` object on `ProsecutorRequest`, mirroring the resolved route's registered `setup` (`steps` and `path_params`), so Prosecutor v3 can ground route-specific setup in trusted registration data. The v3 prompt can state the supplied invariant that the fixture begins with no payments and require the payment-creation step.
+- Affects: C23, `ProsecutorRequest`, `contracts/agent-io.schema.json` (request to Kiro only)
+
+### C-ERR-047 - Prompt hash regression test contained a mistyped expected digest
+- Date / Day: 2026-11-29 / calendar Day 5
+- Area: C23 prompt-version tests
+- Status: FIXED
+- Symptom: The first test-first run had 4 failed, 9 passed; three failures correctly showed that v3 was not yet present, while the v2 hash assertion failed unexpectedly.
+- Error output: Expected v2 SHA-256 ended `...d831103ae1feb78e8f1c8138e`; actual prompt hash ended `...d831103aef1eb78e8f1c8138e`.
+- Root cause: The expected digest literal had two characters transposed.
+- Fix: Correct the expected digest from the byte hash of the unchanged v2 file.
+- Verification: Corrected test-first run: 3 expected failures, 10 passed while v3.md was not yet present; after implementation, all focused tests passed and the full suite passed (91 passed, 0 failed).
+- Prevention: Copy expected digest strings directly from the measured SHA-256 output.
+
+### C-ERR-048 - Recording completeness tests are red until four supplied live outputs are registered
+- Date / Day: 2026-11-29 / calendar Day 5
+- Area: C22 recordings for the RES-085 refund run
+- Status: FIXED
+- Symptom: Test-first update of the recording registry checks found the four supplied recordings absent from the repository registry.
+- Error output: `tests/test_recordings.py`: **2 failed**; expected 10 recording files but found 6, and required-keys lacked the four C23 source keys.
+- Root cause: The live-recorded source files had not yet been copied into `agents/recordings/` or registered.
+- Fix: Copy the four exact source files byte-for-byte, then update `KEYS.md` and `required-keys.txt` with the supplied filename keys.
+- Verification: Four supplied files copied byte-for-byte; focused Prosecutor/recording tests: 15 passed, 0 failed; full pytest: 91 passed, 0 failed.
+- Prevention: Keep the recording count, provenance registry, and required-key set aligned with each supplied live capture.
+
+### C-ERR-049 - New Detective recording exceeded a fixture-specific citation allowlist; required keys lacked a separator
+- Date / Day: 2026-11-29 / calendar Day 5
+- Area: C22 recording registry tests
+- Status: FIXED
+- Symptom: The focused Prosecutor/recording tests had 2 failed, 13 passed after copying the supplied live responses.
+- Error output: the new Detective recording's evidence IDs were outside the old test's hard-coded E001-E005 set; `required-keys.txt` parsed the previous Prosecutor key concatenated with the new Detective key.
+- Root cause: The evidence-ID allowlist was tied to the earlier investigation, and the append operation did not insert a newline at the existing file's EOF.
+- Fix: Scope the legacy allowlist to its original recording, rely on the schema for the new response shape, and separate the supplied required keys with a newline. Do not alter recording contents.
+- Verification: Focused Prosecutor/recording tests: 15 passed, 0 failed; full pytest: 91 passed, 0 failed.
+- Prevention: Do not assume live investigations share evidence IDs; inspect and preserve the exact registry delimiter before appending.
+
+### C-RES-043 - Prosecutor v3 refund setup prompt and RES-085 recordings
+- Date / Day: 2026-11-29 / calendar Day 5
+- Outcome: DONE (C23 prompt version and C22 recordings)
+- Evidence: Prosecutor schema/code inspection confirmed the request currently carries `contract_yaml`, `captured_request`, `baseline_summary`, `candidate_diff`, optional `max_cases`, and metadata; it contains neither fixture database state nor route setup. `ProsecutorResponse` carries ordered case steps (with `save` JSON pointers) and `expect`, which applies to the last step. Added `prosecutor/v3.md` requiring payment creation and subsequent `${payment_id}` use, while retaining v2 case counts, branch distribution, varied values, holdout and error-code rules. No contract files changed; C-DEC-006 requests optional `route_setup` from Kiro.
+- Evidence: Hash regression tests pin Prosecutor v1 (`914adeac71c19413ba7b1ec9f18c79f7f8d79076e753adab1235afce591e826d`) and v2 (`be01f6d7b72d091ccc8f74d718b6999783459f4d831103aef1eb78e8f1c8138e`). Fake-provider tests cover v3 version acceptance and v2/v3 replay-key isolation. Four RES-085 recordings were copied unchanged, all `origin=live-recorded`, model `openai/gpt-oss-120b`, and registered by their supplied keys.
+- Evidence: `bash agents/scripts/check.sh` could not start because the Windows WSL shim reported `/bin/bash` missing. Its constituent commands passed directly: Ruff format (25 files already formatted), Ruff lint (all checks passed), mypy strict (14 source files), and pytest (91 passed, 0 failed). Focused tests: 15 passed, 0 failed.
+- Notes: Backend route setup is not currently sent in the Prosecutor request; exact requested field is optional `route_setup`, reflecting registered route `setup.steps` and `setup.path_params`. No push or merge into main.

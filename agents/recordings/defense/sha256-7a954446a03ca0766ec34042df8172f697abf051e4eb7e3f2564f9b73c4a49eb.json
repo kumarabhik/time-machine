@@ -1,0 +1,28 @@
+{
+  "role": "defense",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:7a954446a03ca0766ec34042df8172f697abf051e4eb7e3f2564f9b73c4a49eb",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 1,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-28T15:02:40.783313+00:00",
+      "prompt_hash": "sha256:eb13bda3db2bdab9f28b94a83fb36f0d5927b62f1caa3830ff4751116b5c7805"
+    }
+  },
+  "edits": [
+    {
+      "path": "refund/service.go",
+      "search": "progressPct := (refunded + amount) * 100 / remaining",
+      "replace": "var progressPct int64\n\tif remaining == 0 {\n\t\tprogressPct = 100\n\t} else {\n\t\tprogressPct = (refunded + amount) * 100 / remaining\n\t}"
+    }
+  ],
+  "rationale_evidence": [
+    "E007",
+    "E001"
+  ],
+  "summary": "Added a guard against zero denominator in refund progress calculation, preventing integer divide‑by‑zero crashes when a payment is fully refunded. The progress percentage is now safely computed after validation."
+}
