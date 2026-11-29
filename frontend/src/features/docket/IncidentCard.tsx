@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import type { Incident } from '../../api/client'
+import { ApiRequestError } from '../../api/source'
 import { useDataSource } from '../../api/dataSourceCtx'
 import { FidelityBadge, StatusBadge } from '../../components/Badges'
 import { formatUtc, plural, shortSha } from '../../lib/format'
@@ -21,7 +22,7 @@ export function IncidentCard({ incident }: { incident: Incident }) {
       const id = await source.startInvestigation(incident.id)
       navigate(`/investigations/${id}/feasibility`)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(incidentActionError(e))
       setBusy(false)
     }
   }
@@ -89,4 +90,16 @@ export function IncidentCard({ incident }: { incident: Incident }) {
       )}
     </article>
   )
+}
+
+function incidentActionError(error: unknown): string {
+  if (error instanceof ApiRequestError && error.status === 429) {
+    return error.retryAfter
+      ? `Rate limit reached. Retry-After: ${error.retryAfter}.`
+      : 'Rate limit reached. Please try again shortly.'
+  }
+  if (error instanceof ApiRequestError && error.status === 503) {
+    return 'The investigation service is unavailable because the kill switch is active. Try again later.'
+  }
+  return error instanceof Error ? error.message : String(error)
 }

@@ -13,11 +13,31 @@ const ACTIVE: ReadonlySet<Incident['status']> = new Set(['OPEN', 'REOPENED', 'AC
 /** The docket (U02, §28.6): incidents awaiting trial, most recently seen first. */
 export function DocketPage() {
   const source = useDataSource()
-  const state = useAsync(() => source.listIncidents(), [source])
+  const [reloadCount, setReloadCount] = useState(0)
+  const [resetMessage, setResetMessage] = useState<string | null>(null)
+  const [resetBusy, setResetBusy] = useState(false)
+  const state = useAsync(() => source.listIncidents(), [source, reloadCount])
+  const demoStatus = useAsync(() => source.getDemoStatus(), [source])
   const [filter, setFilter] = useState<Filter>('active')
 
   const visible =
     state.status === 'ready' ? state.data.filter((i) => filter === 'all' || ACTIVE.has(i.status)) : []
+
+  async function resetDemo() {
+    setResetBusy(true)
+    setResetMessage(null)
+    try {
+      const result = await source.resetDemoSession()
+      if (result.status === 501) setResetMessage('Demo reset is not available yet; the backend endpoint is still being built.')
+      else if (result.status >= 200 && result.status < 300) setResetMessage('Demo session reset.')
+      else setResetMessage(`Demo reset failed with HTTP ${result.status}.`)
+    } catch (error) {
+      setResetMessage(error instanceof Error ? `Demo reset failed: ${error.message}` : 'Demo reset failed.')
+    } finally {
+      setResetBusy(false)
+      setReloadCount((count) => count + 1)
+    }
+  }
 
   return (
     <section aria-labelledby="docket-title">
@@ -49,6 +69,39 @@ export function DocketPage() {
           ))}
         </fieldset>
       </div>
+
+      <section className="mt-4 rounded border border-candle/40 bg-panel p-4" aria-label="Guest demo status">
+        <p className="text-sm">
+          {demoStatus.status === 'ready' ? (
+            <>
+              {source.kind === 'fixtures' && <strong>FIXTURE PREVIEW: </strong>}
+              {demoStatus.data.guest
+                ? `Guest demo, ${demoStatus.data.mode.toUpperCase()} mode, answers are ${demoStatus.data.mode === 'replay' ? 'recorded' : 'live'}`
+                : `Demo mode: ${demoStatus.data.mode.toUpperCase()}, guest access is off`}
+              {source.kind === 'live' && (
+                <span className="text-parchment-dim">
+                  {' '}Rate limit: {demoStatus.data.rate_limit_per_minute}/min; kill switch: {demoStatus.data.kill_switch ? 'on' : 'off'}.
+                </span>
+              )}
+            </>
+          ) : demoStatus.status === 'error' ? (
+            'Guest/demo status is not available yet; the API has not reported its mode or guest status.'
+          ) : (
+            'Loading guest demo status.'
+          )}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={resetDemo}
+            disabled={resetBusy}
+            className="rounded border border-candle px-3 py-1 text-sm text-candle hover:bg-candle/10 disabled:opacity-50"
+          >
+            Reset demo
+          </button>
+          {resetMessage && <p role="status" className="text-sm">{resetMessage}</p>}
+        </div>
+      </section>
 
       <div className="mt-6">
         {state.status === 'loading' && <Loading what="incidents" />}

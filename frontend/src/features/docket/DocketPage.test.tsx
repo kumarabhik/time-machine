@@ -7,6 +7,7 @@ import { fixtureSource } from '../../api/source'
 import { App } from '../../App'
 import { fixtureIncidents } from '../../fixtures/incidents'
 import { formatUtc, shortSha } from '../../lib/format'
+import { ApiRequestError } from '../../api/source'
 
 function withIncidents(items: Incident[]) {
   return { ...fixtureSource(), listIncidents: async () => items }
@@ -15,6 +16,39 @@ function withIncidents(items: Incident[]) {
 const base = fixtureIncidents[2] as Incident // zero installments, APPROXIMATE
 
 describe('Docket (U02)', () => {
+  it('shows the fixture-labeled guest replay banner and reset 501 state, then reloads incidents', async () => {
+    let loads = 0
+    const source = {
+      ...withIncidents([base]),
+      listIncidents: async () => { loads += 1; return [base] },
+      getDemoStatus: async () => ({ mode: 'replay' as const, guest: true, rate_limit_per_minute: 60, kill_switch: false }),
+      resetDemoSession: async () => ({ status: 501 }),
+    }
+    render(<App source={source} initialPath="/" />)
+
+    expect(await screen.findByRole('region', { name: 'Guest demo status' })).toHaveTextContent(
+      'FIXTURE PREVIEW: Guest demo, REPLAY mode, answers are recorded',
+    )
+    const initialLoads = loads
+    await userEvent.click(screen.getByRole('button', { name: 'Reset demo' }))
+    expect(await screen.findByRole('status', { name: '' })).toHaveTextContent('not available yet')
+    await screen.findByRole('article', { name: base.error_type })
+    expect(loads).toBeGreaterThan(initialLoads)
+  })
+
+  it.each([
+    [429, '45', 'Rate limit reached. Retry-After: 45.'],
+    [503, undefined, 'The investigation service is unavailable because the kill switch is active. Try again later.'],
+  ] as const)('explains HTTP %s from the investigation action', async (status, retryAfter, message) => {
+    const source = {
+      ...withIncidents([base]),
+      startInvestigation: async () => { throw new ApiRequestError(status, 'SERVICE_ERROR', 'request failed', undefined, retryAfter) },
+    }
+    render(<App source={source} initialPath="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Put on trial/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+
   it('renders one card per incident with error, route, commit, deployment, count and first seen', async () => {
     render(<App source={withIncidents([base])} initialPath="/" />)
     const card = await screen.findByRole('article', { name: base.error_type })

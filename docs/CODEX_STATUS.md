@@ -920,3 +920,14 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Evidence: The courtroom explains terminal UNRESOLVED, FAILED, and INCONCLUSIVE investigations from the investigation failure reason or latest status event. The verdict page explains UNPROVEN and other terminal outcomes from the investigation failure reason, failed contract checks, or report limitations. Known codes include `budget: investigation_deadline`, `RECORDED_RESPONSE_UNAVAILABLE`, and `adversarial_suite ERROR`; unknown codes are shown verbatim under a neutral `Reason code` label. Status presentation retains its icon and word.
 - Verification: Mapping tests cover all three known codes and unknown-code fallback; courtroom and verdict integration tests cover deadline and adversarial-suite explanations. Focused Vitest: 3 files, 34 passed, 0 failed. Full frontend Vitest: 12 files, 78 passed, 0 failed; typecheck and ESLint passed.
 - Notes: Reasons are rendered only from the investigation, event, report, or check data. If the API provides no reason, the UI says so rather than fabricating one.
+
+## Requests to Kiro
+
+- Please add `GET /api/v1/demo/status` with these exact JSON fields: `mode` (`"replay" | "live"`), `guest` (boolean), `rate_limit_per_minute` (integer), and `kill_switch` (boolean). The frontend needs these values to identify guest replay mode and display the active rate limit and kill-switch state. No contract or generated schema files were changed for this request.
+
+### C-RES-047 - C27 guest demo controls and API error states
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: UI implemented with a clearly labeled fixture preview; live demo status is consumed when the requested endpoint is available.
+- Evidence: Docket shows a persistent `Guest demo, REPLAY mode, answers are recorded` banner for fixture preview and displays mode, guest status, rate limit, and kill switch when the live endpoint returns the requested fields. Reset calls `POST /api/v1/demo/session/reset`; HTTP 501 shows an unavailable-yet message and reloads docket incidents. Investigation start errors show the Retry-After header for HTTP 429 and a kill-switch message for HTTP 503.
+- Verification: Focused source and docket Vitest: 2 files, 12 passed, 0 failed. Full frontend Vitest: 13 files, 84 passed, 0 failed; typecheck and ESLint passed.
+- Notes: The live demo-status endpoint is not present in the current backend; the UI states that guest/mode data is not available instead of guessing. The request above is pending Kiro. `contracts/` and `frontend/src/api/schema.d.ts` were not edited.
