@@ -278,6 +278,43 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     check("AgentError PROVIDER_REQUEST_CAP_REACHED validates (DEC-041)",
           lambda: assert_valid(loaded["agent_io"], cap_reached))
 
+    # DEC-060 (ERR-050, Codex C-DEC-006): the Prosecutor request may carry the route's setup steps
+    # so its cases create the state they act on.
+    prosecutor_request = {
+        "role": "prosecutor",
+        "meta": copy.deepcopy(detective_request["meta"]),
+        "contract_yaml": "rules: []",
+        "captured_request": {"method": "POST", "path": "/api/payments/${payment_id}/refund"},
+        "baseline_summary": "HTTP 500", "candidate_diff": "--- a/x\n+++ b/x",
+    }
+    prosecutor_request["meta"]["prompt_version"] = "prosecutor/v3"
+    route_setup = {"steps": [
+        {"step_id": "setup_pay", "request": {"method": "POST", "path": "/api/payments", "headers": {"Content-Type": "application/json"},
+                                             "body": {"customer_id": "cus_p1", "amount": 1000, "currency": "USD", "installments": 1}},
+         "save": {"payment_id": "/payment_id"}},
+        {"step_id": "setup_refund", "request": {"method": "POST", "path": "/api/payments/${payment_id}/refund", "body": {"amount": 1000}}},
+    ]}
+    check("prosecutor request without route_setup validates (absent when the route declares none)",
+          lambda: assert_valid(loaded["agent_io"], prosecutor_request))
+    with_route_setup = copy.deepcopy(prosecutor_request)
+    with_route_setup["route_setup"] = copy.deepcopy(route_setup)
+    check("prosecutor request with route_setup validates (DEC-060)",
+          lambda: assert_valid(loaded["agent_io"], with_route_setup))
+    route_setup_refusals: dict[str, Callable[[dict[str, Any]], None]] = {
+        "a setup step id without the setup_ prefix": lambda s: s["steps"][0].__setitem__("step_id", "pay"),
+        "a relative setup path": lambda s: s["steps"][0]["request"].__setitem__("path", "api/payments"),
+        "an unknown route_setup key": lambda s: s.__setitem__("path_params", {"id": "payment_id"}),
+        "no setup steps": lambda s: s.__setitem__("steps", []),
+        "a bad setup method": lambda s: s["steps"][0]["request"].__setitem__("method", "TRACE"),
+        "a bad save pointer": lambda s: s["steps"][0].__setitem__("save", {"payment_id": "payment_id"}),
+        "an unknown setup step key": lambda s: s["steps"][0].__setitem__("expect", {"status": 201}),
+    }
+    for name, fn in route_setup_refusals.items():
+        def refused_route_setup(fn: Callable[[dict[str, Any]], None] = fn) -> None:
+            bad = copy.deepcopy(with_route_setup)
+            fn(bad["route_setup"])
+            assert_invalid(loaded["agent_io"], bad)
+        check(f"prosecutor request with {name} is rejected (DEC-060)", refused_route_setup)
     # RQ-12 (DEC-046): the stored verdict document carries the scope sentence and the certificate
     # that GET /report and /certificate.pdf read, so the whole stored document validates.
     certificate_example = {

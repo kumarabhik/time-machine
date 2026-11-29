@@ -6,7 +6,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, constr
 
 
 class Kind(Enum):
@@ -256,17 +256,36 @@ class RationaleEvidenceItem(RootModel[str]):
     root: str = Field(..., pattern='^E[0-9]{3,}$')
 
 
-class ProsecutorRequest(BaseModel):
+class Request1(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    role: Literal['prosecutor']
-    meta: RequestMeta
-    contract_yaml: str
-    captured_request: dict[str, Any]
-    baseline_summary: str
-    candidate_diff: str
-    max_cases: int | None = Field(8, ge=3, le=8)
+    method: Method
+    path: str = Field(..., pattern='^/')
+    headers: dict[str, str] | None = None
+    body: Any | None = None
+
+
+class Save(RootModel[str]):
+    root: str = Field(..., pattern='^/')
+
+
+class Step1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: str = Field(..., pattern='^setup_[a-z0-9_]{1,32}$')
+    request: Request1
+    save: dict[constr(pattern=r'^[A-Za-z_][A-Za-z0-9_]{0,63}$'), Save] | None = Field(
+        None, description='Variables taken from the response body: name -> JSON pointer'
+    )
+
+
+class RouteSetup(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: list[Step1] = Field(..., max_length=10, min_length=1)
 
 
 class ErrorCode(Enum):
@@ -328,6 +347,20 @@ class DefenseResponse(BaseModel):
     edits: list[Edit] = Field(..., max_length=10, min_length=1)
     rationale_evidence: list[RationaleEvidenceItem] = Field(..., min_length=1)
     summary: str | None = None
+
+
+class ProsecutorRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    role: Literal['prosecutor']
+    meta: RequestMeta
+    contract_yaml: str
+    captured_request: dict[str, Any]
+    baseline_summary: str
+    candidate_diff: str
+    max_cases: int | None = Field(8, ge=3, le=8)
+    route_setup: RouteSetup | None = None
 
 
 class ProsecutorResponse(BaseModel):

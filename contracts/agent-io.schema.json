@@ -271,7 +271,46 @@
         "captured_request": { "type": "object" },
         "baseline_summary": { "type": "string" },
         "candidate_diff": { "type": "string" },
-        "max_cases": { "type": "integer", "minimum": 3, "maximum": 8, "default": 8 }
+        "max_cases": { "type": "integer", "minimum": 3, "maximum": 8, "default": 8 },
+        "route_setup": { "$ref": "#/$defs/RouteSetup" }
+      }
+    },
+    "RouteSetup": {
+      "description": "The human-written setup steps of the route under trial (service registration routes[].setup, DEC-058), as recorded in the pinned manifest: they run before the captured request and create the state it needs. They are trusted, SYNTHETIC input. A Prosecutor case that acts on state the fixture does not hold starts with the same kind of step (DEC-060, ERR-050). Absent when the route declares none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps"],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["step_id", "request"],
+            "properties": {
+              "step_id": { "type": "string", "pattern": "^setup_[a-z0-9_]{1,32}$" },
+              "request": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["method", "path"],
+                "properties": {
+                  "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+                  "path": { "type": "string", "pattern": "^/" },
+                  "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+                  "body": {}
+                }
+              },
+              "save": {
+                "description": "Variables taken from the response body: name -> JSON pointer",
+                "type": "object",
+                "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+                "additionalProperties": { "type": "string", "pattern": "^/" }
+              }
+            }
+          }
+        }
       }
     },
     "ProsecutorResponse": {
