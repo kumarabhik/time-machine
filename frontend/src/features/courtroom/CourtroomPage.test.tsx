@@ -90,6 +90,29 @@ const realInvestigationEvents: InvestigationEvent[] = [
 ]
 
 describe('Courtroom U04', () => {
+  it('explains an ended investigation from its recorded failure reason', async () => {
+    const source: DataSource = {
+      ...fixtureSource(),
+      getInvestigation: async (id) => ({
+        ...(await fixtureSource().getInvestigation(id)),
+        state: 'UNRESOLVED',
+        failure_reason: 'budget: investigation_deadline',
+      }),
+      watchInvestigationEvents: (_id, listener) => {
+        listener.onEvent(testEvent(1, 'status', {
+          from: 'VALIDATING', to: 'UNRESOLVED', investigation_status: 'UNRESOLVED',
+          reason: 'budget: investigation_deadline',
+        }))
+        return () => undefined
+      },
+    }
+    render(<App source={source} initialPath="/investigations/inv-reason/courtroom" />)
+
+    expect(await screen.findByRole('region', { name: 'Why the investigation ended' })).toHaveTextContent(
+      'The time budget ran out before the next attempt could be verified.',
+    )
+  })
+
   it('renders the six real events returned by the backend for investigation inv_7bafe8c487dec178', async () => {
     const source = sourceWithWatch((_id, listener) => {
       listener.onState('connected')

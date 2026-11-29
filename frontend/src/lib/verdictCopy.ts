@@ -51,6 +51,20 @@ export const verdictCopy: Record<Verdict, VerdictCopy> = {
 export type Provenance = 'LIVE' | 'REPLAY' | 'RECORDED' | 'FRESH'
 export type RecordingOrigin = 'live-recorded' | 'hand-authored'
 
+const knownReasonCopy: Record<string, string> = {
+  'budget: investigation_deadline': 'The time budget ran out before the next attempt could be verified.',
+  RECORDED_RESPONSE_UNAVAILABLE: 'No recording exists for this exact call in replay mode.',
+  'adversarial_suite ERROR': 'Adversarial cases could not run, so the Judge failed closed with an error.',
+  'adversarial_suite: ERROR': 'Adversarial cases could not run, so the Judge failed closed with an error.',
+}
+
+export function plainEnglishReason(code: string): string {
+  const normalized = code.trim()
+  return knownReasonCopy[normalized]
+    ?? (normalized.includes('RECORDED_RESPONSE_UNAVAILABLE') ? knownReasonCopy.RECORDED_RESPONSE_UNAVAILABLE : undefined)
+    ?? `Reason code: ${normalized}`
+}
+
 /**
  * Label for an agent message. A replay of a real model run and a hand-written script must never
  * look the same (review F-9). A REPLAY without an origin is treated as unverified, not as real.

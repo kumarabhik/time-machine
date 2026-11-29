@@ -913,3 +913,10 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Fix: None; the absent fixture is outside the authorized frontend paths and no substitute investigation was fabricated.
 - Verification: Confirmed both supplied investigation IDs and their live `/results`, `/trial`, `/patches`, and `/report` endpoints returned HTTP 200. Full frontend Vitest: 12 files, 72 passed, 0 failed; typecheck and lint passed.
 - Prevention: Provide the payment-service repository fixture before rerunning this deployment case.
+
+### C-RES-046 - C26 terminal outcomes explain their reported reasons
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE
+- Evidence: The courtroom explains terminal UNRESOLVED, FAILED, and INCONCLUSIVE investigations from the investigation failure reason or latest status event. The verdict page explains UNPROVEN and other terminal outcomes from the investigation failure reason, failed contract checks, or report limitations. Known codes include `budget: investigation_deadline`, `RECORDED_RESPONSE_UNAVAILABLE`, and `adversarial_suite ERROR`; unknown codes are shown verbatim under a neutral `Reason code` label. Status presentation retains its icon and word.
+- Verification: Mapping tests cover all three known codes and unknown-code fallback; courtroom and verdict integration tests cover deadline and adversarial-suite explanations. Focused Vitest: 3 files, 34 passed, 0 failed. Full frontend Vitest: 12 files, 78 passed, 0 failed; typecheck and ESLint passed.
+- Notes: Reasons are rendered only from the investigation, event, report, or check data. If the API provides no reason, the UI says so rather than fabricating one.

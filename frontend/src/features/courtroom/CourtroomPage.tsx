@@ -7,6 +7,7 @@ import type { DataSource } from '../../api/source'
 import { useAsync } from '../../api/useAsync'
 import { ProvenanceBadge, type AgentRecordingOrigin } from '../../components/ProvenanceBadge'
 import { Empty, Loading } from '../../components/States'
+import { plainEnglishReason } from '../../lib/verdictCopy'
 import './courtroom.css'
 
 const stages = ['detective', 'defense', 'prosecutor', 'judge'] as const
@@ -342,6 +343,15 @@ export function CourtroomPage() {
       ? stageForInvestigationState(investigation.data.state)
       : undefined
   }, [events, investigation])
+  const terminalState = investigation.status === 'ready'
+    && ['UNRESOLVED', 'FAILED', 'INCONCLUSIVE'].includes(investigation.data.state)
+    ? investigation.data.state
+    : undefined
+  const eventReason = [...events].reverse().find((event) => event.event_type === 'status'
+    && typeof event.payload.reason === 'string')?.payload.reason
+  const failureReason = investigation.status === 'ready' && typeof investigation.data.failure_reason === 'string'
+    ? investigation.data.failure_reason
+    : typeof eventReason === 'string' ? eventReason : undefined
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="courtroom-title">
@@ -376,6 +386,17 @@ export function CourtroomPage() {
           })}
         </ol>
       </section>
+
+      {terminalState && (
+        <section className="courtroom-panel p-4" aria-label="Why the investigation ended">
+          <h2 className="courtroom-heading text-xl">Why the investigation ended</h2>
+          <p className="mt-2 text-sm">
+            {failureReason
+              ? plainEnglishReason(failureReason)
+              : `The investigation ended ${terminalState}; the API did not report a specific reason.`}
+          </p>
+        </section>
+      )}
 
       <section className="courtroom-panel p-4" aria-labelledby="events-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
