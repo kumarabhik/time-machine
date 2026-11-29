@@ -211,12 +211,15 @@ func (sb *Sandbox) HostReport(ctx context.Context, sampled HostReport) (HostRepo
 		return rep, fmt.Errorf("docker logs: %w", err)
 	}
 	rep.LogBytes = counter.n
-	rep.LogCapped = counter.n >= logCapBytes*9/10
+	rep.LogCapped = counter.n >= logCapBytes/2
 	return rep, nil
 }
 
-// logCapBytes matches the json-file max-size in hardening(). Docker stores each line with JSON
-// framing, so the readable log hits the cap somewhat below 1 MB.
+// logCapBytes matches the json-file max-size in hardening(). Docker keeps each line with JSON
+// framing, so a log that hit the cap reads back well under 1 MiB (785,149 bytes measured for a
+// 32 MiB flood of 1 KB lines, RES-086), and shorter lines lose more to framing. LogCapped is
+// therefore a best-effort display flag: true means the app wrote at least about half the cap,
+// not proof that lines were dropped. Nothing in the verdict reads it.
 const logCapBytes = 1 << 20
 
 type countingWriter struct{ n int64 }
