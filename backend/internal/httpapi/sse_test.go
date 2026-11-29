@@ -34,6 +34,15 @@ func openStream(t *testing.T, ts *httptest.Server, id, lastEventID string) (<-ch
 		cancel()
 		t.Fatalf("stream = %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
+	// §32.9: a proxy in front (nginx, Caddy, a tunnel) must not buffer or cache the stream.
+	if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
+		cancel()
+		t.Fatalf("Cache-Control = %q, want no-cache", got)
+	}
+	if got := resp.Header.Get("X-Accel-Buffering"); got != "no" {
+		cancel()
+		t.Fatalf("X-Accel-Buffering = %q, want no", got)
+	}
 	lines := make(chan string, 100)
 	go func() {
 		defer close(lines)

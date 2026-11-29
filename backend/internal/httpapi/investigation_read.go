@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -100,7 +101,19 @@ func (s *Server) StreamInvestigationEvents(ctx context.Context, req gen.StreamIn
 			cursor = n
 		}
 	}
-	return gen.StreamInvestigationEvents200TexteventStreamResponse{Body: s.sse(ctx, p.ProjectID, req.InvestigationId, cursor)}, nil
+	return sseResponse{gen.StreamInvestigationEvents200TexteventStreamResponse{Body: s.sse(ctx, p.ProjectID, req.InvestigationId, cursor)}}, nil
+}
+
+// sseResponse adds the headers a proxy in front of the API needs (design §32.9): without
+// no-cache and X-Accel-Buffering the stream can be held back until it ends.
+type sseResponse struct {
+	gen.StreamInvestigationEvents200TexteventStreamResponse
+}
+
+func (r sseResponse) VisitStreamInvestigationEventsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	return r.StreamInvestigationEvents200TexteventStreamResponse.VisitStreamInvestigationEventsResponse(w)
 }
 
 // SSE timing; tests shorten them.
