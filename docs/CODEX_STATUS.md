@@ -894,3 +894,22 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Evidence: On two successive mounts, each persisted and streamed event rendered once, in sequence order; the active stage was Defense. API-shaped calls covered GET investigation, GET events?after=0 and SSE Last-Event-ID: 2. COMPLETED, UNRESOLVED, INCONCLUSIVE and FAILED stopped reconnecting.
 - Evidence: Focused Vitest: 2 files, 27 passed, 0 failed. Full frontend Vitest: 12 files, 70 passed, 0 failed. `npm run typecheck` and `npm run lint` passed.
 - Notes: The SSE reconnect continues to use the backend's persisted sequence cursor. No generated schema or backend files were changed.
+
+### C-RES-045 - C25 timeline pages display live run evidence and aggregate holdouts
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: Frontend display fixes complete; requested end-to-end investigation creation could not be completed in this environment.
+- Evidence: Added tests using API-shaped results payloads. They verify run identifiers, image and fixture digests, duration, steps, database changes, mock recorder counts and integrity, host metrics, and that holdout output is aggregate counts only. Focused Vitest: 2 files, 6 passed, 0 failed. Full frontend Vitest: 12 files, 72 passed, 0 failed; typecheck and ESLint passed.
+- Live API review: `inv_dcef610c5d87b04f` currently reports UNRESOLVED / GUILTY (59 results runs); `inv_3aedb100ce35ab2d` currently reports COMPLETED / UNPROVEN (56 runs). For both IDs, `/results`, `/trial`, `/patches`, and `/report` returned HTTP 200; patches returned 2 items, and reports returned 19 and 14 ledger entries. Saved live-backed branch UI screenshots in `docs/screenshots/c25/`.
+- Limitation: `bash tests/deploy/e2e_cases.sh 1` failed before creating a new completed investigation: `FileNotFoundError: [Errno 2] No such file or directory: 'var/repos/payment-service.commits.json'`; script result was 0 passed, 1 failed. No investigation from this script was available as a third verification case.
+- Notes: Live state differs from the prompt's snapshot: the supplied zero-installments investigation is currently COMPLETED while its report verdict is UNPROVEN. The app's existing live page at port 15173 still served the pre-fix UI; screenshots were captured from this branch's local UI on port 15174 with live API mode enabled. No API fields were inferred.
+
+### C-ERR-051 - C25 completed-investigation setup script lacked its payment fixture repository
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C25 live investigation verification
+- Status: BLOCKED BY MISSING LOCAL FIXTURE INPUT
+- Symptom: `bash tests/deploy/e2e_cases.sh 1` could not create the requested completed test investigation.
+- Error output: `FileNotFoundError: [Errno 2] No such file or directory: 'var/repos/payment-service.commits.json'`; final script summary: `0 passed, 1 failed`.
+- Root cause: The script's required local repository metadata file is absent from this checkout.
+- Fix: None; the absent fixture is outside the authorized frontend paths and no substitute investigation was fabricated.
+- Verification: Confirmed both supplied investigation IDs and their live `/results`, `/trial`, `/patches`, and `/report` endpoints returned HTTP 200. Full frontend Vitest: 12 files, 72 passed, 0 failed; typecheck and lint passed.
+- Prevention: Provide the payment-service repository fixture before rerunning this deployment case.

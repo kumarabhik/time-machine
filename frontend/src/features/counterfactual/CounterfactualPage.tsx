@@ -6,6 +6,8 @@ import { useAsync } from '../../api/useAsync'
 import { Empty, ErrorState, Loading } from '../../components/States'
 import { ProvenanceLegend } from '../../components/ProvenanceBadge'
 import { shortSha } from '../../lib/format'
+import { HoldoutSummary, NonHoldoutExecutions, RunEvidence } from './RunEvidence'
+import { isHoldoutOnlyRun } from './runEvidenceUtils'
 import './courtroom.css'
 
 const timelines = [
@@ -13,13 +15,6 @@ const timelines = [
   { type: 'BASELINE', title: 'Failing commit', role: 'Original failure' },
   { type: 'CANDIDATE', title: 'Candidate patch', role: 'Proposed repair' },
 ] as const
-
-const statePresentation = {
-  PASS: { icon: '✓', word: 'Pass' },
-  FAIL: { icon: '×', word: 'Fail' },
-  MISSING: { icon: '○', word: 'Missing evidence' },
-  ERROR: { icon: '!', word: 'Error' },
-} as const
 
 /** Three observed timelines for the same scenario and initial fixture (§33.16). */
 export function CounterfactualPage() {
@@ -46,14 +41,13 @@ export function CounterfactualPage() {
       </header>
 
       <p className="courtroom-panel p-4 text-sm" role="note">
-        <strong>Design controls:</strong> the same scenario and initial fixture are compared; the code
-        timeline is the changed factor. The current results API does not expose a per-run fixture digest,
-        so this screen does not claim run-level equality beyond the trial design.
+        <strong>Fixture evidence:</strong> each run displays the fixture digest reported by the API.
+        Missing digests are marked as not reported and are not inferred from the trial design.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-3" role="group" aria-label="Counterfactual timelines">
         {timelines.map((timeline) => {
-          const runs = state.data.runs.filter((run) => run.run_type === timeline.type)
+          const runs = state.data.runs.filter((run) => run.run_type === timeline.type && !isHoldoutOnlyRun(run))
           return (
             <section key={timeline.type} className="courtroom-panel min-w-0 p-4" aria-labelledby={`timeline-${timeline.type}`}>
               <p className="courtroom-eyebrow">{timeline.role}</p>
@@ -97,21 +91,8 @@ export function CounterfactualPage() {
                           </ul>
                         </details>
                       )}
-                      {run.executions && run.executions.length > 0 && (
-                        <div className="mt-3 border-t border-parchment-dim/20 pt-3">
-                          <h3 className="text-xs font-semibold">Case observations</h3>
-                          <ul className="mt-2 space-y-1">
-                            {run.executions.map((execution) => (
-                              <li key={`${execution.case_id}-${execution.repeat_no}`} className="flex gap-2">
-                                <StatusMark state={execution.state} />
-                                <span className="font-mono">{execution.case_id}</span>
-                                <span>repeat {execution.repeat_no}</span>
-                                <span className="text-parchment-dim">{execution.outcome_class}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
+                      <NonHoldoutExecutions executions={run.executions ?? []} />
+                      <RunEvidence run={run} />
                     </li>
                   ))}
                 </ol>
@@ -120,6 +101,8 @@ export function CounterfactualPage() {
           )
         })}
       </div>
+
+      <HoldoutSummary runs={state.data.runs} />
 
       <ProvenanceLegend />
       <p className="text-sm">
@@ -138,14 +121,4 @@ export function CounterfactualPage() {
 
 function RunStatus({ status }: { status: ResultsBundle['runs'][number]['status'] }) {
   return <span data-state-badge role="status">{status === 'COMPLETED' ? '✓ Run completed' : `○ Run ${status.toLowerCase()}`}</span>
-}
-
-function StatusMark({ state }: { state: keyof typeof statePresentation }) {
-  const presentation = statePresentation[state]
-  return (
-    <span data-state-badge className="inline-flex items-center gap-1" aria-label={presentation.word}>
-      <span aria-hidden="true">{presentation.icon}</span>
-      <span>{presentation.word}</span>
-    </span>
-  )
 }
