@@ -75,6 +75,15 @@ function stageForEvent(event: InvestigationEvent): Stage | undefined {
   return undefined
 }
 
+function stageForInvestigationState(state: string): Stage | undefined {
+  const stateStages: Record<string, Stage> = {
+    ANALYZING: 'detective',
+    GENERATING_PATCH: 'defense',
+    VALIDATING: 'judge',
+  }
+  return stateStages[state]
+}
+
 function recordingOrigin(payload: Record<string, unknown>): string | undefined {
   const recording = isRecord(payload.recording) ? payload.recording : undefined
   return typeof recording?.origin === 'string' ? recording.origin : undefined
@@ -291,6 +300,7 @@ function connectionMessage(state: EventStreamState): string {
 export function CourtroomPage() {
   const { id = '' } = useParams()
   const source = useDataSource()
+  const investigation = useAsync(() => source.getInvestigation(id), [source, id])
   const trialState = useAsync(() => source.getTrial(id), [source, id])
   const hypotheses = trialState.status === 'ready' ? trialState.data.hypotheses : undefined
   const [snapshot, setSnapshot] = useState<CourtroomSnapshot>(() => emptySnapshot(id, source))
@@ -328,8 +338,10 @@ export function CourtroomPage() {
         if (stage) return stage
       }
     }
-    return undefined
-  }, [events])
+    return investigation.status === 'ready'
+      ? stageForInvestigationState(investigation.data.state)
+      : undefined
+  }, [events, investigation])
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="courtroom-title">

@@ -877,3 +877,20 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Evidence: Hash regression tests pin Prosecutor v1 (`914adeac71c19413ba7b1ec9f18c79f7f8d79076e753adab1235afce591e826d`) and v2 (`be01f6d7b72d091ccc8f74d718b6999783459f4d831103aef1eb78e8f1c8138e`). Fake-provider tests cover v3 version acceptance and v2/v3 replay-key isolation. Four RES-085 recordings were copied unchanged, all `origin=live-recorded`, model `openai/gpt-oss-120b`, and registered by their supplied keys.
 - Evidence: `bash agents/scripts/check.sh` could not start because the Windows WSL shim reported `/bin/bash` missing. Its constituent commands passed directly: Ruff format (25 files already formatted), Ruff lint (all checks passed), mypy strict (14 source files), and pytest (91 passed, 0 failed). Focused tests: 15 passed, 0 failed.
 - Notes: Backend route setup is not currently sent in the Prosecutor request; exact requested field is optional `route_setup`, reflecting registered route `setup.steps` and `setup.path_params`. No push or merge into main.
+### C-ERR-050 - Courtroom refresh omitted durable events before resuming the live stream
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C24 courtroom refresh / SSE recovery
+- Status: FIXED
+- Symptom: Test-first refresh coverage received only the two events sent by SSE; persisted events were not fetched, the investigation snapshot was not requested, and the stream did not resume from the persisted cursor.
+- Error output: `expected [1, 2] to deeply equal [1, 2, 3]`; courtroom cases expected 4 event rows but got 2.
+- Root cause: The live transport opened SSE immediately with no initial `GET /events?after=N` bootstrap, and CourtroomPage never fetched `GET /investigations/{id}`.
+- Fix: Fetch the investigation snapshot, load persisted events from sequence 0 (paging full 500-event pages), deduplicate and order by sequence, then connect SSE with `Last-Event-ID` at the last persisted sequence.
+- Verification: Focused event transport and courtroom Vitest: 2 files, 27 passed, 0 failed. Full frontend Vitest: 12 files, 70 passed, 0 failed; typecheck and ESLint passed.
+- Prevention: Keep the refresh/remount test against API-shaped snapshot, poll and SSE responses, including terminal statuses.
+
+### C-RES-044 - C24 courtroom restores durable event history after refresh
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE
+- Evidence: On two successive mounts, each persisted and streamed event rendered once, in sequence order; the active stage was Defense. API-shaped calls covered GET investigation, GET events?after=0 and SSE Last-Event-ID: 2. COMPLETED, UNRESOLVED, INCONCLUSIVE and FAILED stopped reconnecting.
+- Evidence: Focused Vitest: 2 files, 27 passed, 0 failed. Full frontend Vitest: 12 files, 70 passed, 0 failed. `npm run typecheck` and `npm run lint` passed.
+- Notes: The SSE reconnect continues to use the backend's persisted sequence cursor. No generated schema or backend files were changed.

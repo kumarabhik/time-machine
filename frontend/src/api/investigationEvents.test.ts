@@ -29,15 +29,17 @@ describe('investigation event transport', () => {
     const seen: InvestigationEvent[] = []
     const states: string[] = []
     let sseCalls = 0
+    let pollCalls = 0
     let resolveResumed: (() => void) | undefined
     const resumed = new Promise<void>((resolve) => { resolveResumed = resolve })
     const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
       const url = new URL(String(input), 'http://court.test')
       if (url.searchParams.has('after')) {
+        pollCalls += 1
         expect(url.pathname).toBe('/api/v1/investigations/inv-1/events')
-        expect(url.searchParams.get('after')).toBe('1')
+        expect(url.searchParams.get('after')).toBe(pollCalls === 1 ? '0' : '1')
         expect(new Headers(init?.headers).get('Accept')).toBe('application/json')
-        return new Response(JSON.stringify({ items: [first, second] }), {
+        return new Response(JSON.stringify({ items: pollCalls === 1 ? [first] : [first, second] }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
@@ -78,6 +80,48 @@ describe('investigation event transport', () => {
     expect(sseCalls).toBe(2)
   })
 
+  it('loads persisted events before opening the stream and resumes from their last sequence', async () => {
+    const third: InvestigationEvent = {
+      sequence: 3,
+      event_type: 'status',
+      payload: { to: 'FAILED', investigation_status: 'FAILED' },
+      created_at: '2026-11-30T10:00:02Z',
+    }
+    const seen: InvestigationEvent[] = []
+    const calls: Array<{ url: URL; headers: Headers }> = []
+    const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
+      const url = new URL(String(input), 'http://court.test')
+      const headers = new Headers(init?.headers)
+      calls.push({ url, headers })
+      if (url.searchParams.has('after')) {
+        expect(url.searchParams.get('after')).toBe('0')
+        return new Response(JSON.stringify({ items: [first, second] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      expect(headers.get('Last-Event-ID')).toBe('2')
+      return new Response(
+        `id: 2\ndata: ${JSON.stringify(second)}\n\nid: 3\ndata: ${JSON.stringify(third)}\n\n`,
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      )
+    })
+
+    const stop = watchLiveInvestigationEvents('inv-resume', {
+      onEvent: (event) => seen.push(event),
+      onState: () => undefined,
+    }, { fetchImpl, baseUrl: 'http://court.test/api/v1', reconnectDelayMs: 0 })
+    try {
+      await vi.waitFor(() => expect(seen.map((event) => event.sequence)).toEqual([1, 2, 3]))
+    } finally {
+      stop()
+    }
+
+    expect(calls.map(({ url }) => url.searchParams.get('after'))).toEqual(['0', null])
+    expect(calls[0]?.url.pathname).toBe('/api/v1/investigations/inv-resume/events')
+    expect(calls[1]?.headers.get('Last-Event-ID')).toBe('2')
+  })
+
   it.each(['COMPLETED', 'FAILED', 'CANCELLED', 'UNRESOLVED', 'INCONCLUSIVE'] as const)(
     'stops reconnecting after terminal status %s', async (status) => {
       let sseCalls = 0
@@ -112,7 +156,7 @@ describe('investigation event transport', () => {
       stop()
 
       expect(sseCalls).toBe(1)
-      expect(pollCalls).toBe(0)
+      expect(pollCalls).toBe(1)
       expect(states).not.toContain('reconnecting')
     },
   )

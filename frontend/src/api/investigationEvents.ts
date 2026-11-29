@@ -28,6 +28,8 @@ const terminalInvestigationStates = new Set([
   'UNRESOLVED',
   'INCONCLUSIVE',
 ])
+// Matches MaxEventsPerPage in backend/internal/investigation/read.go.
+const eventPageSize = 500
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -119,7 +121,7 @@ export function watchLiveInvestigationEvents(
     if (!controller.signal.aborted) throw new Error('Event stream closed; reconnecting.')
   }
 
-  async function pollOnce(): Promise<void> {
+  async function pollOnce(): Promise<number> {
     const response = await fetchImpl(`${endpoint}?after=${lastSequence}`, {
       headers: { ...headers, Accept: 'application/json' },
       signal: controller.signal,
@@ -130,6 +132,7 @@ export function watchLiveInvestigationEvents(
       throw new Error('Event polling returned an invalid event list.')
     }
     for (const event of body.items) emit(event)
+    return body.items.length
   }
 
   async function delay(): Promise<void> {
@@ -148,6 +151,15 @@ export function watchLiveInvestigationEvents(
 
   async function run(): Promise<void> {
     listener.onState('connecting')
+    try {
+      let pageSize: number
+      do {
+        pageSize = await pollOnce()
+      } while (pageSize === eventPageSize && !controller.signal.aborted)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      listener.onState('error', error instanceof Error ? error : new Error(String(error)))
+    }
     while (!controller.signal.aborted) {
       try {
         const response = await fetchImpl(endpoint, {
