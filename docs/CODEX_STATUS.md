@@ -1100,3 +1100,18 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Outcome: DONE. `PROVIDER_TIMEOUT` and `PROVIDER_RATE_LIMITED` results are removed from durable idempotency storage so the same body/key can retry. Final errors and UNCERTAIN remain sticky. A role whose strict schema is refused switches to non-strict for subsequent generate and repair requests in the running provider. Provider-request log lines include Groq error code/type strings and numeric token-limit headers, never error message text.
 - Verification: C34 focused MockTransport suite: 7 passed, 0 failed. `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed.
 - Notes: Tests use MockTransport; no real API call and no new dependency.
+
+### C-ERR-062 - C35 recording tests had a stale inventory and required-key set
+- Date / Day: 2026-12-01 / calendar Day 7
+- Area: C35 run 7 recording registration
+- Status: FIXED
+- Symptom: The first `agents/scripts/check.sh` run failed two recording assertions: the suite expected 10 files and an 8-key required set.
+- Root cause: The existing inventory assertions had not been updated for the three new RES-095 live recordings.
+- Fix: Updated the expected inventory to 13 files and added the three exact run 7 keys to the expected live-recording and required-key sets.
+- Verification: The full check script passed after the expectation update.
+
+### C-RES-056 - C35 stored run 7 Defense and Prosecutor answers as exact-key recordings (RES-095)
+- Date / Day: 2026-12-01 / calendar Day 7
+- Outcome: DONE. Copied the two Defense candidates and one Prosecutor candidate unchanged to their source-named files. Registered their exact keys in `required-keys.txt` and listed the recording files, origins, prompts and run context in `KEYS.md`. No placeholders or existing recordings were changed.
+- Integrity: Each destination SHA-256 matched its source file. All three metadata records retain `origin=live-recorded`, model `openai/gpt-oss-120b`, and their original replay key and prompt hash.
+- Verification: `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed. Recording schema/provenance validation and replay-completeness checks passed.

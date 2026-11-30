@@ -23,3 +23,13 @@ Copied byte-for-byte from the supplied capture directory. All four carry origin 
 | defense | `defense/sha256-7a954446a03ca0766ec34042df8172f697abf051e4eb7e3f2564f9b73c4a49eb.json` | `live-recorded` |
 | defense | `defense/sha256-ce60444fec86e1bbc592741f2a7b37c2fa31adf498c3df1df6d0a1247dfc3f11.json` | `live-recorded` |
 | prosecutor | `prosecutor/sha256-8884fd2ad7fd75b0b40b0eaa26e0a60f8f684758f1bfe2c97517e3e997ba1947.json` | `live-recorded` |
+
+## Live-recorded responses from investigation `inv_4f76db91a9ecf97c` (RES-095)
+
+Copied unchanged from the run 7 live capture. All three carry `recording.origin = live-recorded`; Defense answers used `defense/v2`, and the Prosecutor answer used `prosecutor/v3`.
+
+| Role | Recording file | Origin | Prompt |
+|---|---|---|---|
+| defense | `defense/sha256-2c119f4a4ad146f0ff5905cf565e0ab204e4f9485d6eabf640e9cd66eff88997.json` (attempt 1, fake fix) | `live-recorded` | `defense/v2` |
+| defense | `defense/sha256-5c24cc8248c87e9b373072caf47a4f97934738864b0bca347bd63182df0d1b96.json` (attempt 2, real fix) | `live-recorded` | `defense/v2` |
+| prosecutor | `prosecutor/sha256-1a5bb4537bc79eef0ec3643b18aa02a709fb8dff1af24528dddaa8abb810bbe0.json` (7 cases) | `live-recorded` | `prosecutor/v3` |

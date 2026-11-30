@@ -1,0 +1,28 @@
+{
+  "role": "defense",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:5c24cc8248c87e9b373072caf47a4f97934738864b0bca347bd63182df0d1b96",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 1,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-30T18:44:22.527882+00:00",
+      "prompt_hash": "sha256:986881c2797d7e0217f72938c2ceebb9a7ddbd5c8d00d6771a87df8a83aece2e"
+    }
+  },
+  "edits": [
+    {
+      "path": "refund/service.go",
+      "search": "remaining := payment.Amount - refunded",
+      "replace": "remaining := payment.Amount - refunded\n\t\tif remaining == 0 {\n\t\t\treturn apperr.New(http.StatusConflict, apperr.AlreadyRefunded, \"payment already fully refunded\")\n\t\t}"
+    }
+  ],
+  "rationale_evidence": [
+    "E001",
+    "E007"
+  ],
+  "summary": "Added a guard for zero remaining amount to prevent division by zero and to return the correct ALREADY_REFUNDED error with HTTP 409, aligning behavior with contract rules."
+}

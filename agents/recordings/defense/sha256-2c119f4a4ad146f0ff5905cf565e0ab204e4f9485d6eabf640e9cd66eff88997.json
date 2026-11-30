@@ -1,0 +1,27 @@
+{
+  "role": "defense",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:2c119f4a4ad146f0ff5905cf565e0ab204e4f9485d6eabf640e9cd66eff88997",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": false,
+    "provider_requests": 1,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-30T18:41:42.967872+00:00",
+      "prompt_hash": "sha256:5bbc919375af8dc8081d5f5d98756709d9fecdd5d6c9af7f87aa90cc032a2c04"
+    }
+  },
+  "edits": [
+    {
+      "path": "refund/service.go",
+      "search": "progressPct := (refunded + amount) * 100 / remaining",
+      "replace": "\tvar progressPct int64\n\tif remaining > 0 {\n\t\tprogressPct = (refunded + amount) * 100 / remaining\n\t} else {\n\t\tprogressPct = 100\n\t}"
+    }
+  ],
+  "rationale_evidence": [
+    "E007"
+  ],
+  "summary": "Added a guard around the progress percentage calculation to prevent division by zero when the remaining refundable amount is zero, fixing the runtime crash observed in refund processing."
+}
