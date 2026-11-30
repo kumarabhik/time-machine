@@ -24,7 +24,7 @@ Rules:
 
 - [x] **G1 — Day 3 (Nov 27) midday:** C++ warden passes C1–C6, or fall back to Docker `--init` + `timeout` (§30.3)
 - [x] **G2 — Day 4 (Nov 28):** baseline replay of demo case 1 matches the strict signature (passed 2026-11-26, RES-022)
-- [ ] **G3 — Day 7 (Dec 1):** full demo runs end to end 3× in a row
+- [x] **G3 — Day 7 (Dec 1):** full demo runs end to end 3× in a row (passed 2026-12-01, RES-096)
 - [ ] **G4 — Day 8 (Dec 2) evening IST:** v1 complete, video recorded, draft submission saved
 - [ ] **G5 — Day 10 (Dec 4) evening IST:** Day 9–10 features merged, video/README updated, final submission
 
@@ -58,7 +58,7 @@ Rules:
 - [x] D06 `demo/protected-tests/` (read-only) + ≥5 sealed holdouts per route — Day 2–3
 - [x] D07 Editable-path allowlist per demo service — Day 2
 - [~] D08 Injection payloads in a valid full trial — Day 8
-- [ ] D09 Record Defense patch #1 (the fake fix) from a **real model run** with `recording.origin`; if no model produces it, label it SCRIPTED (review F-9) — Day 6
+- [x] D09 Record Defense patch #1 (the fake fix) from a **real model run** with `recording.origin`; if no model produces it, label it SCRIPTED (review F-9) — Day 6 (RES-095: live fake fix GUILTY, then PROVEN; stored as live-recorded, C35)
 
 ### C. Storage & ingestion (§6, §8, §32.9, §33.13, §33.18)
 
@@ -163,7 +163,7 @@ Rules:
 - [x] X03 [v1] T-tests — Days 6–8 (RES-086)
 - [~] X04 [v1] S-tests — Day 7 (RES-086: S01, S16, S17, S18, S26 done; S08, S10, S11, S20 partial; S24 and S28 need behaviour that is not built)
 - [x] X05 Property-based invariants — Day 7 (RES-086)
-- [~] X06 E2E: 4 demo cases — Day 7 (reproduce stage 4 of 4, RES-084; the refund case through the trial waits for ERR-050)
+- [x] X06 E2E: 4 demo cases - Day 7 (reproduce stage 4 of 4 and the refund case through the trial, 3 runs in a row, RES-096)
 - [ ] X07 Measured evaluation in README — Day 8
 - [x] X08 Judge/app input-classifier equivalence: identical T01–T14 inputs through both (review F-10) — Day 6 (RES-086)
 
@@ -172,7 +172,7 @@ Rules:
 - [x] L01 Go regression test export — Day 7 (RES-079)
 - [~] L02 VM deploy: guest mode, rate limit, spend caps, kill switch, session reset — Day 7 (backend done RES-091, DEC-063: guests replay only, so no spend; the VM waits on OD-03)
 - [~] L03 Keyless `docker-compose up` on a fresh x86 and ARM machine — Day 8
-- [ ] L04 Full demo 3× → **G3** — Day 7
+- [x] L04 Full demo 3× → **G3** — Day 7 (RES-096)
 - [ ] L05 Video < 3 min + backup take — Day 8
 - [ ] L06 README, Kiro write-up, draft submission → **G4** Day 8; final → **G5** Day 10
 - [ ] L07 Blog + social `#KiroweenHackathon26` — Day 8

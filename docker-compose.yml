@@ -94,10 +94,13 @@ services:
       LLM_MODE_PROSECUTOR: ${LLM_MODE_PROSECUTOR:-}
       # Part of every replay key; must equal the agents' model (DEC-044).
       LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
-      # Prompt versions, also part of every replay key (RES-081). The recordings are v1.
-      TM_PROMPT_DETECTIVE: ${TM_PROMPT_DETECTIVE:-detective/v1}
-      TM_PROMPT_DEFENSE: ${TM_PROMPT_DEFENSE:-defense/v1}
-      TM_PROMPT_PROSECUTOR: ${TM_PROMPT_PROSECUTOR:-prosecutor/v1}
+      # Prompt versions, also part of every replay key (RES-081). The defaults are the versions the
+      # headline recordings were made with (RES-095, DEC-065). The zero-installments recordings
+      # (inv_3aedb100ce35ab2d) are v1: start the worker with TM_PROMPT_*=<role>/v1 before
+      # tests/deploy/e2e_trial.sh.
+      TM_PROMPT_DETECTIVE: ${TM_PROMPT_DETECTIVE:-detective/v2}
+      TM_PROMPT_DEFENSE: ${TM_PROMPT_DEFENSE:-defense/v2}
+      TM_PROMPT_PROSECUTOR: ${TM_PROMPT_PROSECUTOR:-prosecutor/v3}
     volumes:
       - ./:/repo:ro
       - artifacts:/data/artifacts

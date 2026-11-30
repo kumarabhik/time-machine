@@ -1372,6 +1372,13 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-096 - G3 passed: the full demo 3 times in a row in replay mode, no LLM key (DEC-065)
+- **Date / Day:** 2026-12-01 / calendar Day 7 (session 11, 01:32 to 01:51 IST). Kiro.
+- **Before:** Codex C35 merged (`efe2cb9`, agents 106 passed, 0 failed). A first replay attempt failed `RECORDED_RESPONSE_UNAVAILABLE` because the agents image was not rebuilt after the merge; the worker had sent the right key (`2c119f4a…`). After the rebuild a single replay run went GUILTY then PROVEN (`inv_e74bff20f8a844f2`, 7 min 24 s).
+- **Result:** `bash tests/deploy/g3_demo.sh 3`: **G3: 3 of 3 runs passed** (each about 5.5 min). Every run: zero_installments, missing_customer and fake_fix_refund COMPLETED MATCHED APPROXIMATE; missing_context WAITING_FOR_CONTEXT NOT_ATTEMPTED FORENSIC; the refund trial `verdicts ['GUILTY', 'PROVEN']`, 4 agent messages, all REPLAY with origin live-recorded. Trials: `inv_4ae7282eb9d3d94e`, `inv_74e7256187f76650`, `inv_9c4f700e7b7858c6`.
+- **Earlier pass not counted:** the first 3-run pass (01:12 to 01:31) passed too, but case 4 reused one waiting investigation across runs (one active per incident); the script now cancels it, and the counted pass started case 4 fresh each run.
+- **Found:** U07's counterfactual screen (`docs/screenshots/g3/g3_counterfactual_inv_9c4f700e7b7858c6.png`) shows real data for the previous and failing commits, but its candidate column lists every candidate run starting with protected case PR5 (HTTP 422) instead of the original scenario R0 on the last attempt (HTTP 409). Codex C36.
+- **Ticked:** G3, L04, X06, D09. U07 stays `[~]`.
 ### RES-095 - Seventh live Groq run (user-approved): the headline demo end to end, live. Attempt 1 (the fake fix) GUILTY, attempt 2 PROVEN, in 6 min 20 s
 - **Date / Day:** 2026-12-01 / calendar Day 7 (session 11, just after midnight IST). Kiro, on the user's "You can live run now".
 - **Setup:** `%TEMP%\live_refund7.ps1` (same as runs 5 and 6): Detective replayed from the stored RES-085 answer (DEC-062); Defense `defense/v2` and Prosecutor `prosecutor/v3` live on Groq `openai/gpt-oss-120b`; cap 12 min (DEC-061); agent deadline 120 s (DEC-064); Codex C34 merged (`5c20fff`). One run, no rerun. Reset to replay afterwards and checked. `e2e_cases.sh 3`: **1 passed, 0 failed** (`fake_fix_refund: COMPLETED MATCHED APPROXIMATE`).
@@ -4015,6 +4022,13 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-065 - What G3 runs, and the stack's default prompt versions are the headline recordings' versions
+- **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
+- **Category:** Gates / demo (PLAN_10_DAYS.md G3, design §28.5, §32.6)
+- **Decided by:** Kiro (the plan says "full demo end to end 3x in a row" without listing the steps)
+- **Status:** ACCEPTED
+- **Decision:** one G3 run is `tests/deploy/g3_demo.sh`: on the compose stack in replay mode with no LLM key, (1) the four demo cases through the reproduce stage (`e2e_cases.sh 1 2 3 4`: three MATCHED, case 4 WAITING_FOR_CONTEXT and then cancelled so the next run starts it fresh), and (2) the refund case through the whole trial, which must end COMPLETED with attempt 1 GUILTY, the last attempt PROVEN and every agent message REPLAY. G3 passes when 3 runs in a row pass. The worker's compose defaults become `detective/v2`, `defense/v2`, `prosecutor/v3`, the versions of the RES-095 recordings; the zero-installments recordings are v1, so `e2e_trial.sh` needs the worker started with v1 prompts.
+- **Affects:** `tests/deploy/g3_demo.sh` (new), `docker-compose.yml`, G3, L04, X06, L05
 ### DEC-064 - Stay on Groq's free tier; each agent call may take up to 120 s (was 60 s)
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
 - **Category:** Budget / agents (ERR-059, §33.15, §35.2)
