@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -32,6 +33,7 @@ func (d Docker) bin() string {
 // Run executes docker with args and returns stdout. stdin may be nil.
 func (d Docker) Run(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, d.bin(), args...)
+	cmd.Env = commandEnv(os.Environ(), args)
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -50,4 +52,20 @@ func (d Docker) Run(ctx context.Context, stdin io.Reader, args ...string) ([]byt
 func (d Docker) Exists(ctx context.Context, kind, name string) bool {
 	_, err := d.Run(ctx, nil, kind, "inspect", name)
 	return err == nil
+}
+
+// commandEnv is the environment for `docker args...`: the caller's, except that a build always
+// uses the classic builder. BuildKit's `build --quiet` prints no output of a failed step, so the
+// compiler's message would never reach the Judge or the Defense (ERR-056, A-5, RQ-3).
+func commandEnv(environ, args []string) []string {
+	if len(args) == 0 || args[0] != "build" {
+		return environ
+	}
+	env := make([]string, 0, len(environ)+1)
+	for _, kv := range environ {
+		if !strings.HasPrefix(kv, "DOCKER_BUILDKIT=") {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "DOCKER_BUILDKIT=0")
 }

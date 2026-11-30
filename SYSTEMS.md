@@ -2503,7 +2503,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 ### ERR-056 - The compile-error Docker test fails on the host because the host shell builds with BuildKit, which hides the compiler output under `--quiet`
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11, after a laptop restart)
 - **Area / Roadmap ID:** Sandbox build / J04, A-5, RQ-3 (ERR fix in the edge-case audit L2)
-- **Status:** OPEN (environment; the code fix needs the user's OK, see below)
+- **Status:** FIXED (user approved the fix, 2026-11-30)
 - **Symptom:** full backend suite, 34 packages ok, 1 failed:
   ```text
   --- FAIL: TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure (47.34s)
@@ -2514,7 +2514,9 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Root cause:** `sandbox.Docker.build` runs `docker build --quiet`. With BuildKit (the Docker Desktop 29.2.1 default) a failed step prints only `... did not complete successfully: exit code: 42`, with none of the step's output, so `classifyBuild` finds exit code 42 but no compiler line. The worker image sets `DOCKER_BUILDKIT=0` (`infrastructure/docker/backend/Dockerfile:32`, `dockerproxy/policy.go:34`), so the compose worker gets the compiler's message; this host shell does not set it. Reproduced by hand with a 3-line Go program and the same `RUN` form: BuildKit output had no `main.go:` line.
 - **Verification:** with `$env:DOCKER_BUILDKIT="0"` the test passes (31.8 s). Not caused by DEC-061 (that diff touches only the trial cap).
 - **Production impact:** none in compose. Any build run without `DOCKER_BUILDKIT=0` (host tests, a future deployment) would give the Defense "the compile step failed without compiler output" instead of the compiler error. The verdict stays GUILTY (fail closed).
-- **Proposed fix (not applied):** `sandbox.Docker` sets `DOCKER_BUILDKIT=0` on its own `docker build` command, so correctness does not depend on the caller's environment. Until then, run the backend suite with `DOCKER_BUILDKIT=0`.
+- **Fix:** `sandbox.Docker.Run` builds the command's environment with `commandEnv`: for `docker build` it drops any `DOCKER_BUILDKIT` and sets `DOCKER_BUILDKIT=0`; every other command keeps the caller's environment. Correctness no longer depends on who runs the build.
+- **Verification:** test first, `TestCommandEnv_BuildsAlwaysUseTheClassicBuilder` (6 cases) red (`undefined: commandEnv`), then green. With `DOCKER_BUILDKIT` unset in the shell, the compile-error Docker test passes (44.6 s). `go test ./internal/sandbox/ ./internal/replayengine/ ./internal/caserun/`: 3 packages ok.
+- **Prevention:** the unit test; the worker image's `ENV DOCKER_BUILDKIT=0` stays as a second guard.
 
 ### ERR-055 - The 8-minute investigation cap cannot fit two refund attempts on this laptop, so a GUILTY first attempt can never be followed by a verified second one
 - **Date / Day:** 2026-11-30 / calendar Day 6
