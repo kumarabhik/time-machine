@@ -957,3 +957,20 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Service behavior: The request schema includes each editable path and its current `content`. The service checks every edit against those contents after prior edits, reports the failing edit number and first 80 search characters to its one repair retry, and allows no provider request beyond `meta.max_provider_requests`. A failed second search returns the answer as is. Replay returns its recording before running this semantic check.
 - Verification: Focused Defense pytest: 25 passed, 0 failed. Full checks: agents Ruff format (25 files), Ruff lint, mypy strict (14 source files), pytest (98 passed, 0 failed); frontend typecheck and ESLint passed, Vitest (13 files, 84 passed, 0 failed); MCP (4 passed, 0 failed); Node SDK (2 passed, 0 failed); Python SDK (2 passed, 0 failed).
 - Notes: No contract/generated file or existing prompt version was changed. No missing request field was found, so no contract request was needed.
+
+### C-RES-050 - C31 audit of all stored agent recordings
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE; no recording was added, changed, or removed.
+- Detective check: `detective/sha256-56826692e6a9768e963031ae51357e1e46632c6c858e7a9499d9fe86dbe897f9.json` is the `inv_dcef610c5d87b04f` capture recorded in RES-085. Its stored answer contains five hypotheses. Their answer-level statuses are SUSPECTED; RES-085/RES-090 describe the later experiment outcomes, with H2 and H3 experimentally supported. This is not the three-hypothesis RES-088/RES-089 answer.
+- Recording inventory (all live entries have model `openai/gpt-oss-120b`):
+  - `defense/sha256-16d7f68cd5ee63ce11d1aabc3843c77bd85c05af3ce38dadee4116a322945c96.json` — key `sha256:16d7f68cd5ee63ce11d1aabc3843c77bd85c05af3ce38dadee4116a322945c96`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `defense/sha256-8b2f28bdd4bed17649d53c5a21109cba582aa6ab53133501e1cce7b206a4b1f1.json` — key `sha256:8b2f28bdd4bed17649d53c5a21109cba582aa6ab53133501e1cce7b206a4b1f1`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `detective/sha256-f1ef0f6915bd10f5f2de826e2fae55a7c5f54034668e2ad4c599c4bfa421297e.json` — key `sha256:f1ef0f6915bd10f5f2de826e2fae55a7c5f54034668e2ad4c599c4bfa421297e`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `prosecutor/sha256-34ffe884020aec5d1be988d690e1420d9a66d3995d534a23203b272e05a2ac7e.json` — key `sha256:34ffe884020aec5d1be988d690e1420d9a66d3995d534a23203b272e05a2ac7e`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `detective/sha256-56826692e6a9768e963031ae51357e1e46632c6c858e7a9499d9fe86dbe897f9.json` — key `sha256:56826692e6a9768e963031ae51357e1e46632c6c858e7a9499d9fe86dbe897f9`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `defense/sha256-7a954446a03ca0766ec34042df8172f697abf051e4eb7e3f2564f9b73c4a49eb.json` — key `sha256:7a954446a03ca0766ec34042df8172f697abf051e4eb7e3f2564f9b73c4a49eb`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `defense/sha256-ce60444fec86e1bbc592741f2a7b37c2fa31adf498c3df1df6d0a1247dfc3f11.json` — key `sha256:ce60444fec86e1bbc592741f2a7b37c2fa31adf498c3df1df6d0a1247dfc3f11`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `prosecutor/sha256-8884fd2ad7fd75b0b40b0eaa26e0a60f8f684758f1bfe2c97517e3e997ba1947.json` — key `sha256:8884fd2ad7fd75b0b40b0eaa26e0a60f8f684758f1bfe2c97517e3e997ba1947`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `defense/DEFENSE_REPLAY_KEY_FROM_WORKER.json` — placeholder key `DEFENSE_REPLAY_KEY_FROM_WORKER`; `hand-authored`; demo fixture, no RES/live capture.
+  - `prosecutor/PROSECUTOR_REPLAY_KEY_FROM_WORKER.json` — placeholder key `PROSECUTOR_REPLAY_KEY_FROM_WORKER`; `hand-authored`; demo fixture, no RES/live capture.
+- Counts: 10 recordings total; 8 `live-recorded`; 2 hand-authored placeholders. Inventory cross-checked against `KEYS.md` and `required-keys.txt`.
