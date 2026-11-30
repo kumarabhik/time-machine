@@ -305,6 +305,8 @@ export function CourtroomPage() {
   const trialState = useAsync(() => source.getTrial(id), [source, id])
   const hypotheses = trialState.status === 'ready' ? trialState.data.hypotheses : undefined
   const [snapshot, setSnapshot] = useState<CourtroomSnapshot>(() => emptySnapshot(id, source))
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [cancelMessage, setCancelMessage] = useState<string | null>(null)
   const currentSnapshot = snapshot.id === id && snapshot.source === source ? snapshot : emptySnapshot(id, source)
   const { events, connection, streamError } = currentSnapshot
 
@@ -344,7 +346,7 @@ export function CourtroomPage() {
       : undefined
   }, [events, investigation])
   const terminalState = investigation.status === 'ready'
-    && ['UNRESOLVED', 'FAILED', 'INCONCLUSIVE'].includes(investigation.data.state)
+    && ['UNRESOLVED', 'FAILED', 'INCONCLUSIVE', 'COMPLETED', 'CANCELLED', 'CANCELLING'].includes(investigation.data.state)
     ? investigation.data.state
     : undefined
   const eventReason = [...events].reverse().find((event) => event.event_type === 'status'
@@ -352,6 +354,22 @@ export function CourtroomPage() {
   const failureReason = investigation.status === 'ready' && typeof investigation.data.failure_reason === 'string'
     ? investigation.data.failure_reason
     : typeof eventReason === 'string' ? eventReason : undefined
+
+  async function cancelRun() {
+    setCancelBusy(true)
+    setCancelMessage(null)
+    try {
+      const updated = await source.cancelInvestigation(id)
+      setCancelMessage(`Cancellation accepted. Investigation state: ${updated.state}.`)
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+      setCancelMessage(code === 'NOT_YOUR_INVESTIGATION'
+        ? 'This investigation belongs to another session. You cannot cancel it.'
+        : 'The cancellation request could not be completed. Check the connection and try again.')
+    } finally {
+      setCancelBusy(false)
+    }
+  }
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="courtroom-title">
@@ -364,6 +382,15 @@ export function CourtroomPage() {
         <p className="courtroom-feed-label" role="note">
           {source.kind === 'fixtures' ? 'SCRIPTED FIXTURE FEED - illustrative events, not a live trial' : 'LIVE API EVENT FEED'}
         </p>
+        {source.kind === 'live' && investigation.status === 'ready' && !terminalState && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={cancelRun} disabled={cancelBusy}
+              className="rounded border border-seal px-3 py-1 text-sm text-seal disabled:opacity-50">
+              Cancel investigation
+            </button>
+            {cancelMessage && <p role="alert" className="text-sm">{cancelMessage}</p>}
+          </div>
+        )}
       </header>
 
       <section className="courtroom-panel p-4" aria-labelledby="seats-title">

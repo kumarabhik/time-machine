@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
 import type { Incident } from '../../api/client'
 import { ApiRequestError } from '../../api/source'
@@ -13,16 +13,20 @@ export function IncidentCard({ incident }: { incident: Incident }) {
   const source = useDataSource()
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
+  const [existingId, setExistingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function putOnTrial() {
     setBusy(true)
     setError(null)
+    setExistingId(null)
     try {
       const id = await source.startInvestigation(incident.id)
       navigate(`/investigations/${id}/feasibility`)
     } catch (e) {
-      setError(incidentActionError(e))
+      const detail = incidentActionError(e)
+      setError(detail.message)
+      setExistingId(detail.existingId ?? null)
       setBusy(false)
     }
   }
@@ -80,7 +84,7 @@ export function IncidentCard({ incident }: { incident: Incident }) {
         </button>
         {error && (
           <span role="alert" className="text-xs text-seal">
-            {error}
+            {error}{existingId && <> <Link className="underline" to={`/investigations/${existingId}/courtroom`}>Watch the running case</Link></>}
           </span>
         )}
       </div>
@@ -92,14 +96,25 @@ export function IncidentCard({ incident }: { incident: Incident }) {
   )
 }
 
-function incidentActionError(error: unknown): string {
-  if (error instanceof ApiRequestError && error.status === 429) {
-    return error.retryAfter
-      ? `Rate limit reached. Retry-After: ${error.retryAfter}.`
-      : 'Rate limit reached. Please try again shortly.'
+function incidentActionError(error: unknown): { message: string; existingId?: string } {
+  if (error instanceof ApiRequestError) {
+    const wait = error.retryAfter && Number.isFinite(Number(error.retryAfter))
+      ? ` Wait ${error.retryAfter} seconds before trying again.`
+      : ' Please try again shortly.'
+    switch (error.code) {
+      case 'RUNS_PER_HOUR_LIMIT': return { message: `Your session reached its hourly run limit.${wait}` }
+      case 'GLOBAL_RUNS_PER_HOUR_LIMIT': return { message: `The demo reached its global hourly run limit.${wait}` }
+      case 'ACTIVE_RUNS_LIMIT': return { message: `The demo is running its maximum number of cases.${wait}` }
+      case 'DEMO_PAUSED': return { message: 'The demo is paused. Try again later.' }
+      case 'GUEST_REPLAY_ONLY': return { message: 'Guest sessions can only run recorded replays.' }
+      case 'UNKNOWN_SESSION': return { message: 'Your demo session was not found. Reload the page to get a new session.' }
+      case 'ACTIVE_INVESTIGATION_EXISTS':
+        return { message: 'Another visitor is running this case.', ...(error.existingInvestigationId ? { existingId: error.existingInvestigationId } : {}) }
+    }
+    if (error.status === 429) return { message: error.retryAfter ? `Rate limit reached. Retry-After: ${error.retryAfter}.` : 'Rate limit reached. Please try again shortly.' }
+    if (error.status === 503) return { message: 'The investigation service is unavailable because the kill switch is active. Try again later.' }
+    if (error.status === 403) return { message: 'This session is not allowed to start the investigation.' }
+    if (error.status === 409) return { message: 'Another investigation is already running for this case.' }
   }
-  if (error instanceof ApiRequestError && error.status === 503) {
-    return 'The investigation service is unavailable because the kill switch is active. Try again later.'
-  }
-  return error instanceof Error ? error.message : String(error)
+  return { message: 'The investigation could not be started. Check the connection and try again.' }
 }

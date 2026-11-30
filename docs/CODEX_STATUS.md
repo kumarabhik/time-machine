@@ -1045,3 +1045,19 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Fix: Always show the reason for GUILTY. Lead with the latest non-holdout feedback from the API attempt; render any API-reported limitation below it.
 - Verification: Focused VerdictPage 7 passed, 0 failed; full frontend Vitest 13 files, 86 passed, 0 failed; typecheck and ESLint passed. Retook and visually checked all three verdict screenshots.
 - Prevention: For GUILTY, prefer a deterministic check explanation from API data over a synthetic-data limitation.
+
+### C-ERR-058 - C33 cancel regression fixture used a state outside the API contract
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C33 courtroom cancel-refusal test
+- Status: FIXED
+- Symptom: Frontend typecheck rejected the new test fixture with `TS2322`: `"RUNNING"` is not assignable to the generated `InvestigationState` union.
+- Root cause: The backend's investigation state uses stage names such as `VALIDATING`; `RUNNING` only appears in event payload state.
+- Fix: The active-investigation test now uses the contract-valid `VALIDATING` stage.
+- Verification: `npm run typecheck` passed.
+- Prevention: Build UI fixtures from generated contract values rather than related event-state values.
+
+### C-RES-053 - C33 docket guest controls and refusal handling (DEC-063)
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. The docket consumes generated `DemoStatus`, displays the guest's remaining runs per hour plus active-run capacity and kill-switch state, and reports start/reset/context/cancel refusals from stable error codes. A case already running for another visitor links to its courtroom. API calls remain on relative `/api/v1` paths so the browser carries the HttpOnly session cookie through the Vite proxy.
+- Verification: Test-first focused regression suite: 4 files, 60 passed, 0 failed. Full frontend Vitest: 13 files, 108 passed, 0 failed. `npm run typecheck` passed; `npm run lint` passed. No Prettier run and no new dependency.
+- Notes: Replaced the hand-written `rate_limit_per_minute` type with the generated `DemoStatus`; guest payloads missing `runs_left_this_hour` fail closed as `INVALID_DEMO_STATUS`.

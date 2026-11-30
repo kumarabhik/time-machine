@@ -17,7 +17,7 @@ export function DocketPage() {
   const [resetMessage, setResetMessage] = useState<string | null>(null)
   const [resetBusy, setResetBusy] = useState(false)
   const state = useAsync(() => source.listIncidents(), [source, reloadCount])
-  const demoStatus = useAsync(() => source.getDemoStatus(), [source])
+  const demoStatus = useAsync(() => source.getDemoStatus(), [source, reloadCount])
   const [filter, setFilter] = useState<Filter>('active')
 
   const visible =
@@ -29,8 +29,10 @@ export function DocketPage() {
     try {
       const result = await source.resetDemoSession()
       if (result.status === 501) setResetMessage('Demo reset is not available yet; the backend endpoint is still being built.')
-      else if (result.status >= 200 && result.status < 300) setResetMessage('Demo session reset.')
-      else setResetMessage(`Demo reset failed with HTTP ${result.status}.`)
+      else if (result.status === 204) setResetMessage('Demo session reset. A new session is ready.')
+      else if (result.code === 'ACTIVE_INVESTIGATION') setResetMessage('Finish or cancel your active investigation before resetting the demo session.')
+      else if (result.code === 'UNKNOWN_SESSION') setResetMessage('Your demo session was not found. Reload the page to get a new session.')
+      else setResetMessage(`Demo reset could not be completed (HTTP ${result.status}).`)
     } catch (error) {
       setResetMessage(error instanceof Error ? `Demo reset failed: ${error.message}` : 'Demo reset failed.')
     } finally {
@@ -78,11 +80,12 @@ export function DocketPage() {
               {demoStatus.data.guest
                 ? `Guest demo, ${demoStatus.data.mode.toUpperCase()} mode, answers are ${demoStatus.data.mode === 'replay' ? 'recorded' : 'live'}`
                 : `Demo mode: ${demoStatus.data.mode.toUpperCase()}, guest access is off`}
-              {source.kind === 'live' && (
-                <span className="text-parchment-dim">
-                  {' '}Rate limit: {demoStatus.data.rate_limit_per_minute}/min; kill switch: {demoStatus.data.kill_switch ? 'on' : 'off'}.
-                </span>
-              )}
+              <span className="text-parchment-dim">
+                {' '}{demoStatus.data.guest && typeof demoStatus.data.runs_left_this_hour === 'number'
+                  ? `${demoStatus.data.runs_left_this_hour} of ${demoStatus.data.runs_per_hour} runs left this hour; `
+                  : `${demoStatus.data.runs_per_hour} runs per hour; `}
+                Active runs: {demoStatus.data.active_runs} of {demoStatus.data.max_active_runs}; kill switch: {demoStatus.data.kill_switch ? 'on' : 'off'}.
+              </span>
             </>
           ) : demoStatus.status === 'error' ? (
             'Guest/demo status is not available yet; the API has not reported its mode or guest status.'
