@@ -33,7 +33,7 @@ from agents.defense import (
     validate_defense_output,
 )
 from agents.detective import validate_detective_experiments
-from agents.gateway_log import GatewayLogger
+from agents.gateway_log import GatewayLogger, ProviderRequestTrace
 from agents.idempotency import (
     IdempotencyConflict,
     IdempotencyStore,
@@ -49,8 +49,12 @@ from agents.provider import (
     ProviderRequestCapReached,
     ProviderTransientError,
     ProviderUnavailableError,
+    flush_provider_request_trace,
+    mark_provider_validation_error,
     reset_provider_request_budget,
+    reset_provider_request_trace,
     set_provider_request_budget,
+    set_provider_request_trace,
 )
 from agents.replay import RecordingStore, RecordingUnavailable, unavailable_error
 
@@ -212,6 +216,13 @@ class AgentService:
         allowance = request.meta.max_provider_requests
         budget = ProviderRequestBudget(allowance if allowance is not None else 6)
         budget_token = set_provider_request_budget(budget)
+        trace = ProviderRequestTrace(
+            self._gateway_logger,
+            idempotency_key=request.meta.idempotency_key,
+            replay_key=request.meta.replay_key,
+            role=role,
+        )
+        trace_token = set_provider_request_trace(trace)
         deadline = self._clock.monotonic() + request.meta.deadline_ms / 1000
         try:
             output = await self._within_deadline(self._provider.generate(request), deadline)
@@ -234,12 +245,14 @@ class AgentService:
                             validate_defense_output(request, validated)
                             validate_defense_edit_searches(request, validated)
                         except UnknownEvidenceCitation as exc:
+                            mark_provider_validation_error("unknown_evidence_id")
                             return AgentError(
                                 error_code=ErrorCode.UNKNOWN_EVIDENCE_ID,
                                 message=str(exc),
                                 replay_key=request.meta.replay_key,
                             ).model_dump(mode="json", exclude_none=True)
                 except DefenseEditSearchError as exc:
+                    mark_provider_validation_error("schema")
                     if retry_used:
                         response = validated.model_dump(mode="json", exclude_none=True)
                         response["meta"]["repair_retry_used"] = True
@@ -257,6 +270,9 @@ class AgentService:
                     )
                     continue
                 except (ValidationError, SemanticOutputError) as exc:
+                    mark_provider_validation_error(
+                        "schema" if isinstance(exc, ValidationError) else "semantic"
+                    )
                     if retry_used:
                         return AgentError(
                             error_code=ErrorCode.SCHEMA_INVALID_AFTER_RETRY,
@@ -283,6 +299,7 @@ class AgentService:
                         if evidence_id not in known_ids
                     }
                     if unknown_ids:
+                        mark_provider_validation_error("unknown_evidence_id")
                         return AgentError(
                             error_code=ErrorCode.UNKNOWN_EVIDENCE_ID,
                             message="Detective output cites evidence IDs absent from the request.",
@@ -326,6 +343,8 @@ class AgentService:
                 retryable=False,
             ).model_dump(mode="json", exclude_none=True)
         finally:
+            flush_provider_request_trace()
+            reset_provider_request_trace(trace_token)
             reset_provider_request_budget(budget_token)
         raise AssertionError("Output validation loop did not return")
 

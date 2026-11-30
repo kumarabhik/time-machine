@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import math
@@ -20,6 +21,7 @@ from agents.contracts_gen.agent_io import (
     DetectiveRequest,
     ProsecutorRequest,
 )
+from agents.gateway_log import ProviderRequestTrace
 from agents.response_schema import load_response_schema
 
 AgentRequest = DetectiveRequest | DefenseRequest | ProsecutorRequest
@@ -60,15 +62,20 @@ class ProviderRequestBudget:
         self.allowance = allowance
         self.requests = 0
 
-    def consume(self) -> None:
+    def consume(self) -> int:
         if self.requests >= self.allowance:
             raise ProviderRequestCapReached
         self.requests += 1
+        return self.requests
 
 
 _request_budget: ContextVar[ProviderRequestBudget | None] = ContextVar(
     "provider_request_budget", default=None
 )
+_request_trace: ContextVar[ProviderRequestTrace | None] = ContextVar(
+    "provider_request_trace", default=None
+)
+_request_kind: ContextVar[str] = ContextVar("provider_request_kind", default="generate")
 
 
 def set_provider_request_budget(
@@ -81,10 +88,41 @@ def reset_provider_request_budget(token: Token[ProviderRequestBudget | None]) ->
     _request_budget.reset(token)
 
 
-def consume_provider_request() -> None:
+def set_provider_request_trace(
+    trace: ProviderRequestTrace,
+) -> Token[ProviderRequestTrace | None]:
+    return _request_trace.set(trace)
+
+
+def reset_provider_request_trace(token: Token[ProviderRequestTrace | None]) -> None:
+    _request_trace.reset(token)
+
+
+def set_provider_request_kind(kind: str) -> Token[str]:
+    return _request_kind.set(kind)
+
+
+def reset_provider_request_kind(token: Token[str]) -> None:
+    _request_kind.reset(token)
+
+
+def mark_provider_validation_error(error_class: str) -> None:
+    trace = _request_trace.get()
+    if trace is not None:
+        trace.validation_failed(error_class)
+
+
+def flush_provider_request_trace() -> None:
+    trace = _request_trace.get()
+    if trace is not None:
+        trace.flush()
+
+
+def consume_provider_request() -> int | None:
     budget = _request_budget.get()
-    if budget is not None:
-        budget.consume()
+    if budget is None:
+        return None
+    return budget.consume()
 
 
 class Clock(Protocol):
@@ -288,12 +326,7 @@ class GroqProvider:
                 transport=self._transport,
                 timeout=httpx.Timeout(None),
             ) as client:
-                consume_provider_request()
-                response = await client.post(
-                    self.endpoint,
-                    headers={"Authorization": f"Bearer {self._api_key}"},
-                    json=payload,
-                )
+                response = await self._post(client, payload)
                 if response.status_code == 400 and self._rejects_strict_schema(response):
                     fallback_payload = dict(payload)
                     schema_format = dict(payload["response_format"]["json_schema"])
@@ -302,12 +335,11 @@ class GroqProvider:
                         "type": "json_schema",
                         "json_schema": schema_format,
                     }
-                    consume_provider_request()
-                    response = await client.post(
-                        self.endpoint,
-                        headers={"Authorization": f"Bearer {self._api_key}"},
-                        json=fallback_payload,
-                    )
+                    fallback_kind = set_provider_request_kind("transport_retry")
+                    try:
+                        response = await self._post(client, fallback_payload)
+                    finally:
+                        reset_provider_request_kind(fallback_kind)
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
             raise ProviderTransientError(
                 "Groq connection failed before request transmission."
@@ -344,11 +376,46 @@ class GroqProvider:
             output = json.loads(content)
         except json.JSONDecodeError:
             output = content
+            trace = _request_trace.get()
+            if trace is not None:
+                trace.validation_failed("json_decode")
         return ProviderCompletion(
             output=output,
             model=response_model,
             prompt_hash=prompt_hash,
         )
+
+    async def _post(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> httpx.Response:
+        request_number = consume_provider_request()
+        trace = _request_trace.get()
+        if trace is not None and request_number is not None:
+            trace.begin(request_number, _request_kind.get())
+        try:
+            response = await client.post(
+                self.endpoint,
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                json=payload,
+            )
+        except asyncio.CancelledError:
+            if trace is not None:
+                trace.finish(status="timeout")
+            raise
+        except httpx.TimeoutException:
+            if trace is not None:
+                trace.finish(status="timeout")
+            raise
+        except httpx.RequestError:
+            if trace is not None:
+                trace.finish(status="connection_error")
+            raise
+        if trace is not None:
+            retry_after = self._retry_after_seconds(response)
+            trace.finish(
+                status=response.status_code,
+                retry_after_seconds=retry_after,
+                defer=response.is_success,
+            )
+        return response
 
     @staticmethod
     def _rejects_strict_schema(response: httpx.Response) -> bool:
@@ -390,7 +457,9 @@ class RetryingProvider:
         self.temperature = 0.0
 
     async def generate(self, request: AgentRequest) -> object:
-        return await self._retry(lambda: self._provider.generate(request), request.meta.deadline_ms)
+        return await self._retry(
+            lambda: self._provider.generate(request), request.meta.deadline_ms, "generate"
+        )
 
     async def repair(
         self, request: AgentRequest, invalid_output: object, validation_error: str
@@ -398,11 +467,13 @@ class RetryingProvider:
         return await self._retry(
             lambda: self._provider.repair(request, invalid_output, validation_error),
             request.meta.deadline_ms,
+            "repair",
         )
 
-    async def _retry(self, call: Callable[[], Awaitable[T]], deadline_ms: int) -> T:
+    async def _retry(self, call: Callable[[], Awaitable[T]], deadline_ms: int, kind: str) -> T:
         deadline = self._clock.monotonic() + deadline_ms / 1000
         for attempt in range(self._max_attempts):
+            kind_token = set_provider_request_kind(kind if attempt == 0 else "transport_retry")
             try:
                 return await call()
             except ProviderTransientError as exc:
@@ -415,6 +486,8 @@ class RetryingProvider:
                 if self._clock.monotonic() + delay >= deadline:
                     raise
                 await self._clock.sleep(delay)
+            finally:
+                reset_provider_request_kind(kind_token)
         raise AssertionError("Retry loop did not return")
 
 

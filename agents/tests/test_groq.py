@@ -131,6 +131,12 @@ def invoke(service: AgentService, request_payload: dict[str, Any]) -> dict[str, 
     return asyncio.run(service.invoke("detective", request_payload))
 
 
+def provider_log(path: Path) -> list[dict[str, Any]]:
+    lines = (path / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+    records = [json.loads(line) for line in lines]
+    return [record for record in records if "request_number" in record]
+
+
 def test_groq_success_sends_expected_request_and_uses_response_model(tmp_path: Path) -> None:
     service, _, requests, request_payload = service_for(
         lambda _request: completion_response(completion_content()), tmp_path
@@ -204,6 +210,14 @@ def test_rate_limit_retries_and_honors_retry_after(tmp_path: Path, retry_after: 
         assert clock.delays[0] >= float(retry_after)
     else:
         assert len(clock.delays) == 1
+    log = provider_log(tmp_path)
+    assert len(log) == 2
+    assert [entry["status"] for entry in log] == [429, 200]
+    assert [entry["kind"] for entry in log] == ["generate", "transport_retry"]
+    assert log[0]["retry_after_seconds"] == (
+        float(retry_after) if retry_after is not None else None
+    )
+    assert [entry["request_number"] for entry in log] == [1, 2]
 
 
 def test_rate_limit_retry_after_outside_deadline_is_not_retried(tmp_path: Path) -> None:
@@ -309,6 +323,9 @@ def test_http_timeout_past_deadline_returns_provider_timeout(tmp_path: Path) -> 
 
     assert result["error_code"] == "PROVIDER_TIMEOUT"
     assert len(requests) == 1
+    log = provider_log(tmp_path)
+    assert len(log) == 1
+    assert log[0]["status"] == "timeout"
 
 
 def test_connection_drop_after_send_is_uncertain_and_not_retried(tmp_path: Path) -> None:
@@ -330,6 +347,9 @@ def test_connection_drop_after_send_is_uncertain_and_not_retried(tmp_path: Path)
     assert second == first
     assert calls == 1
     assert len(requests) == 1
+    log = provider_log(tmp_path)
+    assert len(log) == 1
+    assert log[0]["status"] == "connection_error"
 
 
 def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
@@ -344,6 +364,12 @@ def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
     assert result["meta"]["repair_retry_used"] is True
     assert result["meta"]["provider_requests"] == 2
     assert len(requests) == 2
+    log = provider_log(tmp_path)
+    assert len(log) == 2
+    assert [entry["kind"] for entry in log] == ["generate", "repair"]
+    assert log[0]["validation_error_class"] == "json_decode"
+    assert "not json" not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+    assert API_KEY not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
     repair_messages = json.loads(requests[1].content)["messages"]
     assert repair_messages[-1]["role"] == "user"
     assert "previous output" in repair_messages[-1]["content"].lower()
@@ -369,6 +395,11 @@ def test_transport_retries_stop_at_provider_request_allowance(tmp_path: Path) ->
 
     assert result["error_code"] == "PROVIDER_REQUEST_CAP_REACHED"
     assert len(requests) == 2
+    log = provider_log(tmp_path)
+    assert len(log) == 2
+    assert [entry["status"] for entry in log] == [503, 503]
+    assert [entry["request_number"] for entry in log] == [1, 2]
+    assert [entry["kind"] for entry in log] == ["generate", "transport_retry"]
 
 
 def test_absent_allowance_defaults_to_six_provider_requests(tmp_path: Path) -> None:

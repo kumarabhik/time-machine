@@ -974,3 +974,22 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
   - `defense/DEFENSE_REPLAY_KEY_FROM_WORKER.json` — placeholder key `DEFENSE_REPLAY_KEY_FROM_WORKER`; `hand-authored`; demo fixture, no RES/live capture.
   - `prosecutor/PROSECUTOR_REPLAY_KEY_FROM_WORKER.json` — placeholder key `PROSECUTOR_REPLAY_KEY_FROM_WORKER`; `hand-authored`; demo fixture, no RES/live capture.
 - Counts: 10 recordings total; 8 `live-recorded`; 2 hand-authored placeholders. Inventory cross-checked against `KEYS.md` and `required-keys.txt`.
+
+### C-ERR-053 - C32 verification environment and import-order failures
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C32 provider request logging verification
+- Status: FIXED
+- Symptom: The default `bash.exe` is a WSL shim without `/bin/bash`; the first direct lint pass also flagged the new `asyncio` import order.
+- Error output: `execvpe(/bin/bash) failed: No such file or directory`; Ruff reported `I001` in `agents/src/agents/provider.py`.
+- Root cause: WSL is not installed in this environment and the import had been added below alphabetically later imports.
+- Fix: Use the installed Git Bash at `C:\Program Files\Git\bin\bash.exe`; Ruff organized imports.
+- Verification: `agents/scripts/check.sh` passed: 25 files formatted, Ruff checks passed, mypy strict passed for 14 files, pytest 98 passed, 0 failed.
+- Prevention: Invoke the repository check script with Git Bash on this Windows host.
+
+### C-RES-051 - C32 append-only provider request logging
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE
+- Evidence: Every MockTransport HTTP attempt in the live provider now gets one JSONL line in the existing `calls.jsonl`, with role, idempotency and replay keys, per-call request number, kind, HTTP status or `timeout`/`connection_error`, retry-after seconds, and latency. Successful responses are held until service validation so invalid content receives a safe class (`json_decode`, `schema`, `semantic`, or `unknown_evidence_id`). No prompt, response text, or API key is included. Existing gateway call records remain appended separately.
+- Verification: MockTransport tests assert 429 then 200 yields two records with retry-after handling; invalid JSON then repair logs `generate` + `repair` and the `json_decode` class; repeated 503 with allowance 2 logs exactly two requests then returns `PROVIDER_REQUEST_CAP_REACHED`; deadline cancellation and dropped connection log `timeout` and `connection_error`. Secret and invalid response text are absent from the log.
+- Check results: `agents/scripts/check.sh` via Git Bash: Ruff format 25 files; Ruff lint all checks passed; mypy strict 14 source files passed; pytest 98 passed, 0 failed.
+- Notes: C32 added assertions to existing MockTransport tests (rather than adding separate test cases); the agents suite count stayed at 98. HTTP logging uses the already installed `httpx`; no new dependency and no real provider call.
