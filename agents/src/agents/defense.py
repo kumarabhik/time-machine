@@ -64,5 +64,44 @@ def validate_defense_output(request: DefenseRequest, response: DefenseResponse) 
         raise UnknownEvidenceCitation("Defense rationale cites an unknown evidence ID.")
 
 
+def validate_defense_edit_searches(request: DefenseRequest, response: DefenseResponse) -> None:
+    """Check search fragments against supplied file text after applying earlier edits in order."""
+    current_files = {item.path: item.content for item in request.editable_files}
+    total = len(response.edits)
+    for index, edit in enumerate(response.edits, start=1):
+        content = current_files.get(edit.path)
+        if content is None:
+            continue
+        match_count, match_index = _count_overlapping(content, edit.search)
+        if match_count != 1:
+            reason = (
+                "search text not found" if match_count == 0 else "search text occurs more than once"
+            )
+            prefix = edit.search[:80]
+            raise DefenseEditSearchError(
+                f"edit {index} of {total}: {reason}; "
+                f"search prefix (first 80 characters): {prefix!r}"
+            )
+        current_files[edit.path] = (
+            content[:match_index] + edit.replace + content[match_index + len(edit.search) :]
+        )
+
+
+def _count_overlapping(content: str, search: str) -> tuple[int, int]:
+    first = -1
+    count = 0
+    offset = 0
+    while (index := content.find(search, offset)) >= 0:
+        if count == 0:
+            first = index
+        count += 1
+        offset = index + 1
+    return count, first
+
+
 class UnknownEvidenceCitation(SemanticOutputError):
     """Defense cited an evidence ID not included in its hypotheses."""
+
+
+class DefenseEditSearchError(SemanticOutputError):
+    """A search fragment cannot be applied exactly once to the supplied file text."""
