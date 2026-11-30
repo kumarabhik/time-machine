@@ -113,7 +113,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 | PD-26 | Prosecutor emits **declarative HTTP cases**, not code. Cases are validated against the contract, frozen per investigation, run 3×, with adequacy minimums (≥3 per branch, ≥6 total) | No untrusted generated code in v1; target can't move | Generated test code ([P2]) | §28.4, §32.8, §33.5 | Accepted |
 | PD-27 | **Sealed human-written holdouts** (≥5 per route), never shown to Defense | Prevents overfitting to visible cases | Visible-only suite (allowed only as a disclosed weaker policy) | §33.5 | Accepted |
 | PD-28 | Defense returns **search/replace edits**. The applier enforces an allowlist, applies atomically and records a tree hash. The replay-literal check is a warning (Go AST), not a verdict | LLM unified diffs often fail to apply | Unified diffs; literal check as a blocker | §32.5, §33.8 | Accepted |
-| PD-29 | Max 3 Defense attempts; global budget with atomic reservations (12 agent calls, 5-min investigation, 2 sandboxes) | Bounded cost and time | Per-step caps only | §13.3, §33.15 | Superseded by DEC-049 (investigation cap 8 min; rest unchanged) |
+| PD-29 | Max 3 Defense attempts; global budget with atomic reservations (12 agent calls, 5-min investigation, 2 sandboxes) | Bounded cost and time | Per-step caps only | §13.3, §33.15 | Superseded by DEC-049, then DEC-061 (investigation cap 12 min; rest unchanged) |
 | PD-30 | `LLM_MODE=live\|replay`, temperature 0, canonical replay key; a miss returns `RECORDED_RESPONSE_UNAVAILABLE`; recorded output always labeled | Deterministic demo without an API key | Prompt-hash or near-match replay | §32.6, §33.14 | Accepted |
 | PD-31 | Previous-commit counterfactual is in v1 (one factor changed per branch) | It's the product's namesake | Branching only in [P2] | §33.16 | Accepted |
 | PD-32 | Evidence ledger is an append-only table plus a certificate; verdicts link to ledger entries, not agent narrative | Auditability | Blockchain; narrative-only reports | §33.17 | Accepted |
@@ -2500,10 +2500,26 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
 
+### ERR-056 - The compile-error Docker test fails on the host because the host shell builds with BuildKit, which hides the compiler output under `--quiet`
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11, after a laptop restart)
+- **Area / Roadmap ID:** Sandbox build / J04, A-5, RQ-3 (ERR fix in the edge-case audit L2)
+- **Status:** OPEN (environment; the code fix needs the user's OK, see below)
+- **Symptom:** full backend suite, 34 packages ok, 1 failed:
+  ```text
+  --- FAIL: TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure (47.34s)
+      build_integration_test.go:88: the build error does not carry just the compiler's message: "the compile step failed without compiler output"
+  FAIL	timemachine/backend/internal/replayengine	519.525s
+  ```
+  It fails alone too (21 s), so it is not load.
+- **Root cause:** `sandbox.Docker.build` runs `docker build --quiet`. With BuildKit (the Docker Desktop 29.2.1 default) a failed step prints only `... did not complete successfully: exit code: 42`, with none of the step's output, so `classifyBuild` finds exit code 42 but no compiler line. The worker image sets `DOCKER_BUILDKIT=0` (`infrastructure/docker/backend/Dockerfile:32`, `dockerproxy/policy.go:34`), so the compose worker gets the compiler's message; this host shell does not set it. Reproduced by hand with a 3-line Go program and the same `RUN` form: BuildKit output had no `main.go:` line.
+- **Verification:** with `$env:DOCKER_BUILDKIT="0"` the test passes (31.8 s). Not caused by DEC-061 (that diff touches only the trial cap).
+- **Production impact:** none in compose. Any build run without `DOCKER_BUILDKIT=0` (host tests, a future deployment) would give the Defense "the compile step failed without compiler output" instead of the compiler error. The verdict stays GUILTY (fail closed).
+- **Proposed fix (not applied):** `sandbox.Docker` sets `DOCKER_BUILDKIT=0` on its own `docker build` command, so correctness does not depend on the caller's environment. Until then, run the backend suite with `DOCKER_BUILDKIT=0`.
+
 ### ERR-055 - The 8-minute investigation cap cannot fit two refund attempts on this laptop, so a GUILTY first attempt can never be followed by a verified second one
 - **Date / Day:** 2026-11-30 / calendar Day 6
 - **Area / Roadmap ID:** Budget / J09, S09 rule 5, DEC-049, G3
-- **Status:** OPEN (needs the user's decision on the cap)
+- **Status:** FIXED in code (DEC-061, cap 12 min; trial 225 passed, 0 failed; worker rebuilt, deploy checks green); a live run to reach attempt 2 is still to come
 - **Symptom:** RES-089: attempt 1 ended at 5 min 3 s of the 8-minute cap; its verify stage had taken 3 min 44 s; rule 5 estimated attempt 2 at 4 min 44 s against 2 min 57 s left, and refused it.
 - **Measured (this session):** before verification the investigation spends about 1 min 20 s (baseline 6 s, Detective, 3 experiments and the counterfactual about 45 s, Defense, Prosecutor). In verify, the 54 candidate runs average 3.5 s each over 2 slots (about 95 s) and the first case of each slot waits for the candidate image build: **c3 candidate builds measured at 61 s and 51 s** with a warm builder (c1 builds took 29 s, ERR-045), and the slot waited about 110 s in the live run. So an attempt costs about 2.5 to 3.7 min here, and two attempts plus the prelude need about 9 to 10 min.
 - **Why it matters:** the headline demo is GUILTY on the fake fix, then PROVEN on the second attempt. With an 8-minute cap the second attempt is refused every time on this machine.
@@ -3746,7 +3762,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Date / Day:** 2026-11-27 / calendar Day 3 (session 8)
 - **Category:** Scope / budget (changes PD-29 and design §33.15)
 - **Decided by:** user ("Raise cap to 8 minutes"), on Claude Code's measurement
-- **Status:** ACCEPTED
+- **Status:** Superseded by DEC-061 (12 minutes)
 - **Context:** S09 measured one full attempt (66 runs on 2 reused sandboxes) at about 150 s on the demo laptop: 174, 161, 153 and 148 s across n = 1 runs while tuning (n = 20 pending). That is down from about 200 s fresh per run, but the design's 64 s and 107 s estimates did not hold. The rest is `docker exec` latency with two slots on Docker Desktop and the 1.5 s post-swap quiet floor (DEC-048). The headline demo needs 2 attempts, which with baseline, counterfactual and agents is more than 300 s, so attempt 2 would end UNRESOLVED.
 - **Options considered:** raise the cap to 8 minutes; allow 3 sandboxes per investigation (unmeasured, more daemon load, ERR-037 risk); keep 5 minutes and measure on the L02 VM (G3 risk); shorten the quiet margin (about 10 s, not enough alone).
 - **Decision:** `TM_INVESTIGATION_TIMEOUT_SECONDS` defaults to **480** (worker and `.env.example`). Every verification rule is unchanged: 3 repeats, a fresh clone per case, 2 sandboxes, 12 provider requests, 3 attempts.
@@ -3882,6 +3898,17 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the edit stays, because the user approved it. The guard is not changed here. Next time, the agent asks the user to paste the change, or asks whether to use a shell edit, instead of choosing the shell route itself.
 - **Open question for the user:** should the guard accept an approval marker, or should the shell stay outside it? Not changed without an answer.
 - **Affects:** `demo/services/payment-service.yaml`, DEC-058, ERR-047, `scripts/kiro-hooks/guard-protected.sh` (unchanged)
+
+### DEC-061 - The investigation cap is 12 minutes (was 8)
+- **Date / Day:** 2026-11-30 / calendar Day 6
+- **Category:** Scope / budget (changes PD-29 and design 33.15; supersedes DEC-049)
+- **Decided by:** user ("Do 12 as it is your recomm"), on Kiro's recommendation in ERR-055
+- **Status:** ACCEPTED
+- **Context:** ERR-055 / RES-089: the prelude takes about 80 s and one refund attempt takes 2.5 to 3.7 min on the demo laptop (54 candidate runs on 2 slots plus a 51 to 61 s candidate build). Two attempts need about 9 to 10 min, so with 8 minutes rule 5 refused attempt 2 (estimate 4 min 44 s, 2 min 57 s left), and the GUILTY then PROVEN demo could not happen.
+- **Options considered:** (a) 12 minutes; (b) keep 8 and overlap the candidate build with the Prosecutor call (saves about 10 s, does not close a 1.5 to 2.5 min gap); (c) fewer cases or repeats (refused, weakens the evidence, 33.5).
+- **Decision:** TM_INVESTIGATION_TIMEOUT_SECONDS defaults to **720** in the worker, `trial.New` and `.env.example`. Rule 5 (DEC-056) stays, so an attempt that cannot finish is still refused. Every verification rule is unchanged: 3 repeats, a fresh clone per case, 2 sandboxes, 12 provider requests, 3 attempts. The trial test fixture pins 480 s, so the deadline and estimate tests keep their arithmetic and do not follow the production default.
+- **Consequence:** a full demo run can take up to 12 minutes of real time; the video shows it sped up with a visible label (Rule 5.10). Re-measure on the L02 VM before quoting a time.
+- **Affects:** PD-29, DEC-049, ERR-055, 33.15, 35.2, J09, S09, G3, L02, L05, `backend/cmd/worker/main.go`, `backend/internal/trial/deps.go`, `backend/internal/trial/hardening_test.go`, `backend/internal/trial/fixture_test.go`, `.env.example`
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 
 ### C-DEC-004 — Keep split-timeline evidence within generated ResultsBundle

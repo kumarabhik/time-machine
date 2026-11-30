@@ -713,7 +713,7 @@ func TestBudget_ADeadlineThatPassedIsABudgetStopWithNoCall(t *testing.T) {
 			fx.toVerify()
 		}
 		calls := len(fx.agents.Calls)
-		fx.now = fx.now.Add(8 * time.Minute) // started_at is 10 s before fixedNow; the default cap is 480 s (DEC-049)
+		fx.now = fx.now.Add(8 * time.Minute) // started_at is 10 s before fixedNow; the fixture's cap is 480 s (DEC-061)
 		fx.mustStage(stage)
 		if fx.status() != "UNRESOLVED" {
 			t.Errorf("%s: status = %s, want UNRESOLVED", stage, fx.status())

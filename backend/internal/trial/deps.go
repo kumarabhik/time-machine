@@ -89,7 +89,7 @@ type ReportingRunner interface {
 
 // Caps are the limits the trial enforces itself until J09 exists (R6.16).
 type Caps struct {
-	Investigation    time.Duration // from started_at; default 480 s (TM_INVESTIGATION_TIMEOUT_SECONDS, DEC-049)
+	Investigation    time.Duration // from started_at; default 720 s (TM_INVESTIGATION_TIMEOUT_SECONDS, DEC-061)
 	Sandboxes        int           // sandboxes one attempt runs on at once (S); default 2 (§33.15), used by the estimate (§35.2 rule 5)
 	ProviderRequests int           // agent provider requests per investigation; default 12 (§35.5, J09)
 }
@@ -133,7 +133,7 @@ func New(cfg Config) (*Deps, error) {
 		cfg.NewID = storage.NewID
 	}
 	if cfg.Caps.Investigation <= 0 {
-		cfg.Caps.Investigation = 480 * time.Second // DEC-049
+		cfg.Caps.Investigation = 720 * time.Second // DEC-061
 	}
 	if cfg.Caps.Sandboxes <= 0 {
 		cfg.Caps.Sandboxes = 2 // §33.15, caserun.DefaultSlots

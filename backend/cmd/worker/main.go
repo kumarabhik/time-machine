@@ -128,10 +128,11 @@ func run(log *slog.Logger) error {
 	}
 	// The trial (Kiro, J05) runs its cases on the S09 case runner: reused slots with a database
 	// swap per case, restart per case for stateful candidates (DEC-038, DEC-048). RQ-8.
-	// 8 minutes (DEC-049): two measured attempts of ~150 s plus baseline, counterfactual and agents.
-	timeout, err := strconv.Atoi(env("TM_INVESTIGATION_TIMEOUT_SECONDS", "480"))
+	// 12 minutes (DEC-061, ERR-055): the prelude (~80 s) plus two measured refund attempts of
+	// 2.5 to 3.7 min each did not fit in DEC-049's 8 minutes on the demo laptop.
+	timeout, err := strconv.Atoi(env("TM_INVESTIGATION_TIMEOUT_SECONDS", "720"))
 	if err != nil || timeout <= 0 {
-		return fmt.Errorf("TM_INVESTIGATION_TIMEOUT_SECONDS must be a positive integer: %q", env("TM_INVESTIGATION_TIMEOUT_SECONDS", "480"))
+		return fmt.Errorf("TM_INVESTIGATION_TIMEOUT_SECONDS must be a positive integer: %q", env("TM_INVESTIGATION_TIMEOUT_SECONDS", "720"))
 	}
 	trialStages, err := trial.New(trial.Config{
 		Pool: pool, Regs: regs, RepoRoot: root, Agents: agents,

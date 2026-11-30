@@ -366,6 +366,9 @@ func newFixtureWith(t *testing.T, tweak func(*manifest.Manifest)) *fixture {
 		Files: func(context.Context, string, string) (patch.Files, error) { return fx.files, nil },
 		Clock: func() time.Time { return fx.now },
 		NewID: storage.NewID,
+		// The deadline and estimate tests are written against a 480 s cap; pinned here so they do
+		// not depend on the production default (DEC-061).
+		Caps: Caps{Investigation: 480 * time.Second},
 	}
 	fx.build()
 	return fx

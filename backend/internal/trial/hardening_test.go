@@ -12,16 +12,16 @@ import (
 	"timemachine/backend/internal/judge"
 )
 
-// DEC-049: the investigation cap is 8 minutes. The worker always passes it; this is the default
-// for a caller that passes none.
-func TestNew_TheDefaultInvestigationCapIsEightMinutes(t *testing.T) {
+// DEC-061 (supersedes DEC-049): the investigation cap is 12 minutes. The worker always passes it;
+// this is the default for a caller that passes none.
+func TestNew_TheDefaultInvestigationCapIsTwelveMinutes(t *testing.T) {
 	cfg := Config{Pool: &pgxpool.Pool{}, Agents: &fakeAgents{}, RepoRoot: filepath.Join("..", "..", "..")}
 	d, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := d.cfg.Caps.Investigation; got != 480*time.Second {
-		t.Errorf("default investigation cap = %s, want 8m0s (DEC-049)", got)
+	if got := d.cfg.Caps.Investigation; got != 720*time.Second {
+		t.Errorf("default investigation cap = %s, want 12m0s (DEC-061)", got)
 	}
 	cfg.Caps.Investigation = 90 * time.Second
 	if d, err = New(cfg); err != nil {
