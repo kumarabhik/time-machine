@@ -2551,7 +2551,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 ### ERR-059 - Live Groq calls waste requests on strict-schema 400s and hit Groq's per-minute token limit, so a wait longer than the 60 s agent deadline ends the call
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
 - **Area / Roadmap ID:** Agents provider / A02, A07, D09, G3
-- **Status:** OPEN (needs Codex and a user decision)
+- **Status:** OPEN (fix 2 done: DEC-064, agent deadline 120 s; fixes 1 and 3 are Codex C34; the user stays on the free tier)
 - **Symptom:** RES-093's log: 3 of the Prosecutor's 6 requests returned HTTP 400, 2 returned 429 (retry-after 21 s and 42 s), and the call ended `PROVIDER_TIMEOUT` because the 42 s wait did not fit the 60 s deadline the worker sends (`cmd/worker/main.go`, `Deadline: 60 * time.Second`).
 - **What the code does (read, `agents/src/agents/provider.py`):** every request first sends `response_format` `json_schema` with `strict: true`. A 400 whose body mentions `schema`, `json_schema`, `response_format` or `strict` is re-sent once with `strict: false` (logged as `transport_retry`). The pattern 400 then retry repeats for each generate and repair, so the strict attempt costs one request each time for the Prosecutor. The Defense's schema is accepted in strict mode (its #1 was 200). This is inference from the code and the status sequence: the log does not record the 400 body's error code, so whether every 400 was a strict-schema refusal is not proven.
 - **Groq's documented limits** (console.groq.com/docs/rate-limits, read 2026-11-30): `openai/gpt-oss-120b` 30 requests per minute, 1K per day, **8K tokens per minute**, 200K per day; the page says these are base limits and the account's real limits are on its limits page. Our account's limits are not known to Kiro (it cannot log in). A Defense prompt with the editable files plus a Prosecutor prompt with the contract, both within a minute, plausibly pass 8K tokens, which would explain the 429s.
@@ -3998,6 +3998,15 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-064 - Stay on Groq's free tier; each agent call may take up to 120 s (was 60 s)
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
+- **Category:** Budget / agents (ERR-059, §33.15, §35.2)
+- **Decided by:** user ("I dont want to pay for it. You can raise the time"), with a screenshot of the Groq console
+- **Status:** ACCEPTED
+- **Context:** the account's limits for `openai/gpt-oss-120b` (Groq console, 2026-11-30): 30 requests per minute, 1,000 per day, **8,000 tokens per minute**, 200,000 per day. In RES-093 a 429 asked for a 42 s wait, which did not fit the worker's 60 s agent deadline.
+- **Decision:** no paid tier. The worker's agent deadline is `agentDeadline = 120 s` (`backend/cmd/worker/main.go`), which is also the contract's maximum for `deadline_ms`. The deadline is not part of any replay or idempotency key, so recordings are unaffected.
+- **Consequences:** a call can now wait out one rate-limit window. Rule 5 (DEC-056) adds the agent deadline to each attempt's estimate, so attempt 2 is now estimated about 60 s longer (run 4's numbers: 5 min 44 s instead of 4 min 44 s). Under the 12-minute cap it still fits when attempt 1 ends before about 6 min 15 s. 200,000 tokens a day allow only a few live runs a day, so live runs stay rare and user-approved.
+- **Affects:** `backend/cmd/worker/main.go`, `backend/cmd/worker/deadline_test.go`, ERR-059, D09, G3
 ### DEC-063 - Guest demo (L02 backend): one session per browser, guests run replay only, 3 runs per hour per session plus global limits, reset starts a new session
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
 - **Category:** Security / scope (§32.13, §33.15, risk 25, F-12, S29)

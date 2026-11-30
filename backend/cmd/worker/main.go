@@ -43,6 +43,11 @@ func main() {
 // run that recorded the responses (review F-7). docker-compose.yml gives the agents the same value.
 const defaultLLMModel = "openai/gpt-oss-120b"
 
+// agentDeadline bounds one agent call (DEC-064). Groq allows this account 8,000 tokens per minute
+// for openai/gpt-oss-120b, so a rate-limited call may be told to wait up to a minute; 120 s fits
+// one such wait plus the request. It is not part of any replay key.
+const agentDeadline = 120 * time.Second
+
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -127,7 +132,7 @@ func run(log *slog.Logger) error {
 			Model:          agentkey.Model{Name: env("LLM_MODEL", defaultLLMModel), MaxOutputTokens: 4000},
 			PromptVersions: prompts,
 			PolicyVersion:  "v3.1",
-			Deadline:       60 * time.Second,
+			Deadline:       agentDeadline,
 		},
 	}
 	// The trial (Kiro, J05) runs its cases on the S09 case runner: reused slots with a database
