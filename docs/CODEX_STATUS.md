@@ -993,3 +993,55 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Verification: MockTransport tests assert 429 then 200 yields two records with retry-after handling; invalid JSON then repair logs `generate` + `repair` and the `json_decode` class; repeated 503 with allowance 2 logs exactly two requests then returns `PROVIDER_REQUEST_CAP_REACHED`; deadline cancellation and dropped connection log `timeout` and `connection_error`. Secret and invalid response text are absent from the log.
 - Check results: `agents/scripts/check.sh` via Git Bash: Ruff format 25 files; Ruff lint all checks passed; mypy strict 14 source files passed; pytest 98 passed, 0 failed.
 - Notes: C32 added assertions to existing MockTransport tests (rather than adding separate test cases); the agents suite count stayed at 98. HTTP logging uses the already installed `httpx`; no new dependency and no real provider call.
+
+### C-ERR-054 - C30 budget attempt-estimate reason appeared as an opaque code
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 courtroom plain-English reason
+- Status: FIXED
+- Symptom: Live `inv_6a50669c6a20d219` ended UNRESOLVED with status reason `budget: attempt_estimate`; the Courtroom rendered it as `Reason code: budget: attempt_estimate`.
+- Fix: Added a plain-English mapping: the estimated time for another attempt did not fit within the remaining investigation budget.
+- Verification: Added a verdict-copy regression case; final frontend suite passes.
+- Prevention: Map the observed budget reason codes from real investigation events, not only fixture cases.
+
+### C-ERR-055 - C30 attempt-estimate test expected text different from the chosen wording
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 reason-copy regression
+- Status: FIXED
+- Symptom: After adding the mapping, the initial regex still expected `estimated remaining time exceeded the investigation budget` while the chosen copy stated another attempt did not fit.
+- Error output: focused test reported 1 failed, 8 passed; received `The estimated time for another attempt did not fit within the remaining investigation budget.`
+- Fix: Aligned the assertion with the intended plain-English wording. The focused reason/verdict tests then passed (15 passed, 0 failed).
+- Prevention: Assert the approved user-facing meaning rather than an unchosen synonym.
+
+### C-ERR-056 - Verdict screen linked to a certificate absent from a FAILED investigation
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 real-data verdict and certificate screen
+- Status: FIXED
+- Symptom: For `inv_5bcd16fe22e9e170`, `GET /report` has candidate verdict `NOT_EVALUATED` and no `certificate`; `GET /certificate.pdf` returns HTTP 404, but the screen always displayed an active PDF link.
+- Error output: test-first VerdictPage test failed because the no-certificate explanation was absent; live endpoint returned `404`.
+- Fix: Show the PDF link only when the API report contains a certificate; otherwise explain that none was issued.
+- Verification: Focused VerdictPage: 7 passed, 0 failed. Full frontend Vitest: 13 files, 86 passed, 0 failed; typecheck and ESLint passed. Rebuilt frontend served HTTP 200.
+- Prevention: Gate certificate actions on the API report's certificate data.
+
+### C-RES-052 - C30 checked all seven screens against three live investigations
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. No browser screen was viewed interactively: Computer Use reported `Browsers: Error: The browser access host is unavailable`. All screens were checked against real API responses and captured with headless Chrome (no added dependency).
+- Live investigation facts: `inv_6a50669c6a20d219` is UNRESOLVED while its deterministic report is GUILTY; it has 1 attempt, 6 holdouts (4 passed, 2 failed), and 33 persisted events. The courtroom now explains `budget: attempt_estimate` in plain English. The verdict shows GUILTY and all check states, including failed business-contract/adversarial/holdout checks. The failed-feedback detail now exposes the real `already_fully_refunded` status mismatch (observed 422, allowed 409); holdout-related text is filtered, leaving only aggregate counts.
+- `inv_5bcd16fe22e9e170` is FAILED / NOT_EVALUATED with 1 attempt and 14 events. Event provenance is Detective REPLAY (`recording.origin=live-recorded`, model `openai/gpt-oss-120b`) and Defense LIVE. Its report has no certificate; its PDF endpoint returned 404, now shown as no certificate issued rather than a broken link.
+- `inv_3aedb100ce35ab2d` is COMPLETED / UNPROVEN with 2 attempts, holdouts 7/7/0 (total/passed/failed), and 30 events.
+- Screen-by-screen: docket OK (4 live incidents); project timeline OK (100 returned items); feasibility OK (investigation + feasibility endpoints); courtroom OK (investigation + trial + all persisted event pages); split timeline OK (results endpoint); verdict/certificate OK with the absent-certificate handling above; counterfactual U07 OK (three timelines use the results endpoint's reported runs and missing values remain explicit).
+- API verification: 26 calls across all screens; 25 returned HTTP 200. The one HTTP 404 was the expected missing certificate for the FAILED/NOT_EVALUATED investigation above; the UI now handles that state explicitly.
+- Screenshots: 17 PNGs under `docs/screenshots/g3/` (docket and project timeline once each, plus feasibility, courtroom, split timeline, verdict and counterfactual for each of the three IDs). All are headless Chrome captures at 1440×1000. No interactive screens; screenshots only.
+- Verification: Frontend Vitest: 13 files, 86 passed, 0 failed; `npm run typecheck` passed; `npm run lint` passed. Focused VerdictPage: 7 passed, 0 failed. No Prettier run and no new dependency.
+- Verdict follow-up: For GUILTY, “Why this verdict” now leads with the API's latest non-holdout `feedback_for_defense` reason, then shows the API-reported fixture limitation below it. Retook all three verdict screenshots.
+- Verification after follow-up: Focused VerdictPage 7 passed, 0 failed; full frontend Vitest 13 files, 86 passed, 0 failed; typecheck and ESLint passed. The retaken screenshots are the three `*__verdict.png` files in the same 17-PNG set.
+- Notes: Rebuilt the compose frontend; it returned HTTP 200. Existing backend/API files were not changed. The screen check used curl.exe for endpoint evidence and the existing browser stack.
+
+### C-ERR-057 - C30 GUILTY report led with fixture limitation instead of API check feedback
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 verdict explanation
+- Status: FIXED
+- Symptom: On `inv_6a50669c6a20d219`, “Why this verdict” showed the synthetic historical-database limitation without the failing check's 422-versus-409 detail.
+- Error output: Test-first VerdictPage case failed because the “Why this verdict” region was absent for a GUILTY report.
+- Fix: Always show the reason for GUILTY. Lead with the latest non-holdout feedback from the API attempt; render any API-reported limitation below it.
+- Verification: Focused VerdictPage 7 passed, 0 failed; full frontend Vitest 13 files, 86 passed, 0 failed; typecheck and ESLint passed. Retook and visually checked all three verdict screenshots.
+- Prevention: For GUILTY, prefer a deterministic check explanation from API data over a synthetic-data limitation.

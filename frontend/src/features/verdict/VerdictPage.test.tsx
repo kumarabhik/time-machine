@@ -6,6 +6,24 @@ import { App } from '../../App'
 import { fixtureSource } from '../../api/source'
 
 describe('verdict report screen (U10)', () => {
+  it('does not link to a certificate when the API issued none', async () => {
+    const source = fixtureSource()
+    const report = await source.getReport('inv_not_evaluated')
+    report.dimensions.candidate_verdict = 'NOT_EVALUATED'
+    report.certificate = undefined
+
+    render(
+      <App
+        source={{ ...source, getReport: async () => report }}
+        initialPath="/investigations/inv_not_evaluated/verdict"
+      />,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Not judged yet' })).toBeInTheDocument()
+    expect(screen.getByText('No certificate was issued for this investigation.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /certificate\.pdf/i })).not.toBeInTheDocument()
+  })
+
   it('explains an UNPROVEN result from an adversarial suite error in the report', async () => {
     const source = fixtureSource()
     const report = await source.getReport('inv_unproven')
@@ -65,6 +83,7 @@ describe('verdict report screen (U10)', () => {
     const report = await source.getReport('inv_guilty')
     report.dimensions.candidate_verdict = 'GUILTY'
     report.production_deployment = 'not performed'
+    report.limitations = ['Synthetic fixture used for historical database state.']
     report.certificate = {
       verdict: 'GUILTY',
       forbidden_edits: ['contracts/business/payments.yaml'],
@@ -82,7 +101,23 @@ describe('verdict report screen (U10)', () => {
     }
     const trial = {
       investigation_id: 'inv_guilty',
-      attempts: [{ attempt_number: 1, patch_id: 'patch-1', verdict: { literal_warnings: ['hardcoded status'] } }],
+      attempts: [{
+        attempt_number: 1,
+        patch_id: 'patch-1',
+        verdict: {
+          literal_warnings: ['hardcoded status'],
+          checks: {
+            business_contract: {
+              state: 'FAIL',
+              detail: 'status 422 is not allowed by already_fully_refunded; expected 409',
+            },
+          },
+          feedback_for_defense: [
+            'R0: status 422 is not allowed by rule already_fully_refunded (allowed [409])',
+            'holdout failed',
+          ],
+        },
+      }],
       prosecutor_cases: [
         { case_id: 'P004', status: 'rejected' as const, reject_reason: 'Case did not satisfy contract rule C-2.' },
       ],
@@ -96,7 +131,18 @@ describe('verdict report screen (U10)', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'Guilty' })).toBeInTheDocument()
+    const whyVerdict = await screen.findByRole('region', { name: 'Why this verdict' })
+    expect(whyVerdict).toHaveTextContent(
+      'R0: status 422 is not allowed by rule already_fully_refunded (allowed [409])',
+    )
+    expect(whyVerdict).toHaveTextContent('Reported limitation: Synthetic fixture used for historical database state.')
+    expect(whyVerdict.textContent?.indexOf('R0:')).toBeLessThan(
+      whyVerdict.textContent?.indexOf('Reported limitation:') ?? Number.POSITIVE_INFINITY,
+    )
     expect(screen.getByText('business_contract')).toBeInTheDocument()
+    expect(screen.getByText('status 422 is not allowed by already_fully_refunded; expected 409')).toBeInTheDocument()
+    expect(screen.getAllByText(/status 422 is not allowed by rule already_fully_refunded \(allowed \[409\]\)/)).toHaveLength(2)
+    expect(screen.queryByText('holdout failed')).not.toBeInTheDocument()
     expect(screen.getByText('FAIL')).toBeInTheDocument()
     expect(screen.getByText('P004')).toBeInTheDocument()
     expect(screen.getByText('Case did not satisfy contract rule C-2.')).toBeInTheDocument()

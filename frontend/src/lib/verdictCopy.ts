@@ -53,6 +53,7 @@ export type RecordingOrigin = 'live-recorded' | 'hand-authored'
 
 const knownReasonCopy: Record<string, string> = {
   'budget: investigation_deadline': 'The time budget ran out before the next attempt could be verified.',
+  'budget: attempt_estimate': 'The estimated time for another attempt did not fit within the remaining investigation budget.',
   RECORDED_RESPONSE_UNAVAILABLE: 'No recording exists for this exact call in replay mode.',
   'adversarial_suite ERROR': 'Adversarial cases could not run, so the Judge failed closed with an error.',
   'adversarial_suite: ERROR': 'Adversarial cases could not run, so the Judge failed closed with an error.',
