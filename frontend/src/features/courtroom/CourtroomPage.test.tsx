@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 
+import { createApiClient } from '../../api/client'
 import type { DataSource, EventStreamListener, InvestigationEvent } from '../../api/source'
-import { fixtureSource } from '../../api/source'
+import { fixtureSource, liveSource } from '../../api/source'
 import { App } from '../../App'
 
 function testEvent(
@@ -89,6 +90,29 @@ const realInvestigationEvents: InvestigationEvent[] = [
 ]
 
 describe('Courtroom U04', () => {
+  it('explains an ended investigation from its recorded failure reason', async () => {
+    const source: DataSource = {
+      ...fixtureSource(),
+      getInvestigation: async (id) => ({
+        ...(await fixtureSource().getInvestigation(id)),
+        state: 'UNRESOLVED',
+        failure_reason: 'budget: investigation_deadline',
+      }),
+      watchInvestigationEvents: (_id, listener) => {
+        listener.onEvent(testEvent(1, 'status', {
+          from: 'VALIDATING', to: 'UNRESOLVED', investigation_status: 'UNRESOLVED',
+          reason: 'budget: investigation_deadline',
+        }))
+        return () => undefined
+      },
+    }
+    render(<App source={source} initialPath="/investigations/inv-reason/courtroom" />)
+
+    expect(await screen.findByRole('region', { name: 'Why the investigation ended' })).toHaveTextContent(
+      'The time budget ran out before the next attempt could be verified.',
+    )
+  })
+
   it('renders the six real events returned by the backend for investigation inv_7bafe8c487dec178', async () => {
     const source = sourceWithWatch((_id, listener) => {
       listener.onState('connected')
@@ -316,4 +340,79 @@ describe('Courtroom U04', () => {
       'href', '/investigations/inv-nav/counterfactual',
     )
   })
+
+  it.each(['COMPLETED', 'UNRESOLVED', 'INCONCLUSIVE', 'FAILED'] as const)(
+    'restores durable trial events once and stops reconnecting after %s', async (terminalStatus) => {
+      const persisted: InvestigationEvent[] = [
+        testEvent(1, 'status', { from: 'ANALYZING', to: 'GENERATING_PATCH' }),
+        testEvent(2, 'agent_message', { role: 'defense', message: 'Patch review started.' }),
+      ]
+      const patch = testEvent(3, 'patch', { attempt: 1, status: 'APPLIED' })
+      const terminal = testEvent(4, 'status', {
+        from: 'VALIDATING', to: terminalStatus, investigation_status: terminalStatus,
+      })
+      const requests: Array<{ url: URL; headers: Headers }> = []
+      const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
+        const request = input instanceof Request ? input : undefined
+        const url = new URL(request?.url ?? String(input), 'http://api.test')
+        const headers = new Headers(request?.headers ?? init?.headers)
+        requests.push({ url, headers })
+        if (url.pathname.endsWith('/trial')) {
+          return Response.json({ investigation_id: 'inv-refresh', attempts: [], prosecutor_cases: [] })
+        }
+        if (url.pathname === '/api/v1/investigations/inv-refresh') {
+          return Response.json({
+            id: 'inv-refresh',
+            incident_id: 'inc-refresh',
+            state: 'GENERATING_PATCH',
+            dimensions: {
+              investigation_status: 'RUNNING',
+              reproduction_status: 'MATCHED',
+              replay_fidelity: 'HIGH',
+              candidate_verdict: 'UNPROVEN',
+              causal_confidence: 'NONE',
+              infrastructure_status: 'HEALTHY',
+              human_decision: 'PENDING',
+            },
+            version: 7,
+            created_at: '2026-11-30T10:00:00Z',
+          })
+        }
+        if (url.searchParams.has('after')) {
+          return Response.json({ items: persisted })
+        }
+        return new Response(
+          `id: 3\ndata: ${JSON.stringify(patch)}\n\nid: 4\ndata: ${JSON.stringify(terminal)}\n\n`,
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+        )
+      })
+      const source = liveSource(
+        createApiClient('dev-admin-token', fetchImpl, 'http://api.test/api/v1'),
+        { token: 'dev-admin-token', fetchImpl, eventBaseUrl: 'http://api.test/api/v1' },
+      )
+      const path = '/investigations/inv-refresh/courtroom'
+
+      for (let mount = 0; mount < 2; mount += 1) {
+        const page = render(<App source={source} initialPath={path} />)
+        const log = await screen.findByRole('log', { name: 'Trial event log' })
+        await waitFor(() => expect(within(log).getAllByRole('listitem')).toHaveLength(4))
+        expect(within(log).getAllByRole('listitem').map((item) => item.textContent?.match(/^#(\d+)/)?.[1]))
+          .toEqual(['1', '2', '3', '4'])
+        expect(within(log).getByText('Patch review started.')).toBeInTheDocument()
+        expect(screen.getByRole('listitem', { name: 'Defense Active stage' })).toHaveAttribute('aria-current', 'step')
+
+        const investigationRequest = requests.find(({ url }) => url.pathname === '/api/v1/investigations/inv-refresh')
+        expect(investigationRequest?.headers.get('Authorization')).toBe('Bearer dev-admin-token')
+        const pollRequest = requests.find(({ url }) => url.searchParams.has('after'))
+        expect(pollRequest?.url.searchParams.get('after')).toBe('0')
+        const streamRequests = requests.filter(({ url }) => !url.searchParams.has('after') && url.pathname.endsWith('/events'))
+        expect(streamRequests.at(-1)?.headers.get('Last-Event-ID')).toBe('2')
+
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        expect(requests.filter(({ url }) => !url.searchParams.has('after') && url.pathname.endsWith('/events')))
+          .toHaveLength(mount + 1)
+        page.unmount()
+      }
+    },
+  )
 })

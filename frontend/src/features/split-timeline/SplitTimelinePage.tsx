@@ -5,6 +5,8 @@ import type { ResultsBundle } from '../../api/source'
 import { useAsync } from '../../api/useAsync'
 import { Empty, ErrorState, Loading } from '../../components/States'
 import { shortSha } from '../../lib/format'
+import { HoldoutSummary, RunEvidence } from '../counterfactual/RunEvidence'
+import { isHoldoutOnlyRun } from '../counterfactual/runEvidenceUtils'
 import '../counterfactual/courtroom.css'
 
 const runTypes = [
@@ -30,15 +32,14 @@ export function SplitTimelinePage() {
           Original and patched runs
         </h1>
         <p className="max-w-3xl text-sm text-parchment-dim">
-          Compare trusted replay observations for the baseline and candidate. The API currently does not
-          report a fixture digest, row diff, or mock-call trace, so this view identifies those gaps instead
-          of inferring them from other observations.
+          Compare trusted replay observations for the baseline and candidate. Fixture digests, row changes,
+          mock recorder counts, steps, and host measurements appear only when the results API reports them.
         </p>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2" role="group" aria-label="Original and patched runs">
         {runTypes.map((timeline) => {
-          const runs = state.data.runs.filter((run) => run.run_type === timeline.type)
+          const runs = state.data.runs.filter((run) => run.run_type === timeline.type && !isHoldoutOnlyRun(run))
           return (
             <section
               key={timeline.type}
@@ -53,7 +54,7 @@ export function SplitTimelinePage() {
               </header>
               {runs.length === 0 ? (
                 <p className="rounded border border-parchment-dim/40 p-3 text-sm" role="status">
-                  No {timeline.title.toLowerCase()} is recorded.
+                  No non-holdout {timeline.title.toLowerCase()} details are available.
                 </p>
               ) : (
                 runs.map((run) => <RunCard key={run.id} run={run} />)
@@ -63,9 +64,11 @@ export function SplitTimelinePage() {
         })}
       </div>
 
+      <HoldoutSummary runs={state.data.runs} />
+
       <p className="courtroom-panel p-4 text-sm" role="note">
-        The service runs both timelines under the same fixture design. This response does not expose a
-        fixture identifier, so equality cannot be independently confirmed in this screen.
+        A matching fixture digest is shown as returned for each run. Missing digests and null observations
+        remain explicitly unreported.
       </p>
       <Link className="text-sm text-candle underline underline-offset-4" to={`/investigations/${id}/verdict`}>
         Read the case report
@@ -99,13 +102,11 @@ function RunCard({ run }: { run: ResultsBundle['runs'][number] }) {
         <EvidenceList title="Trusted outcome signature differences" values={run.outcome?.signature_diff ?? []} />
         <EvidenceList
           title="Case failures"
-          values={run.executions?.flatMap((execution) => execution.failures ?? []) ?? []}
+          values={run.executions?.filter((execution) => execution.suite !== 'holdout')
+            .flatMap((execution) => execution.failures ?? []) ?? []}
         />
       </dl>
-      <div className="mt-4 grid gap-3 border-t border-parchment-dim/20 pt-3 sm:grid-cols-2">
-        <UnavailableEvidence label="Row diff" />
-        <UnavailableEvidence label="Mock calls" />
-      </div>
+      <RunEvidence run={run} />
     </article>
   )
 }
@@ -124,14 +125,5 @@ function EvidenceList({ title, values }: { title: string; values: string[] }) {
         )}
       </dd>
     </div>
-  )
-}
-
-function UnavailableEvidence({ label }: { label: string }) {
-  return (
-    <section aria-label={label}>
-      <h3 className="text-xs text-parchment-dim">{label}</h3>
-      <p role="status" className="mt-1 text-sm">Not included in the current results response.</p>
-    </section>
   )
 }

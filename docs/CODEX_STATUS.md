@@ -877,3 +877,64 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Evidence: Hash regression tests pin Prosecutor v1 (`914adeac71c19413ba7b1ec9f18c79f7f8d79076e753adab1235afce591e826d`) and v2 (`be01f6d7b72d091ccc8f74d718b6999783459f4d831103aef1eb78e8f1c8138e`). Fake-provider tests cover v3 version acceptance and v2/v3 replay-key isolation. Four RES-085 recordings were copied unchanged, all `origin=live-recorded`, model `openai/gpt-oss-120b`, and registered by their supplied keys.
 - Evidence: `bash agents/scripts/check.sh` could not start because the Windows WSL shim reported `/bin/bash` missing. Its constituent commands passed directly: Ruff format (25 files already formatted), Ruff lint (all checks passed), mypy strict (14 source files), and pytest (91 passed, 0 failed). Focused tests: 15 passed, 0 failed.
 - Notes: Backend route setup is not currently sent in the Prosecutor request; exact requested field is optional `route_setup`, reflecting registered route `setup.steps` and `setup.path_params`. No push or merge into main.
+### C-ERR-050 - Courtroom refresh omitted durable events before resuming the live stream
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C24 courtroom refresh / SSE recovery
+- Status: FIXED
+- Symptom: Test-first refresh coverage received only the two events sent by SSE; persisted events were not fetched, the investigation snapshot was not requested, and the stream did not resume from the persisted cursor.
+- Error output: `expected [1, 2] to deeply equal [1, 2, 3]`; courtroom cases expected 4 event rows but got 2.
+- Root cause: The live transport opened SSE immediately with no initial `GET /events?after=N` bootstrap, and CourtroomPage never fetched `GET /investigations/{id}`.
+- Fix: Fetch the investigation snapshot, load persisted events from sequence 0 (paging full 500-event pages), deduplicate and order by sequence, then connect SSE with `Last-Event-ID` at the last persisted sequence.
+- Verification: Focused event transport and courtroom Vitest: 2 files, 27 passed, 0 failed. Full frontend Vitest: 12 files, 70 passed, 0 failed; typecheck and ESLint passed.
+- Prevention: Keep the refresh/remount test against API-shaped snapshot, poll and SSE responses, including terminal statuses.
+
+### C-RES-044 - C24 courtroom restores durable event history after refresh
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE
+- Evidence: On two successive mounts, each persisted and streamed event rendered once, in sequence order; the active stage was Defense. API-shaped calls covered GET investigation, GET events?after=0 and SSE Last-Event-ID: 2. COMPLETED, UNRESOLVED, INCONCLUSIVE and FAILED stopped reconnecting.
+- Evidence: Focused Vitest: 2 files, 27 passed, 0 failed. Full frontend Vitest: 12 files, 70 passed, 0 failed. `npm run typecheck` and `npm run lint` passed.
+- Notes: The SSE reconnect continues to use the backend's persisted sequence cursor. No generated schema or backend files were changed.
+
+### C-RES-045 - C25 timeline pages display live run evidence and aggregate holdouts
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: Frontend display fixes complete; requested end-to-end investigation creation could not be completed in this environment.
+- Evidence: Added tests using API-shaped results payloads. They verify run identifiers, image and fixture digests, duration, steps, database changes, mock recorder counts and integrity, host metrics, and that holdout output is aggregate counts only. Focused Vitest: 2 files, 6 passed, 0 failed. Full frontend Vitest: 12 files, 72 passed, 0 failed; typecheck and ESLint passed.
+- Live API review: `inv_dcef610c5d87b04f` currently reports UNRESOLVED / GUILTY (59 results runs); `inv_3aedb100ce35ab2d` currently reports COMPLETED / UNPROVEN (56 runs). For both IDs, `/results`, `/trial`, `/patches`, and `/report` returned HTTP 200; patches returned 2 items, and reports returned 19 and 14 ledger entries. Saved live-backed branch UI screenshots in `docs/screenshots/c25/`.
+- Limitation: `bash tests/deploy/e2e_cases.sh 1` failed before creating a new completed investigation: `FileNotFoundError: [Errno 2] No such file or directory: 'var/repos/payment-service.commits.json'`; script result was 0 passed, 1 failed. No investigation from this script was available as a third verification case.
+- Notes: Live state differs from the prompt's snapshot: the supplied zero-installments investigation is currently COMPLETED while its report verdict is UNPROVEN. The app's existing live page at port 15173 still served the pre-fix UI; screenshots were captured from this branch's local UI on port 15174 with live API mode enabled. No API fields were inferred.
+
+### C-ERR-051 - C25 completed-investigation setup script lacked its payment fixture repository
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C25 live investigation verification
+- Status: BLOCKED BY MISSING LOCAL FIXTURE INPUT
+- Symptom: `bash tests/deploy/e2e_cases.sh 1` could not create the requested completed test investigation.
+- Error output: `FileNotFoundError: [Errno 2] No such file or directory: 'var/repos/payment-service.commits.json'`; final script summary: `0 passed, 1 failed`.
+- Root cause: The script's required local repository metadata file is absent from this checkout.
+- Fix: None; the absent fixture is outside the authorized frontend paths and no substitute investigation was fabricated.
+- Verification: Confirmed both supplied investigation IDs and their live `/results`, `/trial`, `/patches`, and `/report` endpoints returned HTTP 200. Full frontend Vitest: 12 files, 72 passed, 0 failed; typecheck and lint passed.
+- Prevention: Provide the payment-service repository fixture before rerunning this deployment case.
+
+### C-RES-046 - C26 terminal outcomes explain their reported reasons
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE
+- Evidence: The courtroom explains terminal UNRESOLVED, FAILED, and INCONCLUSIVE investigations from the investigation failure reason or latest status event. The verdict page explains UNPROVEN and other terminal outcomes from the investigation failure reason, failed contract checks, or report limitations. Known codes include `budget: investigation_deadline`, `RECORDED_RESPONSE_UNAVAILABLE`, and `adversarial_suite ERROR`; unknown codes are shown verbatim under a neutral `Reason code` label. Status presentation retains its icon and word.
+- Verification: Mapping tests cover all three known codes and unknown-code fallback; courtroom and verdict integration tests cover deadline and adversarial-suite explanations. Focused Vitest: 3 files, 34 passed, 0 failed. Full frontend Vitest: 12 files, 78 passed, 0 failed; typecheck and ESLint passed.
+- Notes: Reasons are rendered only from the investigation, event, report, or check data. If the API provides no reason, the UI says so rather than fabricating one.
+
+## Requests to Kiro
+
+- Please add `GET /api/v1/demo/status` with these exact JSON fields: `mode` (`"replay" | "live"`), `guest` (boolean), `rate_limit_per_minute` (integer), and `kill_switch` (boolean). The frontend needs these values to identify guest replay mode and display the active rate limit and kill-switch state. No contract or generated schema files were changed for this request.
+
+### C-RES-047 - C27 guest demo controls and API error states
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: UI implemented with a clearly labeled fixture preview; live demo status is consumed when the requested endpoint is available.
+- Evidence: Docket shows a persistent `Guest demo, REPLAY mode, answers are recorded` banner for fixture preview and displays mode, guest status, rate limit, and kill switch when the live endpoint returns the requested fields. Reset calls `POST /api/v1/demo/session/reset`; HTTP 501 shows an unavailable-yet message and reloads docket incidents. Investigation start errors show the Retry-After header for HTTP 429 and a kill-switch message for HTTP 503.
+- Verification: Focused source and docket Vitest: 2 files, 12 passed, 0 failed. Full frontend Vitest: 13 files, 84 passed, 0 failed; typecheck and ESLint passed.
+- Notes: The live demo-status endpoint is not present in the current backend; the UI states that guest/mode data is not available instead of guessing. The request above is pending Kiro. `contracts/` and `frontend/src/api/schema.d.ts` were not edited.
+
+### C-RES-048 - C28 agents and frontend images build for linux/arm64
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: Both requested images built successfully for `linux/arm64` with Docker Buildx and were loaded locally.
+- Evidence: `docker buildx inspect --bootstrap` reported `linux/arm64` support. `docker buildx build --platform linux/arm64 --load -f agents/Dockerfile -t time-machine-agents:arm64-check .` completed and produced the image manifest. `docker buildx build --platform linux/arm64 --load -f infrastructure/docker/frontend/Dockerfile -t time-machine-frontend:arm64-check .` also completed and produced the image manifest.
+- Verification: Final checks: agents Ruff format (25 files), Ruff lint, mypy strict (14 source files), pytest (91 passed, 0 failed); frontend typecheck and ESLint passed, Vitest (13 files, 84 passed, 0 failed); MCP (4 passed, 0 failed); Node SDK (2 passed, 0 failed); Python SDK (2 passed, 0 failed).
+- Notes: No Dockerfile change was needed. The frontend image's Dockerfile is `infrastructure/docker/frontend/Dockerfile`, outside the authorized edit paths, and was left unchanged.

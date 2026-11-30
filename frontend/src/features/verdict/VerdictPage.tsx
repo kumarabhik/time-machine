@@ -5,7 +5,7 @@ import type { Trial } from '../../api/source'
 import { useAsync } from '../../api/useAsync'
 import { ProvenanceLegend } from '../../components/ProvenanceBadge'
 import { ErrorState, Loading } from '../../components/States'
-import { verdictCopy } from '../../lib/verdictCopy'
+import { plainEnglishReason, verdictCopy } from '../../lib/verdictCopy'
 import './courtroom.css'
 
 const dimensionLabels = [
@@ -24,6 +24,7 @@ export function VerdictPage() {
   const source = useDataSource()
   const reportState = useAsync(() => source.getReport(id), [source, id])
   const trialState = useAsync(() => source.getTrial(id), [source, id])
+  const investigationState = useAsync(() => source.getInvestigation(id), [source, id])
 
   if (reportState.status === 'loading') return <Loading what="case report" />
   if (reportState.status === 'error') return <ErrorState error={reportState.error} />
@@ -38,6 +39,16 @@ export function VerdictPage() {
   const forbiddenEdits = stringArray(certificate?.forbidden_edits)
   const literalWarnings = trial ? latestLiteralWarnings(trial) : undefined
   const repeatPolicy = asRecord(certificate?.repeat_policy)
+  const investigationReason = investigationState.status === 'ready'
+    && typeof investigationState.data.failure_reason === 'string'
+    ? investigationState.data.failure_reason
+    : undefined
+  const failedCheck = Object.entries(contractChecks ?? {}).find(([, value]) => value === 'ERROR' || value === 'FAIL')
+  const verdictReason = investigationReason
+    ?? (verdict === 'UNPROVEN' && failedCheck ? `${failedCheck[0]} ${String(failedCheck[1])}` : undefined)
+  const showWhy = ['UNRESOLVED', 'FAILED', 'INCONCLUSIVE'].includes(
+    investigationState.status === 'ready' ? investigationState.data.state : '',
+  ) || verdict === 'UNPROVEN'
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="verdict-title">
@@ -52,6 +63,19 @@ export function VerdictPage() {
           </div>
         </div>
       </header>
+
+      {showWhy && (
+        <section className="courtroom-panel p-4" aria-label="Why this verdict">
+          <h2 className="courtroom-heading text-xl">Why this verdict</h2>
+          <p className="mt-2 text-sm">
+            {verdictReason
+              ? plainEnglishReason(verdictReason)
+              : report.limitations?.[0]
+                ? `Reported limitation: ${report.limitations[0]}`
+                : 'The API report does not include a specific reason code or limitation.'}
+          </p>
+        </section>
+      )}
 
       {report.scope_statement && (
         <section className="courtroom-panel p-4" aria-labelledby="scope-title">

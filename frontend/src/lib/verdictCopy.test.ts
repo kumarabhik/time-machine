@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { provenanceLabel, verdictCopy } from './verdictCopy'
+import { plainEnglishReason, provenanceLabel, verdictCopy } from './verdictCopy'
 
 describe('verdict copy', () => {
   it('covers every verdict code with an icon, a headline and one sentence', () => {
@@ -15,6 +15,20 @@ describe('verdict copy', () => {
     expect(verdictCopy.UNPROVEN.meaning).toMatch(/no claim either way/i)
     expect(verdictCopy.MITIGATED.headline).toMatch(/cause unconfirmed/i)
     expect(verdictCopy.GUILTY.meaning).toMatch(/must not ship/i)
+  })
+})
+
+describe('plain-English investigation reasons', () => {
+  it.each([
+    ['budget: investigation_deadline', /time budget ran out before the next attempt could be verified/i],
+    ['RECORDED_RESPONSE_UNAVAILABLE', /no recording exists for this exact call in replay mode/i],
+    ['adversarial_suite ERROR', /adversarial cases could not run.*judge failed closed/i],
+  ])('explains known reason %s', (code, explanation) => {
+    expect(plainEnglishReason(code)).toMatch(explanation)
+  })
+
+  it('shows unknown reason codes verbatim with a neutral label', () => {
+    expect(plainEnglishReason('backend_new_reason')).toBe('Reason code: backend_new_reason')
   })
 })
 

@@ -6,6 +6,23 @@ import { App } from '../../App'
 import { fixtureSource } from '../../api/source'
 
 describe('verdict report screen (U10)', () => {
+  it('explains an UNPROVEN result from an adversarial suite error in the report', async () => {
+    const source = fixtureSource()
+    const report = await source.getReport('inv_unproven')
+    report.dimensions.candidate_verdict = 'UNPROVEN'
+    report.certificate = { verdict: 'UNPROVEN', contract_checks: { adversarial_suite: 'ERROR' } }
+    render(
+      <App
+        source={{ ...source, getReport: async () => report }}
+        initialPath="/investigations/inv_unproven/verdict"
+      />,
+    )
+
+    expect(await screen.findByRole('region', { name: 'Why this verdict' })).toHaveTextContent(
+      'Adversarial cases could not run, so the Judge failed closed with an error.',
+    )
+  })
+
   it('uses plain-English copy and does not turn a fixture into a success claim', async () => {
     render(<App source={fixtureSource()} initialPath="/investigations/inv_fixture_zero_installments/verdict" />)
 
