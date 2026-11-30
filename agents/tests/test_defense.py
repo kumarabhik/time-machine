@@ -178,7 +178,7 @@ def test_defense_v2_prompt_is_versioned_and_v1_is_unchanged() -> None:
         hashlib.sha256(v1).hexdigest()
         == "1bda60ed1a1dff238dbaf59b1b50a91958b3308c97f709c7717731cb904afaf5"
     )
-    assert v2.startswith(v1)
+    assert v2.startswith(v1.replace(b"# Defense prompt v1", b"# Defense prompt v2", 1))
     rules = v2[len(v1) :].decode("utf-8").lower()
     assert "one line" in rules and "never search a multi-line" in rules
     assert "exactly once" in rules and "edits are applied in order" in rules
