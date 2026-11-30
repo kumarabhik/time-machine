@@ -60,6 +60,11 @@ class GatewayLogger:
         retry_after_seconds: float | None,
         latency_ms: int,
         validation_error_class: str | None = None,
+        provider_error_code: str | None = None,
+        provider_error_type: str | None = None,
+        rate_limit_limit_tokens: int | float | None = None,
+        rate_limit_remaining_tokens: int | float | None = None,
+        rate_limit_reset_tokens: int | float | None = None,
     ) -> None:
         record = {
             "idempotency_key": idempotency_key,
@@ -70,6 +75,11 @@ class GatewayLogger:
             "status": status,
             "retry_after_seconds": retry_after_seconds,
             "latency_ms": latency_ms,
+            "provider_error_code": provider_error_code,
+            "provider_error_type": provider_error_type,
+            "rate_limit_limit_tokens": rate_limit_limit_tokens,
+            "rate_limit_remaining_tokens": rate_limit_remaining_tokens,
+            "rate_limit_reset_tokens": rate_limit_reset_tokens,
         }
         if validation_error_class is not None:
             record["validation_error_class"] = validation_error_class
@@ -112,6 +122,11 @@ class ProviderRequestTrace:
         status: int | str,
         retry_after_seconds: float | None = None,
         validation_error_class: str | None = None,
+        provider_error_code: str | None = None,
+        provider_error_type: str | None = None,
+        rate_limit_limit_tokens: int | float | None = None,
+        rate_limit_remaining_tokens: int | float | None = None,
+        rate_limit_reset_tokens: int | float | None = None,
         defer: bool = False,
     ) -> None:
         if self._pending is None:
@@ -121,6 +136,11 @@ class ProviderRequestTrace:
                 "status": status,
                 "retry_after_seconds": retry_after_seconds,
                 "validation_error_class": validation_error_class,
+                "provider_error_code": provider_error_code,
+                "provider_error_type": provider_error_type,
+                "rate_limit_limit_tokens": rate_limit_limit_tokens,
+                "rate_limit_remaining_tokens": rate_limit_remaining_tokens,
+                "rate_limit_reset_tokens": rate_limit_reset_tokens,
                 "latency_ms": max(
                     0, round((time.perf_counter() - self._pending["started"]) * 1000)
                 ),
@@ -150,5 +170,10 @@ class ProviderRequestTrace:
             retry_after_seconds=record["retry_after_seconds"],
             latency_ms=record["latency_ms"],
             validation_error_class=record["validation_error_class"],
+            provider_error_code=record["provider_error_code"],
+            provider_error_type=record["provider_error_type"],
+            rate_limit_limit_tokens=record["rate_limit_limit_tokens"],
+            rate_limit_remaining_tokens=record["rate_limit_remaining_tokens"],
+            rate_limit_reset_tokens=record["rate_limit_reset_tokens"],
         )
         self._pending = None

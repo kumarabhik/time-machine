@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { FeasibilityReport } from '../../api/client'
 import { createApiClient } from '../../api/client'
-import { type DataSource, fixtureSource, liveSource } from '../../api/source'
+import { ApiRequestError, type DataSource, fixtureSource, liveSource } from '../../api/source'
 import { App } from '../../App'
 import { fixtureFeasibility, fixtureInvestigation } from '../../fixtures/investigation'
 
@@ -31,6 +31,17 @@ describe('Feasibility (U09)', () => {
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith(fixtureInvestigation.id)
     expect(screen.queryByRole('button', { name: 'Proceed with approximate replay' })).not.toBeInTheDocument()
+  })
+
+  it('explains cross-session context refusal from the code, not the API message', async () => {
+    const source = {
+      ...fixtureSource(),
+      proceedApproximate: async () => { throw new ApiRequestError(403, 'NOT_YOUR_INVESTIGATION', 'unstable server message') },
+    }
+    render(<App source={source} initialPath={path} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Proceed with approximate replay' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This investigation belongs to another session. You cannot add context to it.')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('unstable server message')
   })
 
   it('offers no approval for a forensic case and says why', async () => {
@@ -65,7 +76,7 @@ describe('Put on trial (Docket → feasibility)', () => {
     )
   })
 
-  it('resumes the active investigation when one already exists (409)', async () => {
+  it('preserves an active investigation conflict and its watchable id (409)', async () => {
     const fetchImpl = vi.fn(async (req: Request) => {
       expect(req.headers.get('Idempotency-Key')).toMatch(/^ui-inc_1-/)
       return new Response(
@@ -74,6 +85,10 @@ describe('Put on trial (Docket → feasibility)', () => {
       )
     })
     const source = liveSource(createApiClient('t', fetchImpl as unknown as typeof fetch, 'http://api.test/api/v1'))
-    await expect(source.startInvestigation('inc_1')).resolves.toBe('inv_existing')
+    await expect(source.startInvestigation('inc_1')).rejects.toMatchObject({
+      status: 409,
+      code: 'ACTIVE_INVESTIGATION_EXISTS',
+      existingInvestigationId: 'inv_existing',
+    })
   })
 })

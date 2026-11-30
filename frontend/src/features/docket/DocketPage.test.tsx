@@ -21,7 +21,7 @@ describe('Docket (U02)', () => {
     const source = {
       ...withIncidents([base]),
       listIncidents: async () => { loads += 1; return [base] },
-      getDemoStatus: async () => ({ mode: 'replay' as const, guest: true, rate_limit_per_minute: 60, kill_switch: false }),
+      getDemoStatus: async () => ({ mode: 'replay' as const, guest: true, kill_switch: false, runs_per_hour: 3, runs_left_this_hour: 2, active_runs: 0, max_active_runs: 2 }),
       resetDemoSession: async () => ({ status: 501 }),
     }
     render(<App source={source} initialPath="/" />)
@@ -29,6 +29,7 @@ describe('Docket (U02)', () => {
     expect(await screen.findByRole('region', { name: 'Guest demo status' })).toHaveTextContent(
       'FIXTURE PREVIEW: Guest demo, REPLAY mode, answers are recorded',
     )
+    expect(screen.getByRole('region', { name: 'Guest demo status' })).toHaveTextContent('2 of 3 runs left this hour')
     const initialLoads = loads
     await userEvent.click(screen.getByRole('button', { name: 'Reset demo' }))
     expect(await screen.findByRole('status', { name: '' })).toHaveTextContent('not available yet')
@@ -47,6 +48,55 @@ describe('Docket (U02)', () => {
     render(<App source={source} initialPath="/" />)
     await userEvent.click(await screen.findByRole('button', { name: /Put on trial/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+
+  it.each([
+    ['RUNS_PER_HOUR_LIMIT', 'Your session reached its hourly run limit. Wait 37 seconds before trying again.'],
+    ['GLOBAL_RUNS_PER_HOUR_LIMIT', 'The demo reached its global hourly run limit. Wait 37 seconds before trying again.'],
+    ['ACTIVE_RUNS_LIMIT', 'The demo is running its maximum number of cases. Wait 37 seconds before trying again.'],
+    ['DEMO_PAUSED', 'The demo is paused. Try again later.'],
+    ['GUEST_REPLAY_ONLY', 'Guest sessions can only run recorded replays.'],
+    ['UNKNOWN_SESSION', 'Your demo session was not found. Reload the page to get a new session.'],
+  ])('explains %s by code, not response message', async (code, expected) => {
+    const status = code === 'DEMO_PAUSED' ? 503 : code === 'GUEST_REPLAY_ONLY' || code === 'UNKNOWN_SESSION' ? 403 : 429
+    const source = {
+      ...withIncidents([base]),
+      startInvestigation: async () => { throw new ApiRequestError(status, code, 'untrusted message', undefined, '37') },
+    }
+    render(<App source={source} initialPath="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Put on trial/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(expected)
+    expect(screen.getByRole('alert')).not.toHaveTextContent('untrusted message')
+  })
+
+  it('offers a watch link when another visitor already started the case', async () => {
+    const source = {
+      ...withIncidents([base]),
+      startInvestigation: async () => { throw new ApiRequestError(409, 'ACTIVE_INVESTIGATION_EXISTS', 'unstable', 'inv_other') },
+    }
+    render(<App source={source} initialPath="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: /Put on trial/i }))
+    expect(await screen.findByRole('link', { name: 'Watch the running case' })).toHaveAttribute('href', '/investigations/inv_other/courtroom')
+  })
+
+  it('explains reset conflict by code', async () => {
+    const source = {
+      ...withIncidents([base]),
+      resetDemoSession: async () => ({ status: 409, code: 'ACTIVE_INVESTIGATION' }),
+    }
+    render(<App source={source} initialPath="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Reset demo' }))
+    expect(await screen.findByText('Finish or cancel your active investigation before resetting the demo session.')).toHaveAttribute('role', 'status')
+  })
+
+  it('confirms a successful 204 session reset', async () => {
+    const source = {
+      ...withIncidents([base]),
+      resetDemoSession: async () => ({ status: 204 }),
+    }
+    render(<App source={source} initialPath="/" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Reset demo' }))
+    expect(await screen.findByText('Demo session reset. A new session is ready.')).toHaveAttribute('role', 'status')
   })
 
   it('renders one card per incident with error, route, commit, deployment, count and first seen', async () => {

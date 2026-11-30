@@ -249,6 +249,7 @@ class GroqProvider:
         self._prompts_dir = prompts_dir or Path(__file__).resolve().parents[2] / "prompts"
         self._schema_path = schema_path
         self.temperature = 0.0
+        self._non_strict_roles: set[str] = set()
 
     async def generate(self, request: AgentRequest) -> object:
         return await self._complete(request, repair=None)
@@ -304,6 +305,7 @@ class GroqProvider:
                 json.dumps(messages, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
         )
+        strict_mode = request.role not in self._non_strict_roles
         payload: dict[str, Any] = {
             "model": self._model,
             "messages": messages,
@@ -313,7 +315,7 @@ class GroqProvider:
                 "type": "json_schema",
                 "json_schema": {
                     "name": f"{request.role}_response",
-                    "strict": True,
+                    "strict": strict_mode,
                     "schema": response_schema,
                 },
             },
@@ -327,7 +329,12 @@ class GroqProvider:
                 timeout=httpx.Timeout(None),
             ) as client:
                 response = await self._post(client, payload)
-                if response.status_code == 400 and self._rejects_strict_schema(response):
+                if (
+                    strict_mode
+                    and response.status_code == 400
+                    and self._rejects_strict_schema(response)
+                ):
+                    self._non_strict_roles.add(request.role)
                     fallback_payload = dict(payload)
                     schema_format = dict(payload["response_format"]["json_schema"])
                     schema_format["strict"] = False
@@ -410,12 +417,54 @@ class GroqProvider:
             raise
         if trace is not None:
             retry_after = self._retry_after_seconds(response)
+            error_code, error_type = self._error_details(response)
             trace.finish(
                 status=response.status_code,
                 retry_after_seconds=retry_after,
+                provider_error_code=error_code,
+                provider_error_type=error_type,
+                rate_limit_limit_tokens=self._numeric_header(response, "x-ratelimit-limit-tokens"),
+                rate_limit_remaining_tokens=self._numeric_header(
+                    response, "x-ratelimit-remaining-tokens"
+                ),
+                rate_limit_reset_tokens=self._numeric_header(response, "x-ratelimit-reset-tokens"),
                 defer=response.is_success,
             )
         return response
+
+    @staticmethod
+    def _error_details(response: httpx.Response) -> tuple[str | None, str | None]:
+        try:
+            envelope = response.json()
+        except ValueError:
+            return None, None
+        if not isinstance(envelope, dict):
+            return None, None
+        error = envelope.get("error")
+        if not isinstance(error, dict):
+            return None, None
+        code = error.get("code")
+        error_type = error.get("type")
+        return (
+            code if isinstance(code, str) else None,
+            error_type if isinstance(error_type, str) else None,
+        )
+
+    @staticmethod
+    def _numeric_header(response: httpx.Response, name: str) -> int | float | None:
+        value = response.headers.get(name)
+        if value is None:
+            return None
+        normalized = value.strip()
+        if normalized.lower().endswith("s"):
+            normalized = normalized[:-1]
+        try:
+            number = float(normalized)
+        except ValueError:
+            return None
+        if not math.isfinite(number):
+            return None
+        return int(number) if number.is_integer() else number
 
     @staticmethod
     def _rejects_strict_schema(response: httpx.Response) -> bool:

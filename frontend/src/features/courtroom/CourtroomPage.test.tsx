@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createApiClient } from '../../api/client'
 import type { DataSource, EventStreamListener, InvestigationEvent } from '../../api/source'
-import { fixtureSource, liveSource } from '../../api/source'
+import { ApiRequestError, fixtureSource, liveSource } from '../../api/source'
 import { App } from '../../App'
 
 function testEvent(
@@ -90,6 +91,19 @@ const realInvestigationEvents: InvestigationEvent[] = [
 ]
 
 describe('Courtroom U04', () => {
+  it('explains cross-session cancel refusal from the code, not the API message', async () => {
+    const source: DataSource = {
+      ...fixtureSource(),
+      kind: 'live',
+      getInvestigation: async (id) => ({ ...(await fixtureSource().getInvestigation(id)), id, state: 'VALIDATING' }),
+      cancelInvestigation: async () => { throw new ApiRequestError(403, 'NOT_YOUR_INVESTIGATION', 'unstable server message') },
+    }
+    render(<App source={source} initialPath="/investigations/inv-other/courtroom" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel investigation' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This investigation belongs to another session. You cannot cancel it.')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('unstable server message')
+  })
+
   it('explains an ended investigation from its recorded failure reason', async () => {
     const source: DataSource = {
       ...fixtureSource(),

@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from agents.contracts_gen.agent_io import DetectiveRequest
+from agents.contracts_gen.agent_io import DefenseRequest, DetectiveRequest
 from agents.gateway_log import GatewayLogger
 from agents.idempotency import IdempotencyStore
 from agents.provider import (
@@ -57,6 +57,37 @@ def payload(*, deadline_ms: int = 5000) -> dict[str, Any]:
         },
         "incident_summary": "A request failed.",
         "evidence": [{"id": "E001", "kind": "log", "content": "failure", "untrusted": True}],
+    }
+
+
+def defense_payload() -> dict[str, Any]:
+    return {
+        "role": "defense",
+        "meta": {
+            "investigation_id": "groq-defense-log",
+            "prompt_version": "defense/v1",
+            "policy_version": "v1",
+            "llm_mode": "live",
+            "replay_key": REPLAY_KEY,
+            "idempotency_key": "groq-defense-search-key",
+            "deadline_ms": 5000,
+            "attempt_number": 1,
+        },
+        "hypotheses": [
+            {
+                "id": "H1",
+                "hypothesis": "The failure needs a guard.",
+                "observation": "The captured request triggered the failure.",
+                "evidence": ["E001"],
+                "contradicting_evidence": [],
+                "experiment": {"change": "Add a guard.", "predicted_outcome": "No failure."},
+                "status": "SUSPECTED",
+            }
+        ],
+        "editable_files": [
+            {"path": "demo/payment-service-go/payment.go", "content": "return nil\n"}
+        ],
+        "feedback": ["The baseline failure reproduced."],
     }
 
 
@@ -328,6 +359,117 @@ def test_http_timeout_past_deadline_returns_provider_timeout(tmp_path: Path) -> 
     assert log[0]["status"] == "timeout"
 
 
+def test_timeout_result_is_not_cached_for_same_idempotency_key(tmp_path: Path) -> None:
+    calls = 0
+
+    async def timeout_once(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.Event().wait()
+        return completion_response(completion_content())
+
+    store = IdempotencyStore(tmp_path / "idempotency.sqlite3")
+    service, _, requests, request_payload = service_for(
+        timeout_once, tmp_path, deadline_ms=25, idempotency=store
+    )
+
+    first = invoke(service, request_payload)
+    second = invoke(service, request_payload)
+
+    assert first["error_code"] == "PROVIDER_TIMEOUT"
+    assert second["role"] == "detective"
+    assert calls == 2
+    assert len(requests) == 2
+
+
+def test_rate_limit_result_is_not_cached_for_same_idempotency_key(tmp_path: Path) -> None:
+    responses = [
+        completion_response("rate limited", status=429, headers={"retry-after": "6"}),
+        completion_response(completion_content()),
+    ]
+    store = IdempotencyStore(tmp_path / "idempotency.sqlite3")
+    service, _, requests, request_payload = service_for(
+        lambda _request: responses.pop(0), tmp_path, idempotency=store
+    )
+
+    first = invoke(service, request_payload)
+    second = invoke(service, request_payload)
+
+    assert first["error_code"] == "PROVIDER_RATE_LIMITED"
+    assert second["role"] == "detective"
+    assert len(requests) == 2
+
+
+def test_rate_limit_log_captures_codes_and_numeric_headers_without_message(
+    tmp_path: Path,
+) -> None:
+    responses = [
+        httpx.Response(
+            429,
+            headers={
+                "retry-after": "0.5",
+                "x-ratelimit-limit-tokens": "8000",
+                "x-ratelimit-remaining-tokens": "100",
+                "x-ratelimit-reset-tokens": "2.5s",
+            },
+            json={
+                "error": {
+                    "code": "rate_limit_exceeded",
+                    "type": "tokens",
+                    "message": "private quota details",
+                }
+            },
+        ),
+        completion_response(completion_content()),
+    ]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    result = invoke(service, request_payload)
+
+    assert result["role"] == "detective"
+    assert len(requests) == 2
+    first_log = provider_log(tmp_path)[0]
+    assert first_log["provider_error_code"] == "rate_limit_exceeded"
+    assert first_log["provider_error_type"] == "tokens"
+    assert first_log["rate_limit_limit_tokens"] == 8000
+    assert first_log["rate_limit_remaining_tokens"] == 100
+    assert first_log["rate_limit_reset_tokens"] == 2.5
+    assert "private quota details" not in (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+
+
+def test_schema_invalid_after_retry_remains_cached(tmp_path: Path) -> None:
+    store = IdempotencyStore(tmp_path / "idempotency.sqlite3")
+    responses = [completion_response("not json"), completion_response("still not json")]
+    service, _, requests, request_payload = service_for(
+        lambda _request: responses.pop(0), tmp_path, idempotency=store
+    )
+
+    first = invoke(service, request_payload)
+    second = invoke(service, request_payload)
+
+    assert first["error_code"] == "SCHEMA_INVALID_AFTER_RETRY"
+    assert second == first
+    assert len(requests) == 2
+
+
+def test_provider_request_cap_error_stays_cached(tmp_path: Path) -> None:
+    store = IdempotencyStore(tmp_path / "idempotency.sqlite3")
+    service, _, requests, request_payload = service_for(
+        lambda _request: completion_response("busy", status=503),
+        tmp_path,
+        idempotency=store,
+    )
+    set_provider_allowance(request_payload, 1)
+
+    first = invoke(service, request_payload)
+    second = invoke(service, request_payload)
+
+    assert first["error_code"] == "PROVIDER_REQUEST_CAP_REACHED"
+    assert second == first
+    assert len(requests) == 1
+
+
 def test_connection_drop_after_send_is_uncertain_and_not_retried(tmp_path: Path) -> None:
     calls = 0
 
@@ -385,6 +527,23 @@ def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
     )
 
 
+def test_defense_search_text_failure_is_logged_as_search_text(tmp_path: Path) -> None:
+    defense_request = DefenseRequest.model_validate(defense_payload())
+    output = FakeProvider._response(defense_request)
+    output.pop("role")
+    output.pop("meta")
+    output["edits"][0]["search"] = "text absent from editable file"
+    content = json.dumps(output)
+    service, _, requests, _ = service_for(lambda _request: completion_response(content), tmp_path)
+
+    result = asyncio.run(service.invoke("defense", defense_payload()))
+
+    assert result["meta"]["repair_retry_used"] is True
+    assert len(requests) == 2
+    log = provider_log(tmp_path)
+    assert [entry["validation_error_class"] for entry in log] == ["search_text", "search_text"]
+
+
 def test_transport_retries_stop_at_provider_request_allowance(tmp_path: Path) -> None:
     service, _, requests, request_payload = service_for(
         lambda _request: completion_response("busy", status=503), tmp_path
@@ -431,6 +590,75 @@ def test_strict_schema_fallback_counts_as_provider_request(tmp_path: Path) -> No
 
     assert result["meta"]["provider_requests"] == 2
     assert len(requests) == 2
+
+
+def test_strict_rejection_is_remembered_for_generate_and_repair_and_error_is_sanitized(
+    tmp_path: Path,
+) -> None:
+    responses = [
+        httpx.Response(
+            400,
+            headers={
+                "x-ratelimit-limit-tokens": "8000",
+                "x-ratelimit-remaining-tokens": "7123",
+                "x-ratelimit-reset-tokens": "1.5",
+            },
+            json={
+                "error": {
+                    "code": "invalid_json_schema",
+                    "type": "invalid_request_error",
+                    "message": "private provider detail: strict schema rejected",
+                }
+            },
+        ),
+        completion_response("not json"),
+        completion_response(completion_content()),
+        completion_response(completion_content()),
+    ]
+    service, _, requests, first_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    first = invoke(service, first_payload)
+    second_payload = payload()
+    second_payload["meta"]["idempotency_key"] = "groq-test-key-next"
+    second = invoke(service, second_payload)
+
+    assert first["meta"]["repair_retry_used"] is True
+    assert second["role"] == "detective"
+    assert len(requests) == 4
+    formats = [
+        json.loads(request.content)["response_format"]["json_schema"] for request in requests
+    ]
+    assert [item["strict"] for item in formats] == [True, False, False, False]
+    log = provider_log(tmp_path)
+    assert log[0]["provider_error_code"] == "invalid_json_schema"
+    assert log[0]["provider_error_type"] == "invalid_request_error"
+    assert log[0]["rate_limit_limit_tokens"] == 8000
+    assert log[0]["rate_limit_remaining_tokens"] == 7123
+    assert log[0]["rate_limit_reset_tokens"] == 1.5
+    logged = (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+    assert "private provider detail" not in logged
+
+
+def test_unrelated_groq_400_is_not_retried(tmp_path: Path) -> None:
+    responses = [
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "code": "bad_request",
+                    "type": "invalid_request_error",
+                    "message": "invalid value",
+                }
+            },
+        )
+    ]
+    service, _, requests, request_payload = service_for(lambda _request: responses.pop(0), tmp_path)
+
+    result = invoke(service, request_payload)
+
+    assert result["error_code"] == "PROVIDER_UNAVAILABLE"
+    assert len(requests) == 1
+    assert json.loads(requests[0].content)["response_format"]["json_schema"]["strict"] is True
 
 
 def test_repair_and_transport_retries_share_one_allowance(tmp_path: Path) -> None:

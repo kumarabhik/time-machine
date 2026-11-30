@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import type { FeasibilityReport, InputStatus, Investigation } from '../../api/client'
 import { useDataSource } from '../../api/dataSourceCtx'
 import { useAsync } from '../../api/useAsync'
+import { ApiRequestError } from '../../api/source'
 import { FidelityBadge } from '../../components/Badges'
 import { ErrorState, Loading } from '../../components/States'
 
@@ -38,7 +39,11 @@ export function FeasibilityPage() {
     try {
       setApproved(await source.proceedApproximate(id))
     } catch (e) {
-      setActionError(e instanceof Error ? e : new Error(String(e)))
+      if (e instanceof ApiRequestError && e.code === 'NOT_YOUR_INVESTIGATION') {
+        setActionError(new Error('This investigation belongs to another session. You cannot add context to it.'))
+      } else {
+        setActionError(new Error('The context request could not be completed. Check the connection and try again.'))
+      }
     } finally {
       setBusy(false)
     }
@@ -87,7 +92,7 @@ export function FeasibilityPage() {
           ✓ Approved. The replay plan is being rebuilt ({approved.state}).
         </p>
       )}
-      {actionError && <ErrorState error={actionError} />}
+      {actionError && <p role="alert" className="rounded border border-seal/60 p-4 text-sm">{actionError.message}</p>}
       <Link className="text-sm text-candle underline underline-offset-4" to={`/investigations/${id}/courtroom`}>
         Open the courtroom
       </Link>

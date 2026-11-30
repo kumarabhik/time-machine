@@ -1372,6 +1372,12 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-094 - Codex C33 and C34 reviewed and merged (DEC-053)
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11). Kiro.
+- **Commits:** `b0a3ff8` C33 docket guest controls on the real `GET /demo/status`, `26f5aaa` Defense search-text failures logged as `search_text`, `f7f64e4` C34 (transient errors not stored as final idempotent results, strict-mode refusal remembered per role, Groq error code/type and token-limit headers in the per-request log), merges `b9e5a2f` and `0828620`.
+- **Review:** only Codex paths. `IdempotencyStore.run` deletes its row only for `PROVIDER_TIMEOUT` and `PROVIDER_RATE_LIMITED`, under the same lock; UNCERTAIN stays sticky; other errors and responses are stored as before. The log's new fields are Groq's error `code`/`type` strings and numbers from the `x-ratelimit-*` headers; no message text.
+- **Checks on the merged tree:** agents `check.sh` 106 passed, 0 failed; frontend vitest 13 files, 108 passed, 0 failed; `tsc --noEmit` and eslint clean.
+- **Closes:** ERR-060 (FIXED by `f7f64e4`); ERR-059 fixes 1 and 3 (fix 2 was DEC-064), so ERR-059 waits only for a live run.
 ### RES-093 - Sixth live Groq run (user-approved), same setup as run 5: the Prosecutor timed out waiting out Groq's rate limit; FAILED (ERR-059, ERR-060)
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11). Kiro, on the user's "I approve it".
 - **Setup:** `%TEMP%\live_refund6.ps1` (a copy of run 5's script). One run, no rerun, 2 min 38 s. Reset to replay afterwards and checked.
@@ -2560,7 +2566,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 ### ERR-060 - A retried agent call gets its own cached transient error back, so worker retries can never succeed and the investigation ends FAILED
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
 - **Area / Roadmap ID:** Agents idempotency / A08, J09, ERR-057
-- **Status:** OPEN (Codex's path)
+- **Status:** FIXED (Codex `f7f64e4`, RES-094)
 - **Symptom:** RES-093's gateway log: the Prosecutor call `idem_7b7013cf5…` returned `PROVIDER_TIMEOUT` after 60 s, then twice more in 1 ms each with the same idempotency key; the job FAILED after 3 attempts.
 - **Root cause:** the agent service's idempotency store (`agents/src/agents/idempotency.py`) keeps the transient error as the key's final result. The worker retries timeouts and rate limits (`trial.callAgent`, `stages.Analyze`) with the same idempotency key, so every retry is answered from the store and nothing is re-sent.
 - **Proposed fix (Codex):** store only final outcomes (a response, a permanent error such as `SCHEMA_INVALID_AFTER_RETRY` or `PROVIDER_REQUEST_CAP_REACHED`, and UNCERTAIN, which must stay sticky); never store `PROVIDER_TIMEOUT` or `PROVIDER_RATE_LIMITED`. Then a worker retry really retries, reserving what is left of the 12 (§35.5), and runs out into UNRESOLVED (budget) instead of FAILED.
@@ -4317,3 +4323,60 @@ These are the important decisions already made in design doc v3.0. They are the 
 - Fix: Always show the reason for GUILTY. Lead with the latest non-holdout feedback from the API attempt; render any API-reported limitation below it.
 - Verification: Focused VerdictPage 7 passed, 0 failed; full frontend Vitest 13 files, 86 passed, 0 failed; typecheck and ESLint passed. Retook and visually checked all three verdict screenshots.
 - Prevention: For GUILTY, prefer a deterministic check explanation from API data over a synthetic-data limitation.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge C33-C34 -->
+
+### C-ERR-058 - C33 cancel regression fixture used a state outside the API contract
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C33 courtroom cancel-refusal test
+- Status: FIXED
+- Symptom: Frontend typecheck rejected the new test fixture with `TS2322`: `"RUNNING"` is not assignable to the generated `InvestigationState` union.
+- Root cause: The backend's investigation state uses stage names such as `VALIDATING`; `RUNNING` only appears in event payload state.
+- Fix: The active-investigation test now uses the contract-valid `VALIDATING` stage.
+- Verification: `npm run typecheck` passed.
+- Prevention: Build UI fixtures from generated contract values rather than related event-state values.
+
+### C-RES-053 - C33 docket guest controls and refusal handling (DEC-063)
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. The docket consumes generated `DemoStatus`, displays the guest's remaining runs per hour plus active-run capacity and kill-switch state, and reports start/reset/context/cancel refusals from stable error codes. A case already running for another visitor links to its courtroom. API calls remain on relative `/api/v1` paths so the browser carries the HttpOnly session cookie through the Vite proxy.
+- Verification: Test-first focused regression suite: 4 files, 60 passed, 0 failed. Full frontend Vitest: 13 files, 108 passed, 0 failed. `npm run typecheck` passed; `npm run lint` passed. No Prettier run and no new dependency.
+- Notes: Replaced the hand-written `rate_limit_per_minute` type with the generated `DemoStatus`; guest payloads missing `runs_left_this_hour` fail closed as `INVALID_DEMO_STATUS`.
+
+### C-ERR-059 - Defense search-text validation was logged as a schema failure
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C32 provider request validation log / C33 follow-up
+- Status: FIXED
+- Symptom: A live Defense output with valid response shape but a search string absent from its editable file logged `validation_error_class: schema`.
+- Error output: Test-first MockTransport regression failed: expected `['search_text', 'search_text']`, got `['schema', 'schema']`.
+- Root cause: `DefenseEditSearchError` was grouped under schema validation when attaching the error class to the provider-request trace.
+- Fix: The service now records `search_text` for that semantic validation failure; response and retry behavior are unchanged.
+- Verification: Regression passes; `agents/scripts/check.sh`: 25 files formatted, Ruff passed, mypy strict passed for 14 source files, pytest 99 passed, 0 failed.
+- Prevention: Keep gateway-log failure classes specific to the validation that failed.
+
+### C-ERR-060 - C33 follow-up test needed Ruff formatting
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: Defense provider-log regression test
+- Status: FIXED
+- Symptom: First `agents/scripts/check.sh` run stopped because `tests/test_groq.py` would be reformatted.
+- Fix: Ran `uv run ruff format tests/test_groq.py`.
+- Verification: The full check script passed afterward.
+
+### C-RES-054 - Defense search-text log class follow-up
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. Provider-request log entries for Defense search-text validation failures now use `search_text` instead of `schema`.
+- Verification: Focused MockTransport regression: 1 passed, 0 failed. `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 99 passed, 0 failed.
+- Notes: No real provider call or dependency change.
+
+### C-ERR-061 - C34 check script caught Ruff formatting in new provider tests
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C34 provider retries and request logging
+- Status: FIXED
+- Symptom: The first full check stopped because `provider.py` and `test_groq.py` would be reformatted.
+- Fix: Ran `uv run ruff format src/agents/provider.py tests/test_groq.py`.
+- Verification: The full check script then passed.
+
+### C-RES-055 - C34 idempotency retries, role strict-mode memory and safe Groq diagnostics
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. `PROVIDER_TIMEOUT` and `PROVIDER_RATE_LIMITED` results are removed from durable idempotency storage so the same body/key can retry. Final errors and UNCERTAIN remain sticky. A role whose strict schema is refused switches to non-strict for subsequent generate and repair requests in the running provider. Provider-request log lines include Groq error code/type strings and numeric token-limit headers, never error message text.
+- Verification: C34 focused MockTransport suite: 7 passed, 0 failed. `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed.
+- Notes: Tests use MockTransport; no real API call and no new dependency.

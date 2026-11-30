@@ -29,15 +29,11 @@ export type { EventStreamListener, InvestigationEvent }
 
 export type SourceKind = 'fixtures' | 'live'
 
-export interface DemoStatus {
-  mode: 'replay' | 'live'
-  guest: boolean
-  rate_limit_per_minute: number
-  kill_switch: boolean
-}
+export type DemoStatus = components['schemas']['DemoStatus']
 
 export interface DemoResetResult {
   status: number
+  code?: string
   retryAfter?: string
 }
 
@@ -52,6 +48,7 @@ export interface DataSource {
   getResults(id: string): Promise<ResultsBundle>
   getReport(id: string): Promise<Report>
   getTrial(id: string): Promise<Trial>
+  cancelInvestigation(id: string): Promise<Investigation>
   getDemoStatus(): Promise<DemoStatus>
   resetDemoSession(): Promise<DemoResetResult>
   watchInvestigationEvents(id: string, listener: EventStreamListener): () => void
@@ -71,7 +68,8 @@ export function fixtureSource(): DataSource {
     getResults: async () => fixtureCounterfactual,
     getReport: async () => structuredClone(fixtureReport),
     getTrial: async (id) => ({ investigation_id: id, attempts: [], prosecutor_cases: [] }),
-    getDemoStatus: async () => ({ mode: 'replay', guest: true, rate_limit_per_minute: 60, kill_switch: false }),
+    cancelInvestigation: async (id) => ({ ...investigation, id, state: 'UNRESOLVED' }),
+    getDemoStatus: async () => ({ mode: 'replay', guest: true, kill_switch: false, runs_per_hour: 3, runs_left_this_hour: 3, active_runs: 0, max_active_runs: 2 }),
     resetDemoSession: async () => ({ status: 501 }),
     watchInvestigationEvents: (_id, listener) => {
       let active = true
@@ -144,11 +142,6 @@ export function liveSource(
         body: { mode: 'reproduce_and_repair', max_patch_attempts: 3, allow_approximate_replay: false },
       })
       if (data) return data.investigation_id
-      const e = (error ?? {}) as { code?: string; existing_investigation_id?: string }
-      // One active investigation per incident (T04): resume it instead of failing.
-      if (response.status === 409 && e.code === 'ACTIVE_INVESTIGATION_EXISTS' && e.existing_investigation_id) {
-        return e.existing_investigation_id
-      }
       fail(response.status, error, response.headers.get('Retry-After') ?? undefined)
     },
     async getInvestigation(id) {
@@ -186,16 +179,26 @@ export function liveSource(
       if (!data) fail(response.status, error)
       return data
     },
+    async cancelInvestigation(id) {
+      const { data, error, response } = await client.POST('/investigations/{investigationId}/cancel', {
+        params: { path: { investigationId: id } },
+      })
+      if (!data) fail(response.status, error)
+      return data
+    },
     async getDemoStatus() {
-      const response = await fetchImpl('/api/v1/demo/status', { headers: authHeaders })
+      const response = await fetchImpl('/api/v1/demo/status', { headers: authHeaders, credentials: 'same-origin' })
       if (!response.ok) fail(response.status, await response.json().catch(() => undefined), response.headers.get('Retry-After') ?? undefined)
       const value: unknown = await response.json()
       if (!isDemoStatus(value)) throw new ApiRequestError(502, 'INVALID_DEMO_STATUS', 'The demo status response is incomplete.')
       return value
     },
     async resetDemoSession() {
-      const response = await fetchImpl('/api/v1/demo/session/reset', { method: 'POST', headers: authHeaders })
-      return { status: response.status, ...(response.headers.get('Retry-After') ? { retryAfter: response.headers.get('Retry-After') as string } : {}) }
+      const response = await fetchImpl('/api/v1/demo/session/reset', { method: 'POST', headers: authHeaders, credentials: 'same-origin' })
+      const body: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined)
+      const code = typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string' ? body.code : undefined
+      const retryAfter = response.headers.get('Retry-After') ?? undefined
+      return { status: response.status, ...(code ? { code } : {}), ...(retryAfter ? { retryAfter } : {}) }
     },
     watchInvestigationEvents(id, listener) {
       return watchLiveInvestigationEvents(id, listener, {
@@ -220,8 +223,10 @@ function isDemoStatus(value: unknown): value is DemoStatus {
   const status = value as Record<string, unknown>
   return (status.mode === 'replay' || status.mode === 'live')
     && typeof status.guest === 'boolean'
-    && typeof status.rate_limit_per_minute === 'number'
-    && Number.isFinite(status.rate_limit_per_minute)
+    && Number.isInteger(status.runs_per_hour)
+    && (status.guest ? Number.isInteger(status.runs_left_this_hour) : status.runs_left_this_hour === undefined || Number.isInteger(status.runs_left_this_hour))
+    && Number.isInteger(status.active_runs)
+    && Number.isInteger(status.max_active_runs)
     && typeof status.kill_switch === 'boolean'
 }
 
