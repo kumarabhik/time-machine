@@ -26,7 +26,12 @@ from agents.contracts_gen.agent_io import (
     ProsecutorRequest,
     ProsecutorResponse,
 )
-from agents.defense import UnknownEvidenceCitation, validate_defense_output
+from agents.defense import (
+    DefenseEditSearchError,
+    UnknownEvidenceCitation,
+    validate_defense_edit_searches,
+    validate_defense_output,
+)
 from agents.detective import validate_detective_experiments
 from agents.gateway_log import GatewayLogger
 from agents.idempotency import (
@@ -227,12 +232,30 @@ class AgentService:
                     ):
                         try:
                             validate_defense_output(request, validated)
+                            validate_defense_edit_searches(request, validated)
                         except UnknownEvidenceCitation as exc:
                             return AgentError(
                                 error_code=ErrorCode.UNKNOWN_EVIDENCE_ID,
                                 message=str(exc),
                                 replay_key=request.meta.replay_key,
                             ).model_dump(mode="json", exclude_none=True)
+                except DefenseEditSearchError as exc:
+                    if retry_used:
+                        response = validated.model_dump(mode="json", exclude_none=True)
+                        response["meta"]["repair_retry_used"] = True
+                        response["meta"]["provider_requests"] = budget.requests
+                        if isinstance(output, ProviderCompletion):
+                            self._store_recording_candidate(
+                                role,
+                                request.meta.replay_key,
+                                response,
+                                output,
+                            )
+                        return response
+                    output = await self._within_deadline(
+                        self._provider.repair(request, repair_input, str(exc)), deadline
+                    )
+                    continue
                 except (ValidationError, SemanticOutputError) as exc:
                     if retry_used:
                         return AgentError(

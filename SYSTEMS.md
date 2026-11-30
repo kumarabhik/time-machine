@@ -4032,3 +4032,24 @@ These are the important decisions already made in design doc v3.0. They are the 
 - Evidence: `docker buildx inspect --bootstrap` reported `linux/arm64` support. `docker buildx build --platform linux/arm64 --load -f agents/Dockerfile -t time-machine-agents:arm64-check .` completed and produced the image manifest. `docker buildx build --platform linux/arm64 --load -f infrastructure/docker/frontend/Dockerfile -t time-machine-frontend:arm64-check .` also completed and produced the image manifest.
 - Verification: Final checks: agents Ruff format (25 files), Ruff lint, mypy strict (14 source files), pytest (91 passed, 0 failed); frontend typecheck and ESLint passed, Vitest (13 files, 84 passed, 0 failed); MCP (4 passed, 0 failed); Node SDK (2 passed, 0 failed); Python SDK (2 passed, 0 failed).
 - Notes: No Dockerfile change was needed. The frontend image's Dockerfile is `infrastructure/docker/frontend/Dockerfile`, outside the authorized edit paths, and was left unchanged.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge C24-C28 -->
+
+### C-ERR-052 - Defense accepted search text absent from supplied editable files
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C29 Defense search/replace validation
+- Status: FIXED
+- Symptom: Test-first cases showed a Defense response with a search fragment absent from `editable_files[].content` was returned without using the repair retry.
+- Error output: `assert len(provider.repairs) == 1` failed with `assert 0 == 1`; focused test run before the fix: `3 failed, 19 passed`.
+- Root cause: Service-side Defense validation checked the path allowlist and evidence citations but did not check whether edit search text existed in the supplied file contents.
+- Fix: Simulate edit application in memory, checking exactly one occurrence in the current per-file text and applying each replacement before checking later edits. Missing or duplicate searches use the existing repair retry; a second search failure returns the schema-valid answer as requested.
+- Verification: Focused Defense pytest: 25 passed, 0 failed. Final agents pytest: 98 passed, 0 failed; Ruff format, Ruff lint and mypy strict passed.
+- Prevention: Tests cover a valid single-line edit, one repair, failed repair returning the answer, provider allowance exhaustion, ordered request text, and replay bypass.
+
+### C-RES-049 - C29 versioned Defense prompt and file-text search validation
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE
+- Evidence: Added `agents/prompts/defense/v2.md` as the unchanged v1 bytes followed by the single-line search, uniqueness, small-edit, insertion, sequential-application, and repair-feedback rules. v1 SHA-256 remains `1bda60ed1a1dff238dbaf59b1b50a91958b3308c97f709c7717731cb904afaf5`. Tests verify `defense/v2` selection and distinct v1/v2 replay keys; a v1-key recording is not served for the v2 key.
+- Service behavior: The request schema includes each editable path and its current `content`. The service checks every edit against those contents after prior edits, reports the failing edit number and first 80 search characters to its one repair retry, and allows no provider request beyond `meta.max_provider_requests`. A failed second search returns the answer as is. Replay returns its recording before running this semantic check.
+- Verification: Focused Defense pytest: 25 passed, 0 failed. Full checks: agents Ruff format (25 files), Ruff lint, mypy strict (14 source files), pytest (98 passed, 0 failed); frontend typecheck and ESLint passed, Vitest (13 files, 84 passed, 0 failed); MCP (4 passed, 0 failed); Node SDK (2 passed, 0 failed); Python SDK (2 passed, 0 failed).
+- Notes: No contract/generated file or existing prompt version was changed. No missing request field was found, so no contract request was needed.
