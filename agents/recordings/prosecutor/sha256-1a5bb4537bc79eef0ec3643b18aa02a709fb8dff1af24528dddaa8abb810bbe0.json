@@ -1,0 +1,341 @@
+{
+  "role": "prosecutor",
+  "meta": {
+    "provenance": "REPLAY",
+    "replay_key": "sha256:1a5bb4537bc79eef0ec3643b18aa02a709fb8dff1af24528dddaa8abb810bbe0",
+    "model": "openai/gpt-oss-120b",
+    "repair_retry_used": true,
+    "provider_requests": 5,
+    "recording": {
+      "origin": "live-recorded",
+      "model": "openai/gpt-oss-120b",
+      "recorded_at": "2026-11-30T18:42:36.737871+00:00",
+      "prompt_hash": "sha256:d7312fb5640889edbac90ae722c3e5c823e8b37557ce1ab18cd3ba41f0a0e2d3"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "P1",
+      "intent": "valid partial refund",
+      "contract_rule": "valid_refund",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          },
+          "save": {
+            "payment_id": "/payment_id"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 400
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          201
+        ],
+        "no_panic": true,
+        "outbound_calls": 1
+      }
+    },
+    {
+      "case_id": "P2",
+      "intent": "valid full refund",
+      "contract_rule": "valid_refund",
+      "varies_from_capture": false,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          },
+          "save": {
+            "payment_id": "/payment_id"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          201
+        ],
+        "no_panic": true,
+        "outbound_calls": 1
+      }
+    },
+    {
+      "case_id": "P3",
+      "intent": "valid small partial refund",
+      "contract_rule": "valid_refund",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          },
+          "save": {
+            "payment_id": "/payment_id"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 200
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          201
+        ],
+        "no_panic": true,
+        "outbound_calls": 1
+      }
+    },
+    {
+      "case_id": "P4",
+      "intent": "invalid amount zero",
+      "contract_rule": "invalid_amount",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          },
+          "save": {
+            "payment_id": "/payment_id"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          400,
+          422
+        ],
+        "error_code": "INVALID_AMOUNT",
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P5",
+      "intent": "refund exceeds remaining after partial",
+      "contract_rule": "refund_exceeds_remaining",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          },
+          "save": {
+            "payment_id": "/payment_id"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 600
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 500
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          409,
+          422
+        ],
+        "error_code": "REFUND_EXCEEDS_PAYMENT",
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P6",
+      "intent": "duplicate refund on fully refunded payment",
+      "contract_rule": "already_fully_refunded",
+      "varies_from_capture": false,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000,
+              "currency": "USD",
+              "customer_id": "cus_p1",
+              "installments": 1
+            }
+          },
+          "save": {
+            "payment_id": "/payment_id"
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 1000
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/${payment_id}/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 100
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          409
+        ],
+        "error_code": "ALREADY_REFUNDED",
+        "no_panic": true
+      }
+    },
+    {
+      "case_id": "P7",
+      "intent": "payment not found",
+      "contract_rule": "payment_not_found",
+      "varies_from_capture": true,
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/api/payments/nonexistent_id/refund",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "amount": 100
+            }
+          }
+        }
+      ],
+      "expect": {
+        "allowed_status": [
+          404
+        ],
+        "error_code": "PAYMENT_NOT_FOUND",
+        "no_panic": true
+      }
+    }
+  ]
+}
