@@ -31,7 +31,9 @@
 - [x] **route_setup (DEC-060, RES-087):** contract 80 passed; trial sends route_setup from the manifest; stack rebuilt, e2e_cases 4/0.
 - [x] **Live run 3 (RES-088):** UNRESOLVED, 3 Defense patches rejected (ERR-054); the Prosecutor was not reached. Codex C24 to C28 merged (`6bd3893`): frontend 84 passed, agents 91, mcp 4, node 2, python 2.
 - [x] **Codex C29 merged (3e11950):** defense/v2 prompt + service-side search check, agents 98 passed.
-- [ ] **Next (in order):** (0) Codex fixes the title of agents/prompts/defense/v2.md (says 'v1') BEFORE any recording, because the replay key covers the version, not the text (RES-081); merge it; (1) the user approves ONE more live refund run with TM_PROMPT_DEFENSE=defense/v2 (script %TEMP%\live_refund.ps1: change defense/v1 to defense/v2); (2) G3 3x; (3) GET /demo/status + L02 backend; (4) D08, open X04 rows, X07.
+- [x] **Live run 4 (RES-089):** GUILTY on the fake fix, ERR-050 and ERR-054 fixed; attempt 2 refused for time (ERR-055). Codex title fix merged (`83f9cb6`).
+- [ ] **Waiting on the user:** raise the investigation cap 8 to 12 min (ERR-055, supersedes DEC-049)? Then one more live run (fresh approval) to reach attempt 2 and PROVEN, then Codex stores the answers (keep the RES-085 Detective answer).
+- [ ] **Next:** (1) after the answer: DEC, change the cap, test first; (2) G3 3x; (3) GET /demo/status + L02 backend; (4) D08, open X04 rows, X07.
 - [ ] **Next:** ERR-047 / DEC-058 (refund setup steps: contract `service.schema.json` routes[].setup → `project.Route` → collector prepends SYNTHETIC steps → payment-service.yaml declares pay + full refund for the refund route; tests first), then X06 script for the 4 demo cases (`tests/deploy/e2e_cases.sh`), then the second live Groq run on the refund case after Codex's RES-075 prompt lands, then G3 (3× in a row). Audit steps 2 to 5 after G3 unless the user says otherwise.
   1. `agentclient`: `Call.MaxProviderRequests` (sent as `meta.max_provider_requests`, omitted at 0); `Response.ProviderRequests` (nil when absent). Neither enters the replay or idempotency key.
   2. Migration 0003: `budget_reservations.resource` allows `provider_requests`.

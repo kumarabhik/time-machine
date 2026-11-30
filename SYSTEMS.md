@@ -1372,6 +1372,18 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-089 - Fourth live Groq run (user-approved), refund case with Defense v2 and Prosecutor v3: the fake fix is judged GUILTY end to end; ERR-050 and the Defense half of ERR-054 are fixed; attempt 2 is refused for time (ERR-055)
+- **Date / Day:** 2026-11-30 / calendar Day 6. Kiro, on the user's "Approved, do it now" (one run, no rerun, 5 min 7 s).
+- **Setup:** same script as RES-088 with `TM_PROMPT_DEFENSE=defense/v2` (Codex's title fix `84e35d0` merged first, `83f9cb6`); worker and agents rebuilt; reset to replay afterwards and checked.
+- **Investigation `inv_6a50669c6a20d219`:**
+  - Baseline MATCHED (5.7 s). Detective LIVE: 3 hypotheses; all 3 causal experiments NOT_SUPPORTED ("the original failure still occurs with the change"). Counterfactual ran.
+  - **Attempt 1:** Defense v2 LIVE, 1 edit, **APPLIED** (a guard around the progress-percentage division; RES-088's three rejections did not recur). Prosecutor v3 LIVE: **6 cases accepted** (3 valid, 3 invalid, 4 varied). The adversarial cases reached the sandbox: **P1 to P5 PASS, P6 FAIL**; protected PR1 to PR5 PASS; replay case R0 FAIL; holdouts 4 passed, 2 failed (counts only).
+  - **Verdict GUILTY:** `adversarial_suite` FAIL, `business_contract` FAIL, `holdout_suite` FAIL; `cause_experimentally_supported` MISSING; the other 8 checks PASS. The failing detail for R0 and P6: `status 422 is not allowed by rule already_fully_refunded (allowed [409])`. The patch removes the divide-by-zero crash but answers 422 for an already refunded payment where the contract requires 409. That is the fake-fix story, judged by the deterministic Judge from the contract.
+  - **Attempt 2 refused:** `attempt 2 is estimated at 4m44s (the previous verify stage took 3m43.824s, plus the 1m0s agent deadline), more than the 2m57s remaining of the investigation's time cap`, then UNRESOLVED (`budget: attempt_estimate`). This is rule 5 (DEC-056) working as designed.
+- **Agent calls:** Detective 1, Defense 1, Prosecutor 1, all LIVE.
+- **Live answers** copied to `%TEMP%\tm_live_recordings_inv_6a50669c6a20d219\`: defense `5a8b5be3...`, prosecutor `1a5bb453...`, detective `56826692...`. **Caution:** the Detective key is the same as in RES-085, whose different answer (5 hypotheses, 2 EXPERIMENTALLY_SUPPORTED) is already stored in `agents/recordings/`. Keep the stored one for replay; this run's Detective answer (3 NOT_SUPPORTED) cannot reach PROVEN.
+- **Findings:** ERR-055.
+
 ### RES-088 - Third live Groq run (user-approved), refund case: UNRESOLVED after three rejected Defense patches; the Prosecutor was never reached (ERR-054)
 - **Date / Day:** 2026-11-30 / calendar Day 6. Kiro, on the user's "Yes I give you the permission".
 - **Outcome:** DONE for the run (one live investigation, no rerun, 2 min 30 s). D09 stays `[~]`; ERR-050 stays OPEN because the Prosecutor was not called, so `route_setup` (DEC-060) is still unproven live.
@@ -2488,10 +2500,21 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
 
+### ERR-055 - The 8-minute investigation cap cannot fit two refund attempts on this laptop, so a GUILTY first attempt can never be followed by a verified second one
+- **Date / Day:** 2026-11-30 / calendar Day 6
+- **Area / Roadmap ID:** Budget / J09, S09 rule 5, DEC-049, G3
+- **Status:** OPEN (needs the user's decision on the cap)
+- **Symptom:** RES-089: attempt 1 ended at 5 min 3 s of the 8-minute cap; its verify stage had taken 3 min 44 s; rule 5 estimated attempt 2 at 4 min 44 s against 2 min 57 s left, and refused it.
+- **Measured (this session):** before verification the investigation spends about 1 min 20 s (baseline 6 s, Detective, 3 experiments and the counterfactual about 45 s, Defense, Prosecutor). In verify, the 54 candidate runs average 3.5 s each over 2 slots (about 95 s) and the first case of each slot waits for the candidate image build: **c3 candidate builds measured at 61 s and 51 s** with a warm builder (c1 builds took 29 s, ERR-045), and the slot waited about 110 s in the live run. So an attempt costs about 2.5 to 3.7 min here, and two attempts plus the prelude need about 9 to 10 min.
+- **Why it matters:** the headline demo is GUILTY on the fake fix, then PROVEN on the second attempt. With an 8-minute cap the second attempt is refused every time on this machine.
+- **Options:** (a) raise the cap from 8 to 12 minutes (DEC-049 was the user's choice, so this needs the user): simple, a full demo run takes up to 12 minutes; (b) keep 8 and shorten attempts: build the candidate image while the Prosecutor is called (saves up to about 10 s), keep builders warm; does not close a 1.5 to 2.5 minute gap; (c) cut cases or repeats: refused, it weakens the evidence (§33.5).
+- **Recommendation:** (a), 12 minutes. The rule-5 estimate stays, so an attempt that cannot finish is still refused.
+- **Second finding:** PROVEN needs `cause_experimentally_supported`. This run's Detective produced 3 hypotheses whose experiments were all NOT_SUPPORTED, so even a correct second patch would end MITIGATED or UNPROVEN, not PROVEN. The RES-085 Detective answer (2 supported) is the one to keep for replay. A replay-mode demo uses recorded answers, so this affects the demo only through which Detective recording is stored (Codex C22), but it also means live PROVEN on the refund case depends on the model's experiments.
+
 ### ERR-054 - The Defense lost three attempts to "search text not found" and was never told which edit failed or why
 - **Date / Day:** 2026-11-30 / calendar Day 6
 - **Area / Roadmap ID:** Patch applier feedback, Defense prompt / J01, A04, D09, G3
-- **Status:** PARTLY FIXED (feedback fixed here; the Defense prompt needs a new version, Codex C29)
+- **Status:** FIXED (RES-089: with defense/v2 and the feedback text, the first live patch applied)
 - **Symptom:** RES-088: three live Defense attempts, all
   ```text
   patch REJECTED_POLICY: refund/service.go: search text not found
@@ -2543,7 +2566,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 ### ERR-050 — Prosecutor cases for the refund route name a payment that does not exist, so 5 of 6 end in ERROR
 - **Date / Day:** 2026-11-28 / calendar Day 4
 - **Area / Roadmap ID:** Prosecutor prompt and input / A05, J02, G3
-- **Status:** OPEN
+- **Status:** FIXED (RES-089: the cases start with a payment; P1 to P5 passed, P6 failed on a real contract difference)
 - **Symptom:** in RES-085, adversarial cases P1, P2, P3, P5, P6 on `POST /api/payments/{id}/refund` ended ERROR in all 3 repeats:
   ```text
   the case names rule "valid_refund" but the request selects "payment_not_found"
