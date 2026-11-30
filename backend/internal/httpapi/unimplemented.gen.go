@@ -16,6 +16,10 @@ func (unimplemented) ResetDemoSession(context.Context, gen.ResetDemoSessionReque
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetDemoStatus(context.Context, gen.GetDemoStatusRequestObject) (gen.GetDemoStatusResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
 	return nil, ErrNotImplemented
 }

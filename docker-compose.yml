@@ -56,6 +56,14 @@ services:
       TM_ADMIN_TOKEN: ${TM_ADMIN_TOKEN:-dev-admin-token}
       TM_INGEST_TOKEN: ${TM_INGEST_TOKEN:-dev-ingest-token}
       LLM_MODE: ${LLM_MODE:-replay}
+      # Guest demo (DEC-063). Off unless TM_DEMO_GUEST_MODE=true and TM_GUEST_TOKEN are set.
+      TM_GUEST_TOKEN: ${TM_GUEST_TOKEN:-}
+      TM_DEMO_GUEST_MODE: ${TM_DEMO_GUEST_MODE:-false}
+      TM_DEMO_RUNS_PER_HOUR: ${TM_DEMO_RUNS_PER_HOUR:-3}
+      TM_DEMO_GLOBAL_RUNS_PER_HOUR: ${TM_DEMO_GLOBAL_RUNS_PER_HOUR:-12}
+      TM_DEMO_MAX_ACTIVE_RUNS: ${TM_DEMO_MAX_ACTIVE_RUNS:-2}
+      TM_KILL_SWITCH: ${TM_KILL_SWITCH:-false}
+      TM_DEMO_COOKIE_SECURE: ${TM_DEMO_COOKIE_SECURE:-false}
     ports: ["127.0.0.1:18080:18080"]
     volumes:
       - ./:/repo:ro

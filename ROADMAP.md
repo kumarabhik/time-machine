@@ -170,7 +170,7 @@ Rules:
 ### M. Delivery (§31.3, §32.13)
 
 - [x] L01 Go regression test export — Day 7 (RES-079)
-- [ ] L02 VM deploy: guest mode, rate limit, spend caps, kill switch, session reset — Day 7
+- [~] L02 VM deploy: guest mode, rate limit, spend caps, kill switch, session reset — Day 7 (backend done RES-091, DEC-063: guests replay only, so no spend; the VM waits on OD-03)
 - [~] L03 Keyless `docker-compose up` on a fresh x86 and ARM machine — Day 8
 - [ ] L04 Full demo 3× → **G3** — Day 7
 - [ ] L05 Video < 3 min + backup take — Day 8

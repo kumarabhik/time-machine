@@ -88,6 +88,12 @@ func NewRouter(srv gen.StrictServerInterface, resolver *auth.Resolver, log *slog
 	})
 
 	var handler http.Handler = validator(h)
+	// Guest demo sessions (DEC-063). Any other server implementation refuses guests (fail closed).
+	sessions := (&Server{}).withDemoSession
+	if s, ok := srv.(*Server); ok {
+		sessions = s.withDemoSession
+	}
+	handler = sessions(handler)
 	handler = auth.Middleware(resolver)(handler)
 	handler = limitBody(handler)
 	handler = withRequestID(handler)

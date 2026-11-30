@@ -10,6 +10,7 @@ import (
 
 	"timemachine/backend/internal/api/gen"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
@@ -38,6 +39,10 @@ type Server struct {
 	// AfterEventRead, if set, runs after each SSE events read and before the terminal check.
 	// Tests use it to commit a terminal transition inside that window (ERR-035).
 	AfterEventRead func()
+	// Demo applies the guest demo policy (DEC-063). Nil: no demo, and guest tokens are refused.
+	Demo *demo.Service
+	// CookieSecure marks the demo session cookie Secure; set it when the API is served over TLS.
+	CookieSecure bool
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

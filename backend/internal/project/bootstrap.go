@@ -26,6 +26,7 @@ const (
 	ProjectID   = "prj_demo"
 	ProjectName = "demo"
 	AdminUserID = "usr_admin"
+	GuestUserID = "usr_guest"
 )
 
 // Config is everything bootstrap needs.
@@ -34,6 +35,8 @@ type Config struct {
 	AdminEmail  string
 	AdminToken  string
 	IngestToken string
+	// GuestToken, if set, is the shared guest demo token (§32.13, DEC-063); empty creates none.
+	GuestToken string
 }
 
 // Registration is a parsed, schema-valid demo/services/*.yaml file.
@@ -227,6 +230,15 @@ func Bootstrap(ctx context.Context, pool *pgxpool.Pool, cfg Config, regs []Regis
 		}
 		if err := ensureToken(ctx, tx, auth.KindIngest, cfg.IngestToken, ""); err != nil {
 			return err
+		}
+		if cfg.GuestToken != "" {
+			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, role) VALUES ($1, 'guest@timemachine.local', 'Guest', 'guest')
+				ON CONFLICT (id) DO NOTHING`, GuestUserID); err != nil {
+				return fmt.Errorf("guest user: %w", err)
+			}
+			if err := ensureToken(ctx, tx, auth.KindGuest, cfg.GuestToken, GuestUserID); err != nil {
+				return err
+			}
 		}
 		for _, reg := range regs {
 			if err := upsertService(ctx, tx, reg); err != nil {

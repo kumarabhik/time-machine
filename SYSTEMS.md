@@ -1372,6 +1372,19 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-091 - L02 backend: guest demo sessions, limits, kill switch, reset and `GET /demo/status` (DEC-063)
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11). Kiro.
+- **Outcome:** DONE for the backend part of L02. L02 stays `[~]`: the VM deploy waits on OD-03, and Codex's docket still reads the old `rate_limit_per_minute`.
+- **Built:**
+  - Contract (`cfa592d`): `GET /demo/status` (`DemoStatus`, closed shape, bounded integers), 403 `Forbidden`, 429 with `Retry-After`, 503 `DemoPaused`, reset 204/403/409. `gen-contracts.sh`: 91 passed, 0 failed.
+  - Migration 0005: `demo_sessions` (server-issued `ses_` + 128 random bits, `reset_at`), foreign key from `investigations.session_id`, index by session and time.
+  - `internal/demo`: `Session` (never stores a client-chosen ID), `Admit` (runs inside `investigation.Start`'s transaction under an advisory lock: session live, runs per hour per session, global runs per hour, active guest runs), `CheckStart` (kill switch, guest mode, replay only), `Reset` (409 while active, marks reset, new session, deletes nothing), `Owns`, `Status`, `Config.Validate` (1 to 10000, per-session at most global).
+  - `httpapi`: session middleware after auth (guests 401 when guest mode is off or no demo service is configured; any non-`*Server` implementation refuses guests); `HttpOnly`, `SameSite=Strict`, `Path=/api/v1` cookie, `Secure` by `TM_DEMO_COOKIE_SECURE`; start, cancel and context checks; `GetDemoStatus`, `ResetDemoSession`.
+  - `project.Bootstrap`: optional `TM_GUEST_TOKEN` creates the guest user and token. `cmd/api` reads the policy and does not start on an unreadable value. `.env.example` and compose updated; the dollar caps are gone.
+- **Tests (written before the code; the demo and HTTP ones failed to compile first):** demo 12 passed; httpapi `TestDemo_*` 7 passed (one test fixed: the second browser had made no request, so it had no cookie yet); investigation `TestStart_AdmitRefusalWritesNothingAndTheSessionIsStored`; `cmd/api` `TestDemoConfig` (2 good configs, 11 bad values). Mutation check: without the advisory lock, the concurrency test fails (16 admitted, want 3).
+- **Existing test changed:** `TestNotYetBuiltEndpointsSay501` used the reset endpoint, which is now built; it now uses `GET /demo/status` on a server without the demo service. Same assertion (501 `NOT_IMPLEMENTED`).
+- **Full backend:** 35 packages ok, `replayengine` timed out at the default 10 min (ERR-058); alone it passes, 37 passed, 1 skipped, 6 min 20 s. API and worker rebuilt; check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED; `GET /demo/status` on the stack returns the admin view.
+- **For Codex:** `rate_limit_per_minute` is replaced by `runs_per_hour` and `runs_left_this_hour` (C33).
 ### RES-090 - Fifth live Groq run (user-approved), refund case with the Detective replayed (DEC-062): experiments now support the cause; the live Defense patch applied; the Prosecutor ran out of its allowance and the investigation ended FAILED (ERR-057)
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11). Kiro, on the user's "yes for both".
 - **Setup:** `%TEMP%\live_refund5.ps1`: run 4's script plus `LLM_MODE_DETECTIVE=replay`, `TM_E2E_POLLS=420`, 12-min cap (DEC-061); prompts detective/v2, defense/v2, prosecutor/v3; reset to replay afterwards and checked (worker `LLM_MODE=replay`, v1 prompts, per-role modes empty; agents `LLM_MODE=replay`). One run, no rerun, 86 s.
@@ -2510,6 +2523,19 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
 
+### ERR-058 - `replayengine` exceeds Go's default 10-minute package timeout when the full backend suite runs in parallel
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
+- **Area / Roadmap ID:** Tests / R06, S08, X04 (same family as ERR-037 and ERR-041)
+- **Status:** OPEN (workaround in use)
+- **Symptom:** `go test ./...` with both databases: 35 packages ok, then
+  ```text
+  panic: test timed out after 10m0s
+  	.../internal/replayengine/slot_integration_test.go:63 +0x615
+  FAIL	timemachine/backend/internal/replayengine	600.453s
+  ```
+- **Measured:** alone, `go test -count=1 -timeout 30m ./internal/replayengine/` passes: 37 passed, 1 skipped, 6 min 20 s (longest: the stale cached image test 64 s, two slots building one image 62 s). Earlier full runs this session took 519 s (before ERR-056) and now more than 600 s, so the package runs close to the default limit and Docker load from other packages pushes it over. Whether the classic builder (ERR-056) adds to it is not measured.
+- **Workaround:** run the full suite with `-timeout 30m`. No test was changed.
+- **Options for a real fix:** split the Docker-heavy tests into their own `go test` run; or run the full suite with `-p 4`; or share one built image across the replayengine tests. Not decided.
 ### ERR-057 - An agent call that used up its allowance (`PROVIDER_REQUEST_CAP_REACHED`) was retried as transient and ended the investigation FAILED instead of UNRESOLVED (budget)
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
 - **Area / Roadmap ID:** Budget / J09, A09, §35.5
@@ -3931,6 +3957,22 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-063 - Guest demo (L02 backend): one session per browser, guests run replay only, 3 runs per hour per session plus global limits, reset starts a new session
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
+- **Category:** Security / scope (§32.13, §33.15, risk 25, F-12, S29)
+- **Decided by:** user chose the session model ("1 a looks more reasonable"); user delegated the spend and rate-limit choices to Kiro ("can you decide it")
+- **Status:** ACCEPTED
+- **Context:** guest tokens exist (`api_tokens.kind = guest`) but the API treats a guest like an admin. Nothing enforces a rate limit, spend cap or kill switch; `POST /demo/session/reset` is 501. §32.13 puts the guest credentials in the submission text, so every judge shares one guest token. `.env.example` has dollar caps that no code reads, and nothing records what a run costs. Codex's docket asks for `GET /demo/status` with `rate_limit_per_minute`.
+- **Decision:**
+  1. **Session = one browser.** The API issues a random 128-bit session ID in an HttpOnly, SameSite=Strict cookie (`Secure` when served over TLS) to every guest request without one. A guest's investigations carry `demo_session_id`. A guest may cancel or add context only to its own session's investigations (403 otherwise). Admins have no session and are not limited.
+  2. **Guests run replay only, so the hosted demo spends nothing by construction.** A guest start is refused (403 `GUEST_REPLAY_ONLY`) unless the API runs `LLM_MODE=replay`; the hosted VM runs with no provider key. The dollar caps in `.env.example` are removed, because no code could measure dollars. Live runs (admin, local) stay bounded by the per-investigation cap of 12 provider requests (§35.5). A global provider-request cap across investigations (S29) is not built; it is needed only if a public deployment ever runs live.
+  3. **Rate limit in runs per hour,** as in §32.13 and `.env.example`: `TM_DEMO_RUNS_PER_HOUR` (default 3) per session, counted from the session's investigations started in the last 60 minutes. A session cookie is easy to throw away, so two global limits protect the machine: `TM_DEMO_GLOBAL_RUNS_PER_HOUR` (default 12) and `TM_DEMO_MAX_ACTIVE_RUNS` (default 2) for guest runs. Checks and the insert run in one transaction under an advisory lock, so concurrent starts cannot pass a limit. Over a limit: 429 with `Retry-After`.
+  4. **Kill switch:** `TM_KILL_SWITCH=true` refuses every new investigation, guest or admin, with 503 `DEMO_PAUSED`; reads keep working; running investigations finish within their caps. It is an environment variable (restart the API to flip it).
+  5. **Guest mode off** (`TM_DEMO_GUEST_MODE=false`): guest tokens are refused (401).
+  6. **Reset starts a new session and deletes nothing:** 409 while the session has an active investigation; otherwise the session is marked reset and the browser gets a new session cookie. Manifests, verdicts and the ledger are immutable (Rule 5.6), and a delete could not touch another judge's data anyway.
+  7. **`GET /demo/status`:** `mode`, `guest`, `kill_switch`, `runs_per_hour`, `runs_left_this_hour` (guests only), `active_runs`, `max_active_runs`. Codex's `rate_limit_per_minute` is replaced by `runs_per_hour`.
+- **Limits accepted:** a judge who clears cookies gets 3 new runs (the global limits still hold); the one-active-investigation-per-incident rule (T04) is global, so a judge can see 409 with another visitor's run ID and watch it read-only; investigation reads are not filtered by session (IDs are random, data is synthetic); judges never see a live model call on the hosted demo (the video shows the recorded live run, labelled).
+- **Affects:** `contracts/openapi.yaml`, migration 0005, `backend/internal/demo` (new), `backend/internal/httpapi`, `backend/cmd/api`, `.env.example`, `docker-compose.yml`, Codex's docket (`frontend/src/api/source.ts`, `DocketPage.tsx`), L02, X04 S29
 ### DEC-061 - The investigation cap is 12 minutes (was 8)
 - **Date / Day:** 2026-11-30 / calendar Day 6
 - **Category:** Scope / budget (changes PD-29 and design 33.15; supersedes DEC-049)

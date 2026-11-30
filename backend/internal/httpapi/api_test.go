@@ -271,9 +271,10 @@ func TestDeployments_IdempotentAndConflicting(t *testing.T) {
 
 func TestNotYetBuiltEndpointsSay501(t *testing.T) {
 	ts := newAPI(t)
-	// /trial, then the Go export, were the example until Q04 (RES-072) and L01 built them; the
-	// guest-session reset is L02
-	r := call(t, ts, http.MethodPost, "/api/v1/demo/session/reset", adminToken, nil)
+	// /trial, then the Go export, then the guest-session reset were the example until Q04
+	// (RES-072), L01 and L02 built them. A server without the demo service (DEC-063) still has
+	// no /demo/status.
+	r := call(t, ts, http.MethodGet, "/api/v1/demo/status", adminToken, nil)
 	if r.status != http.StatusNotImplemented || r.code() != "NOT_IMPLEMENTED" {
 		t.Fatalf("got %d %v", r.status, r.body)
 	}

@@ -13,12 +13,21 @@ import (
 // roadmap T04).
 func (s *Server) StartInvestigation(ctx context.Context, req gen.StartInvestigationRequestObject) (gen.StartInvestigationResponseObject, error) {
 	p, _ := auth.FromContext(ctx)
+	if s.Demo != nil {
+		if refused := startRefusal(ctx, s.Demo.CheckStart(isGuest(ctx))); refused != nil {
+			return refused, nil
+		}
+	}
 	r := investigation.StartRequest{
 		ProjectID:      p.ProjectID,
 		IncidentID:     req.IncidentId,
 		RequestedBy:    p.UserID,
 		IdempotencyKey: req.Params.IdempotencyKey,
 		Mode:           string(req.Body.Mode),
+	}
+	if isGuest(ctx) {
+		r.SessionID = demoSession(ctx)
+		r.Admit = s.Demo.Admit(r.SessionID)
 	}
 	if req.Body.MaxPatchAttempts != nil {
 		r.MaxPatchAttempts = *req.Body.MaxPatchAttempts
@@ -31,6 +40,9 @@ func (s *Server) StartInvestigation(ctx context.Context, req gen.StartInvestigat
 	}
 
 	started, err := s.Investigations.Start(ctx, r)
+	if refused := startRefusal(ctx, err); refused != nil {
+		return refused, nil
+	}
 	var active *investigation.ActiveExistsError
 	switch {
 	case errors.Is(err, investigation.ErrIncidentNotFound):
@@ -101,6 +113,12 @@ func (s *Server) GetInvestigation(ctx context.Context, req gen.GetInvestigationR
 // approximate replay (design doc §14.2, §33.11, roadmap M06).
 func (s *Server) SubmitContext(ctx context.Context, req gen.SubmitContextRequestObject) (gen.SubmitContextResponseObject, error) {
 	p, _ := auth.FromContext(ctx)
+	if denied, err := s.guestMayAct(ctx, req.InvestigationId); err != nil || denied != nil {
+		if err != nil {
+			return nil, err
+		}
+		return gen.SubmitContext403JSONResponse{ForbiddenJSONResponse: gen.ForbiddenJSONResponse(*denied)}, nil
+	}
 	sub := investigation.ContextSubmission{ProjectID: p.ProjectID, InvestigationID: req.InvestigationId, SubmittedBy: p.UserID}
 	if req.Body.Inputs != nil {
 		for _, in := range *req.Body.Inputs {
@@ -139,6 +157,12 @@ func (s *Server) SubmitContext(ctx context.Context, req gen.SubmitContextRequest
 // versioned state update (design doc §33.9, roadmap Q03). The response state shows who won.
 func (s *Server) CancelInvestigation(ctx context.Context, req gen.CancelInvestigationRequestObject) (gen.CancelInvestigationResponseObject, error) {
 	p, _ := auth.FromContext(ctx)
+	if denied, err := s.guestMayAct(ctx, req.InvestigationId); err != nil || denied != nil {
+		if err != nil {
+			return nil, err
+		}
+		return gen.CancelInvestigation403JSONResponse{ForbiddenJSONResponse: gen.ForbiddenJSONResponse(*denied)}, nil
+	}
 	v, err := investigation.Cancel(ctx, s.Investigations.Pool, p.ProjectID, req.InvestigationId)
 	if errors.Is(err, investigation.ErrNotFound) {
 		return gen.CancelInvestigation404JSONResponse{NotFoundJSONResponse: notFound(ctx, "investigation")}, nil

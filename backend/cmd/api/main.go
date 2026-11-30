@@ -18,6 +18,7 @@ import (
 
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
@@ -84,6 +85,7 @@ func run(log *slog.Logger) error {
 		AdminEmail:  os.Getenv("TM_ADMIN_EMAIL"),
 		AdminToken:  os.Getenv("TM_ADMIN_TOKEN"),
 		IngestToken: os.Getenv("TM_INGEST_TOKEN"),
+		GuestToken:  os.Getenv("TM_GUEST_TOKEN"),
 	}, regs); err != nil {
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -100,6 +102,10 @@ func run(log *slog.Logger) error {
 		log.Info("commits imported", "service", reg.Service, "new", n)
 	}
 
+	demoCfg, cookieSecure, err := demoConfig(os.Getenv)
+	if err != nil {
+		return fmt.Errorf("demo policy: %w", err)
+	}
 	srv := &httpapi.Server{
 		Deployments: &deployment.Service{Pool: pool},
 		Telemetry: &telemetry.Service{Pool: pool, Clock: systemClock{},
@@ -115,6 +121,9 @@ func run(log *slog.Logger) error {
 		LLMMode:  env("LLM_MODE", "replay"),
 		RepoRoot: root,
 		Regs:     regs,
+		// Guest demo policy (DEC-063); guests are refused unless TM_DEMO_GUEST_MODE=true.
+		Demo:         &demo.Service{Pool: pool, Config: demoCfg},
+		CookieSecure: cookieSecure,
 	}
 	handler, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {
