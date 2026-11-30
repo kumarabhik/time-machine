@@ -92,6 +92,13 @@ class IdempotencyStore:
                         (key,),
                     )
                 raise
+            if response.get("error_code") in {"PROVIDER_TIMEOUT", "PROVIDER_RATE_LIMITED"}:
+                with closing(sqlite3.connect(self.database_path)) as connection, connection:
+                    connection.execute(
+                        "DELETE FROM agent_results WHERE idempotency_key = ? AND request_hash = ?",
+                        (key, request_hash),
+                    )
+                return response
             response_json = json.dumps(response, sort_keys=True, separators=(",", ":"))
             with closing(sqlite3.connect(self.database_path)) as connection, connection:
                 connection.execute(

@@ -1086,3 +1086,17 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Outcome: DONE. Provider-request log entries for Defense search-text validation failures now use `search_text` instead of `schema`.
 - Verification: Focused MockTransport regression: 1 passed, 0 failed. `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 99 passed, 0 failed.
 - Notes: No real provider call or dependency change.
+
+### C-ERR-061 - C34 check script caught Ruff formatting in new provider tests
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C34 provider retries and request logging
+- Status: FIXED
+- Symptom: The first full check stopped because `provider.py` and `test_groq.py` would be reformatted.
+- Fix: Ran `uv run ruff format src/agents/provider.py tests/test_groq.py`.
+- Verification: The full check script then passed.
+
+### C-RES-055 - C34 idempotency retries, role strict-mode memory and safe Groq diagnostics
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. `PROVIDER_TIMEOUT` and `PROVIDER_RATE_LIMITED` results are removed from durable idempotency storage so the same body/key can retry. Final errors and UNCERTAIN remain sticky. A role whose strict schema is refused switches to non-strict for subsequent generate and repair requests in the running provider. Provider-request log lines include Groq error code/type strings and numeric token-limit headers, never error message text.
+- Verification: C34 focused MockTransport suite: 7 passed, 0 failed. `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed.
+- Notes: Tests use MockTransport; no real API call and no new dependency.
