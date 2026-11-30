@@ -283,6 +283,28 @@ func TestApply_EditsInOneFileApplyInOrder(t *testing.T) {
 			edit("payment/installment.go", "if n < 0 {", "if n < 1 {"))
 		wantRejected(t, r, "not found")
 	})
+	// A live Defense lost three attempts to "search text not found" without knowing which of its
+	// edits failed or why (RES-088). The violation names the edit, shows the text it searched for
+	// with whitespace made visible, and says what to do.
+	t.Run("the violation names the failing edit and shows its search text", func(t *testing.T) {
+		r := apply(t, baseFiles(),
+			edit("payment/installment.go", "if n < 0 {", "if n <= 0 {"),
+			edit("payment/installment.go", "if n > 99 {\n\t\treturn", "if n > 100 {"))
+		wantRejected(t, r, "edit 2 of 2")
+		got := strings.Join(r.Violations, "|")
+		for _, want := range []string{"search text not found", `"if n > 99 {\n\t\treturn`, "indentation"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("violation %q lacks %q", got, want)
+			}
+		}
+	})
+	t.Run("a long search text is shortened in the violation", func(t *testing.T) {
+		long := "if n > 99 {" + strings.Repeat("x", 500)
+		r := apply(t, baseFiles(), edit("payment/installment.go", long, "y"))
+		if got := strings.Join(r.Violations, "|"); len(got) > 400 || !strings.Contains(got, "...") {
+			t.Errorf("violation is %d bytes: %q", len(got), got)
+		}
+	})
 }
 
 func TestApply_EmptyAndNoChangeEditSetsAreRejected(t *testing.T) {

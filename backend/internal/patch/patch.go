@@ -168,7 +168,7 @@ func Apply(ctx context.Context, base string, p Policy, files Files, edits []Edit
 	// 2. the edits, in order, on an in-memory copy; the base is never modified
 	orig := map[string][]byte{}
 	work := map[string][]byte{}
-	for _, e := range edits {
+	for idx, e := range edits {
 		if _, ok := orig[e.Path]; !ok {
 			b, err := files.Read(ctx, e.Path)
 			if err != nil {
@@ -184,9 +184,9 @@ func Apply(ctx context.Context, base string, p Policy, files Files, edits []Edit
 		i, n := indexOnce(cur, e.Search)
 		switch {
 		case n == 0:
-			violate(e.Path, "search text not found")
+			violate(e.Path, "edit %d of %d: search text not found (searched for %s). Copy a single line from the file exactly, including its indentation and tabs", idx+1, len(edits), shorten(e.Search))
 		case n > 1:
-			violate(e.Path, "search text occurs more than once")
+			violate(e.Path, "edit %d of %d: search text occurs more than once (searched for %s). Search for a longer, unique piece", idx+1, len(edits), shorten(e.Search))
 		default:
 			var b bytes.Buffer
 			b.Write(cur[:i])
@@ -277,4 +277,14 @@ func treeHash(base string, changed []string, content map[string][]byte) string {
 		fmt.Fprintf(h, "%s %s\n", f, hex.EncodeToString(sum[:]))
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// shorten quotes a search text for a violation message with whitespace made visible (%q), cut to
+// 80 bytes, so the Defense can see which edit failed and why without the file being echoed back.
+func shorten(search string) string {
+	const limit = 80
+	if len(search) <= limit {
+		return fmt.Sprintf("%q", search)
+	}
+	return fmt.Sprintf("%q", search[:limit]) + "..."
 }
