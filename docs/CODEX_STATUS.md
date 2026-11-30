@@ -957,3 +957,91 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Service behavior: The request schema includes each editable path and its current `content`. The service checks every edit against those contents after prior edits, reports the failing edit number and first 80 search characters to its one repair retry, and allows no provider request beyond `meta.max_provider_requests`. A failed second search returns the answer as is. Replay returns its recording before running this semantic check.
 - Verification: Focused Defense pytest: 25 passed, 0 failed. Full checks: agents Ruff format (25 files), Ruff lint, mypy strict (14 source files), pytest (98 passed, 0 failed); frontend typecheck and ESLint passed, Vitest (13 files, 84 passed, 0 failed); MCP (4 passed, 0 failed); Node SDK (2 passed, 0 failed); Python SDK (2 passed, 0 failed).
 - Notes: No contract/generated file or existing prompt version was changed. No missing request field was found, so no contract request was needed.
+
+### C-RES-050 - C31 audit of all stored agent recordings
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE; no recording was added, changed, or removed.
+- Detective check: `detective/sha256-56826692e6a9768e963031ae51357e1e46632c6c858e7a9499d9fe86dbe897f9.json` is the `inv_dcef610c5d87b04f` capture recorded in RES-085. Its stored answer contains five hypotheses. Their answer-level statuses are SUSPECTED; RES-085/RES-090 describe the later experiment outcomes, with H2 and H3 experimentally supported. This is not the three-hypothesis RES-088/RES-089 answer.
+- Recording inventory (all live entries have model `openai/gpt-oss-120b`):
+  - `defense/sha256-16d7f68cd5ee63ce11d1aabc3843c77bd85c05af3ce38dadee4116a322945c96.json` — key `sha256:16d7f68cd5ee63ce11d1aabc3843c77bd85c05af3ce38dadee4116a322945c96`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `defense/sha256-8b2f28bdd4bed17649d53c5a21109cba582aa6ab53133501e1cce7b206a4b1f1.json` — key `sha256:8b2f28bdd4bed17649d53c5a21109cba582aa6ab53133501e1cce7b206a4b1f1`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `detective/sha256-f1ef0f6915bd10f5f2de826e2fae55a7c5f54034668e2ad4c599c4bfa421297e.json` — key `sha256:f1ef0f6915bd10f5f2de826e2fae55a7c5f54034668e2ad4c599c4bfa421297e`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `prosecutor/sha256-34ffe884020aec5d1be988d690e1420d9a66d3995d534a23203b272e05a2ac7e.json` — key `sha256:34ffe884020aec5d1be988d690e1420d9a66d3995d534a23203b272e05a2ac7e`; `live-recorded`; RES-074 (`inv_3aedb100ce35ab2d`).
+  - `detective/sha256-56826692e6a9768e963031ae51357e1e46632c6c858e7a9499d9fe86dbe897f9.json` — key `sha256:56826692e6a9768e963031ae51357e1e46632c6c858e7a9499d9fe86dbe897f9`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `defense/sha256-7a954446a03ca0766ec34042df8172f697abf051e4eb7e3f2564f9b73c4a49eb.json` — key `sha256:7a954446a03ca0766ec34042df8172f697abf051e4eb7e3f2564f9b73c4a49eb`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `defense/sha256-ce60444fec86e1bbc592741f2a7b37c2fa31adf498c3df1df6d0a1247dfc3f11.json` — key `sha256:ce60444fec86e1bbc592741f2a7b37c2fa31adf498c3df1df6d0a1247dfc3f11`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `prosecutor/sha256-8884fd2ad7fd75b0b40b0eaa26e0a60f8f684758f1bfe2c97517e3e997ba1947.json` — key `sha256:8884fd2ad7fd75b0b40b0eaa26e0a60f8f684758f1bfe2c97517e3e997ba1947`; `live-recorded`; RES-085 (`inv_dcef610c5d87b04f`).
+  - `defense/DEFENSE_REPLAY_KEY_FROM_WORKER.json` — placeholder key `DEFENSE_REPLAY_KEY_FROM_WORKER`; `hand-authored`; demo fixture, no RES/live capture.
+  - `prosecutor/PROSECUTOR_REPLAY_KEY_FROM_WORKER.json` — placeholder key `PROSECUTOR_REPLAY_KEY_FROM_WORKER`; `hand-authored`; demo fixture, no RES/live capture.
+- Counts: 10 recordings total; 8 `live-recorded`; 2 hand-authored placeholders. Inventory cross-checked against `KEYS.md` and `required-keys.txt`.
+
+### C-ERR-053 - C32 verification environment and import-order failures
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C32 provider request logging verification
+- Status: FIXED
+- Symptom: The default `bash.exe` is a WSL shim without `/bin/bash`; the first direct lint pass also flagged the new `asyncio` import order.
+- Error output: `execvpe(/bin/bash) failed: No such file or directory`; Ruff reported `I001` in `agents/src/agents/provider.py`.
+- Root cause: WSL is not installed in this environment and the import had been added below alphabetically later imports.
+- Fix: Use the installed Git Bash at `C:\Program Files\Git\bin\bash.exe`; Ruff organized imports.
+- Verification: `agents/scripts/check.sh` passed: 25 files formatted, Ruff checks passed, mypy strict passed for 14 files, pytest 98 passed, 0 failed.
+- Prevention: Invoke the repository check script with Git Bash on this Windows host.
+
+### C-RES-051 - C32 append-only provider request logging
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE
+- Evidence: Every MockTransport HTTP attempt in the live provider now gets one JSONL line in the existing `calls.jsonl`, with role, idempotency and replay keys, per-call request number, kind, HTTP status or `timeout`/`connection_error`, retry-after seconds, and latency. Successful responses are held until service validation so invalid content receives a safe class (`json_decode`, `schema`, `semantic`, or `unknown_evidence_id`). No prompt, response text, or API key is included. Existing gateway call records remain appended separately.
+- Verification: MockTransport tests assert 429 then 200 yields two records with retry-after handling; invalid JSON then repair logs `generate` + `repair` and the `json_decode` class; repeated 503 with allowance 2 logs exactly two requests then returns `PROVIDER_REQUEST_CAP_REACHED`; deadline cancellation and dropped connection log `timeout` and `connection_error`. Secret and invalid response text are absent from the log.
+- Check results: `agents/scripts/check.sh` via Git Bash: Ruff format 25 files; Ruff lint all checks passed; mypy strict 14 source files passed; pytest 98 passed, 0 failed.
+- Notes: C32 added assertions to existing MockTransport tests (rather than adding separate test cases); the agents suite count stayed at 98. HTTP logging uses the already installed `httpx`; no new dependency and no real provider call.
+
+### C-ERR-054 - C30 budget attempt-estimate reason appeared as an opaque code
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 courtroom plain-English reason
+- Status: FIXED
+- Symptom: Live `inv_6a50669c6a20d219` ended UNRESOLVED with status reason `budget: attempt_estimate`; the Courtroom rendered it as `Reason code: budget: attempt_estimate`.
+- Fix: Added a plain-English mapping: the estimated time for another attempt did not fit within the remaining investigation budget.
+- Verification: Added a verdict-copy regression case; final frontend suite passes.
+- Prevention: Map the observed budget reason codes from real investigation events, not only fixture cases.
+
+### C-ERR-055 - C30 attempt-estimate test expected text different from the chosen wording
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 reason-copy regression
+- Status: FIXED
+- Symptom: After adding the mapping, the initial regex still expected `estimated remaining time exceeded the investigation budget` while the chosen copy stated another attempt did not fit.
+- Error output: focused test reported 1 failed, 8 passed; received `The estimated time for another attempt did not fit within the remaining investigation budget.`
+- Fix: Aligned the assertion with the intended plain-English wording. The focused reason/verdict tests then passed (15 passed, 0 failed).
+- Prevention: Assert the approved user-facing meaning rather than an unchosen synonym.
+
+### C-ERR-056 - Verdict screen linked to a certificate absent from a FAILED investigation
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 real-data verdict and certificate screen
+- Status: FIXED
+- Symptom: For `inv_5bcd16fe22e9e170`, `GET /report` has candidate verdict `NOT_EVALUATED` and no `certificate`; `GET /certificate.pdf` returns HTTP 404, but the screen always displayed an active PDF link.
+- Error output: test-first VerdictPage test failed because the no-certificate explanation was absent; live endpoint returned `404`.
+- Fix: Show the PDF link only when the API report contains a certificate; otherwise explain that none was issued.
+- Verification: Focused VerdictPage: 7 passed, 0 failed. Full frontend Vitest: 13 files, 86 passed, 0 failed; typecheck and ESLint passed. Rebuilt frontend served HTTP 200.
+- Prevention: Gate certificate actions on the API report's certificate data.
+
+### C-RES-052 - C30 checked all seven screens against three live investigations
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. No browser screen was viewed interactively: Computer Use reported `Browsers: Error: The browser access host is unavailable`. All screens were checked against real API responses and captured with headless Chrome (no added dependency).
+- Live investigation facts: `inv_6a50669c6a20d219` is UNRESOLVED while its deterministic report is GUILTY; it has 1 attempt, 6 holdouts (4 passed, 2 failed), and 33 persisted events. The courtroom now explains `budget: attempt_estimate` in plain English. The verdict shows GUILTY and all check states, including failed business-contract/adversarial/holdout checks. The failed-feedback detail now exposes the real `already_fully_refunded` status mismatch (observed 422, allowed 409); holdout-related text is filtered, leaving only aggregate counts.
+- `inv_5bcd16fe22e9e170` is FAILED / NOT_EVALUATED with 1 attempt and 14 events. Event provenance is Detective REPLAY (`recording.origin=live-recorded`, model `openai/gpt-oss-120b`) and Defense LIVE. Its report has no certificate; its PDF endpoint returned 404, now shown as no certificate issued rather than a broken link.
+- `inv_3aedb100ce35ab2d` is COMPLETED / UNPROVEN with 2 attempts, holdouts 7/7/0 (total/passed/failed), and 30 events.
+- Screen-by-screen: docket OK (4 live incidents); project timeline OK (100 returned items); feasibility OK (investigation + feasibility endpoints); courtroom OK (investigation + trial + all persisted event pages); split timeline OK (results endpoint); verdict/certificate OK with the absent-certificate handling above; counterfactual U07 OK (three timelines use the results endpoint's reported runs and missing values remain explicit).
+- API verification: 26 calls across all screens; 25 returned HTTP 200. The one HTTP 404 was the expected missing certificate for the FAILED/NOT_EVALUATED investigation above; the UI now handles that state explicitly.
+- Screenshots: 17 PNGs under `docs/screenshots/g3/` (docket and project timeline once each, plus feasibility, courtroom, split timeline, verdict and counterfactual for each of the three IDs). All are headless Chrome captures at 1440×1000. No interactive screens; screenshots only.
+- Verification: Frontend Vitest: 13 files, 86 passed, 0 failed; `npm run typecheck` passed; `npm run lint` passed. Focused VerdictPage: 7 passed, 0 failed. No Prettier run and no new dependency.
+- Verdict follow-up: For GUILTY, “Why this verdict” now leads with the API's latest non-holdout `feedback_for_defense` reason, then shows the API-reported fixture limitation below it. Retook all three verdict screenshots.
+- Verification after follow-up: Focused VerdictPage 7 passed, 0 failed; full frontend Vitest 13 files, 86 passed, 0 failed; typecheck and ESLint passed. The retaken screenshots are the three `*__verdict.png` files in the same 17-PNG set.
+- Notes: Rebuilt the compose frontend; it returned HTTP 200. Existing backend/API files were not changed. The screen check used curl.exe for endpoint evidence and the existing browser stack.
+
+### C-ERR-057 - C30 GUILTY report led with fixture limitation instead of API check feedback
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C30 verdict explanation
+- Status: FIXED
+- Symptom: On `inv_6a50669c6a20d219`, “Why this verdict” showed the synthetic historical-database limitation without the failing check's 422-versus-409 detail.
+- Error output: Test-first VerdictPage case failed because the “Why this verdict” region was absent for a GUILTY report.
+- Fix: Always show the reason for GUILTY. Lead with the latest non-holdout feedback from the API attempt; render any API-reported limitation below it.
+- Verification: Focused VerdictPage 7 passed, 0 failed; full frontend Vitest 13 files, 86 passed, 0 failed; typecheck and ESLint passed. Retook and visually checked all three verdict screenshots.
+- Prevention: For GUILTY, prefer a deterministic check explanation from API data over a synthetic-data limitation.

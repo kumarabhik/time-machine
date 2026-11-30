@@ -38,17 +38,23 @@ export function VerdictPage() {
   const contractChecks = asRecord(certificate?.contract_checks)
   const forbiddenEdits = stringArray(certificate?.forbidden_edits)
   const literalWarnings = trial ? latestLiteralWarnings(trial) : undefined
+  const attemptChecks = trial ? latestAttemptChecks(trial) : undefined
+  const defenseFeedback = trial ? latestDefenseFeedback(trial) : undefined
   const repeatPolicy = asRecord(certificate?.repeat_policy)
   const investigationReason = investigationState.status === 'ready'
     && typeof investigationState.data.failure_reason === 'string'
     ? investigationState.data.failure_reason
     : undefined
   const failedCheck = Object.entries(contractChecks ?? {}).find(([, value]) => value === 'ERROR' || value === 'FAIL')
-  const verdictReason = investigationReason
-    ?? (verdict === 'UNPROVEN' && failedCheck ? `${failedCheck[0]} ${String(failedCheck[1])}` : undefined)
+  const verdictReason = verdict === 'GUILTY'
+    ? defenseFeedback?.[0]
+      ?? investigationReason
+      ?? (failedCheck ? `${failedCheck[0]} ${String(failedCheck[1])}` : undefined)
+    : investigationReason
+      ?? (verdict === 'UNPROVEN' && failedCheck ? `${failedCheck[0]} ${String(failedCheck[1])}` : undefined)
   const showWhy = ['UNRESOLVED', 'FAILED', 'INCONCLUSIVE'].includes(
     investigationState.status === 'ready' ? investigationState.data.state : '',
-  ) || verdict === 'UNPROVEN'
+  ) || verdict === 'UNPROVEN' || verdict === 'GUILTY'
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="verdict-title">
@@ -69,11 +75,16 @@ export function VerdictPage() {
           <h2 className="courtroom-heading text-xl">Why this verdict</h2>
           <p className="mt-2 text-sm">
             {verdictReason
-              ? plainEnglishReason(verdictReason)
+              ? verdict === 'GUILTY' ? verdictReason : plainEnglishReason(verdictReason)
               : report.limitations?.[0]
                 ? `Reported limitation: ${report.limitations[0]}`
                 : 'The API report does not include a specific reason code or limitation.'}
           </p>
+          {verdict === 'GUILTY' && report.limitations?.[0] && (
+            <p className="mt-2 text-xs text-parchment-dim">
+              Reported limitation: {report.limitations[0]}
+            </p>
+          )}
         </section>
       )}
 
@@ -129,7 +140,14 @@ export function VerdictPage() {
         {contractChecks && Object.keys(contractChecks).length > 0 && (
           <ul className="mt-3 space-y-1 text-sm">
             {Object.entries(contractChecks).sort(([a], [b]) => a.localeCompare(b)).map(([name, value]) => (
-              <li data-state-badge key={name} className="flex gap-2"><strong>{String(value)}</strong><span>{name}</span></li>
+              <li data-state-badge key={name}>
+                <div className="flex gap-2"><strong>{String(value)}</strong><span>{name}</span></div>
+                {typeof asRecord(attemptChecks?.[name])?.detail === 'string' && (
+                  <p className="ml-6 text-xs text-parchment-dim">
+                    {String(asRecord(attemptChecks?.[name])?.detail)}
+                  </p>
+                )}
+              </li>
             ))}
           </ul>
         )}
@@ -163,6 +181,15 @@ export function VerdictPage() {
           </div>
         )}
       </section>
+
+      {verdict === 'GUILTY' && defenseFeedback && defenseFeedback.length > 0 && (
+        <section className="courtroom-panel p-4" aria-labelledby="failed-check-details-title">
+          <h2 id="failed-check-details-title" className="courtroom-heading text-xl">Observed reasons checks failed</h2>
+          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm">
+            {defenseFeedback.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}
+          </ul>
+        </section>
+      )}
 
       <section className="courtroom-panel p-4" aria-labelledby="rejected-cases-title">
         <h2 id="rejected-cases-title" className="courtroom-heading text-xl">Rejected Prosecutor cases</h2>
@@ -221,12 +248,16 @@ export function VerdictPage() {
         <p className="mt-3 rounded border border-candle/50 p-3 text-sm">
           Production deployment: <strong>{report.production_deployment ?? 'not performed'}</strong>
         </p>
-        <a
-          className="mt-3 inline-block text-sm text-candle underline underline-offset-4"
-          href={`/api/v1/investigations/${encodeURIComponent(id)}/certificate.pdf`}
-        >
-          Open certificate.pdf
-        </a>
+        {certificate ? (
+          <a
+            className="mt-3 inline-block text-sm text-candle underline underline-offset-4"
+            href={`/api/v1/investigations/${encodeURIComponent(id)}/certificate.pdf`}
+          >
+            Open certificate.pdf
+          </a>
+        ) : (
+          <p className="mt-3 text-sm text-parchment-dim">No certificate was issued for this investigation.</p>
+        )}
       </section>
 
       {report.limitations && report.limitations.length > 0 && (
@@ -272,8 +303,21 @@ function stringArray(value: unknown): string[] {
 }
 
 function latestLiteralWarnings(trial: Trial): string[] | undefined {
-  const attempt = [...trial.attempts].sort((a, b) => b.attempt_number - a.attempt_number)[0]
-  if (!attempt) return undefined
-  const warnings = asRecord(attempt.verdict)?.literal_warnings
+  const verdict = latestAttemptVerdict(trial)
+  const warnings = verdict?.literal_warnings
   return Array.isArray(warnings) ? warnings.filter((item): item is string => typeof item === 'string') : undefined
+}
+
+function latestAttemptVerdict(trial: Trial): Record<string, unknown> | undefined {
+  const attempt = [...trial.attempts].sort((a, b) => b.attempt_number - a.attempt_number)[0]
+  return attempt ? asRecord(attempt.verdict) : undefined
+}
+
+function latestAttemptChecks(trial: Trial): Record<string, unknown> | undefined {
+  return asRecord(latestAttemptVerdict(trial)?.checks)
+}
+
+function latestDefenseFeedback(trial: Trial): string[] {
+  const feedback = stringArray(latestAttemptVerdict(trial)?.feedback_for_defense)
+  return feedback.filter((message) => !/\bholdout\b/i.test(message))
 }

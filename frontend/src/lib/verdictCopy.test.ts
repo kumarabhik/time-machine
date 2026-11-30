@@ -21,6 +21,7 @@ describe('verdict copy', () => {
 describe('plain-English investigation reasons', () => {
   it.each([
     ['budget: investigation_deadline', /time budget ran out before the next attempt could be verified/i],
+    ['budget: attempt_estimate', /estimated time for another attempt did not fit within the remaining investigation budget/i],
     ['RECORDED_RESPONSE_UNAVAILABLE', /no recording exists for this exact call in replay mode/i],
     ['adversarial_suite ERROR', /adversarial cases could not run.*judge failed closed/i],
   ])('explains known reason %s', (code, explanation) => {
