@@ -38,13 +38,8 @@
 - [x] Codex prompts C30 (real-data UI check) and C31 (recordings audit) in docs/CODEX_TASKS.md (`3196291`); the user sends them.
 - [x] **Live run 5 (RES-090):** Detective replayed (H2, H3 EXPERIMENTALLY_SUPPORTED), live Defense APPLIED; the Prosecutor spent its allowance of 6 and the investigation ended FAILED. Defense candidate `2c119f4a…` copied to `%TEMP%\tm_live_recordings_inv_5bcd16fe22e9e170\`.
 - [x] **ERR-057 fixed** (`ea80c11`): a spent allowance is a budget stop (UNRESOLVED), not a retried error. Codex C32 (per-request gateway log) written.
-- [ ] **L02 backend (planned, waiting on 3 user decisions, see the session reply):** design §32.13, §33.15, S29.
-  1. Contract first: `GET /demo/status` (`mode`, `guest`, `runs_per_hour`, `kill_switch`, plus remaining runs and spend for this session), 429 on `POST /investigations` for rate limit / spend cap / kill switch, `POST /demo/session/reset` 204/409.
-  2. Migration 0004: `demo_sessions` (id, created_at), `investigations.demo_session_id`.
-  3. `internal/demo` (test first): session from an HttpOnly cookie, rate limit 3 per hour per session (atomic, DB), global and per-session caps, kill switch, reset of one session's rows only (409 while a job runs).
-  4. Guest restrictions in the router: guests read and start investigations on pre-seeded incidents only, in replay mode; no ingest, no context upload, no other writes.
-  5. Full backend suite, deploy checks, ROADMAP L02 backend part (the VM itself waits on OD-03).
-- [ ] **Next:** (1) user: approve live run 6 (same script); it can now reach the trial only if the Prosecutor fits in 6 requests, so C32's log first is better; (2) G3 3x in replay once the recordings exist; (3) L02 backend (above); (4) D08, open X04 rows, X07.
+- [x] **L02 backend (RES-091, DEC-063):** contract `cfa592d`, migration 0005, `internal/demo`, router, handlers, bootstrap guest token, env. demo 12 passed, httpapi demo 7, cmd/api config test; full backend 35 ok + replayengine alone 37 passed (ERR-058 timeout under load); deploy checks green. Codex C33 written (docket on the real endpoint).
+- [ ] **Next:** (1) user: live run 6 now (C32's per-request log is ready once Codex commits)? (2) merge Codex C30 to C32 after its commits; (3) G3 3x in replay once the recordings exist; (4) D08, open X04 rows (S29 is answered by DEC-063 for guests), X07; (5) L02 VM when OD-03 is decided.
 - [ ] **Next:** ERR-047 / DEC-058 (refund setup steps: contract `service.schema.json` routes[].setup → `project.Route` → collector prepends SYNTHETIC steps → payment-service.yaml declares pay + full refund for the refund route; tests first), then X06 script for the 4 demo cases (`tests/deploy/e2e_cases.sh`), then the second live Groq run on the refund case after Codex's RES-075 prompt lands, then G3 (3× in a row). Audit steps 2 to 5 after G3 unless the user says otherwise.
   1. `agentclient`: `Call.MaxProviderRequests` (sent as `meta.max_provider_requests`, omitted at 0); `Response.ProviderRequests` (nil when absent). Neither enters the replay or idempotency key.
   2. Migration 0003: `budget_reservations.resource` allows `provider_requests`.

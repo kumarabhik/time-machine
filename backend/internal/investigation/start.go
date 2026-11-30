@@ -48,6 +48,11 @@ type StartRequest struct {
 	OccurrenceID     string // empty: the most recent occurrence
 	LLMMode          string // live | replay
 	PolicyVersion    string
+	// SessionID is the guest demo session that starts this investigation; empty for an admin.
+	SessionID string
+	// Admit, if set, runs inside the insert's transaction before the insert; an error refuses the
+	// start and nothing is written (guest demo limits, DEC-063). An idempotent replay skips it.
+	Admit func(ctx context.Context, tx pgx.Tx) error
 }
 
 // Started is the queued investigation.
@@ -140,12 +145,21 @@ func Start(ctx context.Context, pool *pgxpool.Pool, store *artifact.Store, r Sta
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
+	if r.Admit != nil {
+		if err := r.Admit(ctx, tx); err != nil {
+			return Started{}, fmt.Errorf("investigation: start refused: %w", err)
+		}
+	}
+	var session any
+	if r.SessionID != "" {
+		session = r.SessionID
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO investigations
 		(id, incident_id, requested_by, mode, llm_mode, max_patch_attempts, allow_approximate,
-		 pinned_occurrence_id, evidence_snapshot_ref, policy_version, idempotency_key, request_hash)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		 pinned_occurrence_id, evidence_snapshot_ref, policy_version, idempotency_key, request_hash, session_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		id, r.IncidentID, r.RequestedBy, r.Mode, r.LLMMode, r.MaxPatchAttempts, r.AllowApproximate,
-		snap.Occurrence.EventID, art.ID, r.PolicyVersion, r.IdempotencyKey, hash)
+		snap.Occurrence.EventID, art.ID, r.PolicyVersion, r.IdempotencyKey, hash, session)
 	if err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
