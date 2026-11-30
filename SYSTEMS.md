@@ -1372,6 +1372,24 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-093 - Sixth live Groq run (user-approved), same setup as run 5: the Prosecutor timed out waiting out Groq's rate limit; FAILED (ERR-059, ERR-060)
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11). Kiro, on the user's "I approve it".
+- **Setup:** `%TEMP%\live_refund6.ps1` (a copy of run 5's script). One run, no rerun, 2 min 38 s. Reset to replay afterwards and checked.
+- **Investigation `inv_f3bdba4d130f9c13`:** baseline MATCHED; Detective REPLAY (66 ms); experiments H2 and H3 EXPERIMENTALLY_SUPPORTED again; Defense LIVE, 1 edit, APPLIED (same replay key `2c119f4a…` as run 5, so the stored candidate was replaced by this run's answer; copied to `%TEMP%\tm_live_recordings_inv_f3bdba4d130f9c13\`). Prosecutor: `PROVIDER_TIMEOUT` after 60.05 s; the job's two retries got the same error back in 1 ms; investigation FAILED, `candidate_verdict` NOT_EVALUATED.
+- **Per-request log (C32, first use):**
+  ```text
+  defense    #1 generate         200  3291 ms  validation=schema
+  defense    #2 repair           429  retry-after 29 s
+  defense    #3 transport_retry  200  3228 ms
+  prosecutor #1 generate         400
+  prosecutor #2 transport_retry  429  retry-after 21 s
+  prosecutor #3 transport_retry  400
+  prosecutor #4 transport_retry  200  7334 ms  validation=semantic
+  prosecutor #5 repair           400
+  prosecutor #6 transport_retry  429  retry-after 42 s   -> 42 s does not fit the 60 s deadline: PROVIDER_TIMEOUT
+  ```
+- **Budget:** Detective 1, Defense 3, Prosecutor 6: 10 of 12.
+- **Findings:** ERR-059 (half the Prosecutor's requests are 400s from the strict-schema attempt, and Groq's per-minute limit forces waits longer than the agent deadline), ERR-060 (a retried agent call gets its cached transient error back).
 ### RES-092 - Codex C30 to C32 reviewed and merged (DEC-053)
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11). Kiro.
 - **Commits:** `48d8790` C31 recordings audit, `eb1275b` C32 one gateway-log line per provider request, `50893be` C30 GUILTY reason leads with the API's check feedback, `2766317` merge of main.
@@ -2530,6 +2548,22 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
 
+### ERR-059 - Live Groq calls waste requests on strict-schema 400s and hit Groq's per-minute token limit, so a wait longer than the 60 s agent deadline ends the call
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
+- **Area / Roadmap ID:** Agents provider / A02, A07, D09, G3
+- **Status:** OPEN (needs Codex and a user decision)
+- **Symptom:** RES-093's log: 3 of the Prosecutor's 6 requests returned HTTP 400, 2 returned 429 (retry-after 21 s and 42 s), and the call ended `PROVIDER_TIMEOUT` because the 42 s wait did not fit the 60 s deadline the worker sends (`cmd/worker/main.go`, `Deadline: 60 * time.Second`).
+- **What the code does (read, `agents/src/agents/provider.py`):** every request first sends `response_format` `json_schema` with `strict: true`. A 400 whose body mentions `schema`, `json_schema`, `response_format` or `strict` is re-sent once with `strict: false` (logged as `transport_retry`). The pattern 400 then retry repeats for each generate and repair, so the strict attempt costs one request each time for the Prosecutor. The Defense's schema is accepted in strict mode (its #1 was 200). This is inference from the code and the status sequence: the log does not record the 400 body's error code, so whether every 400 was a strict-schema refusal is not proven.
+- **Groq's documented limits** (console.groq.com/docs/rate-limits, read 2026-11-30): `openai/gpt-oss-120b` 30 requests per minute, 1K per day, **8K tokens per minute**, 200K per day; the page says these are base limits and the account's real limits are on its limits page. Our account's limits are not known to Kiro (it cannot log in). A Defense prompt with the editable files plus a Prosecutor prompt with the contract, both within a minute, plausibly pass 8K tokens, which would explain the 429s.
+- **Proposed fixes:** (1) Codex: send non-strict directly for a role whose schema strict mode refused (or always non-strict, as C12 originally specified), and log Groq's error `code`/`type` string and the `x-ratelimit-*` numbers (no message text); (2) raise the worker's agent deadline from 60 s to 120 s so one rate-limit wait fits (the trial's own default is already 120 s; the 12-minute cap and rule 5 still bound the investigation); (3) the user checks the account's limits page, and decides whether a higher Groq tier is worth paying for.
+
+### ERR-060 - A retried agent call gets its own cached transient error back, so worker retries can never succeed and the investigation ends FAILED
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
+- **Area / Roadmap ID:** Agents idempotency / A08, J09, ERR-057
+- **Status:** OPEN (Codex's path)
+- **Symptom:** RES-093's gateway log: the Prosecutor call `idem_7b7013cf5…` returned `PROVIDER_TIMEOUT` after 60 s, then twice more in 1 ms each with the same idempotency key; the job FAILED after 3 attempts.
+- **Root cause:** the agent service's idempotency store (`agents/src/agents/idempotency.py`) keeps the transient error as the key's final result. The worker retries timeouts and rate limits (`trial.callAgent`, `stages.Analyze`) with the same idempotency key, so every retry is answered from the store and nothing is re-sent.
+- **Proposed fix (Codex):** store only final outcomes (a response, a permanent error such as `SCHEMA_INVALID_AFTER_RETRY` or `PROVIDER_REQUEST_CAP_REACHED`, and UNCERTAIN, which must stay sticky); never store `PROVIDER_TIMEOUT` or `PROVIDER_RATE_LIMITED`. Then a worker retry really retries, reserving what is left of the 12 (§35.5), and runs out into UNRESOLVED (budget) instead of FAILED.
 ### ERR-058 - `replayengine` exceeds Go's default 10-minute package timeout when the full backend suite runs in parallel
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
 - **Area / Roadmap ID:** Tests / R06, S08, X04 (same family as ERR-037 and ERR-041)
