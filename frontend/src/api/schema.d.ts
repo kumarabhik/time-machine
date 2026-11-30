@@ -330,6 +330,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/demo/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The guest demo's mode, limits and kill switch as they apply to the caller (§32.13, DEC-063) */
+        get: operations["getDemoStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/session/reset": {
         parameters: {
             query?: never;
@@ -339,7 +356,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset this guest session's data only (§32.13). Refused while the session has a running job. */
+        /** Start a new guest session for this browser (§32.13, DEC-063). Nothing is deleted. Refused while the session has an active investigation; guests only. */
         post: operations["resetDemoSession"];
         delete?: never;
         options?: never;
@@ -351,6 +368,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        DemoStatus: {
+            /** @enum {string} */
+            mode: "live" | "replay";
+            /** @description The caller is a guest, so the demo limits apply */
+            guest: boolean;
+            /** @description When true, no new investigation starts */
+            kill_switch: boolean;
+            /** @description Runs one guest session may start per rolling hour */
+            runs_per_hour: number;
+            /** @description Runs this guest session may still start in the rolling hour; absent for admins */
+            runs_left_this_hour?: number;
+            /** @description Guest investigations not yet terminal */
+            active_runs: number;
+            max_active_runs: number;
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -867,8 +899,28 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Rate limit or spend cap reached */
+        /** @description A guest demo limit was reached (runs per hour per session, global runs per hour, active runs; DEC-063) */
         RateLimited: {
+            headers: {
+                /** @description Seconds until a run may be started again */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The caller may not do this (for example a guest acting on another session's investigation) */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The kill switch is on; no new investigation starts (DEC-063) */
+        DemoPaused: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1102,6 +1154,7 @@ export interface operations {
                     "application/json": components["schemas"]["StartInvestigationResponse"];
                 };
             };
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description An investigation is already active for this incident, or the idempotency key was reused with a different body */
             409: {
@@ -1113,6 +1166,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["DemoPaused"];
         };
     };
     getInvestigation: {
@@ -1208,6 +1262,7 @@ export interface operations {
                     "application/json": components["schemas"]["Investigation"];
                 };
             };
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
@@ -1414,7 +1469,28 @@ export interface operations {
                     "application/json": components["schemas"]["Investigation"];
                 };
             };
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getDemoStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Demo status for this caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoStatus"];
+                };
+            };
         };
     };
     resetDemoSession: {
@@ -1426,13 +1502,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Session data reset */
+            /** @description A new session was started; the response sets its cookie */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
         };
     };

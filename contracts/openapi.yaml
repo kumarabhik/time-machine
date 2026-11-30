@@ -21,6 +21,7 @@ tags:
   - name: incidents
   - name: investigations
   - name: trial
+  - name: demo
 
 paths:
   /healthz:
@@ -204,7 +205,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ActiveInvestigationConflict" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/DemoPaused" }
 
   /investigations/{investigationId}:
     get:
@@ -266,6 +269,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Investigation" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
@@ -413,16 +417,32 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Investigation" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /demo/status:
+    get:
+      tags: [demo]
+      operationId: getDemoStatus
+      summary: The guest demo's mode, limits and kill switch as they apply to the caller (§32.13, DEC-063)
+      responses:
+        "200":
+          description: Demo status for this caller
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DemoStatus" }
 
   /demo/session/reset:
     post:
-      tags: [investigations]
+      tags: [demo]
       operationId: resetDemoSession
-      summary: Reset this guest session's data only (§32.13). Refused while the session has a running job.
+      summary: >-
+        Start a new guest session for this browser (§32.13, DEC-063). Nothing is deleted. Refused while
+        the session has an active investigation; guests only.
       responses:
         "204":
-          description: Session data reset
+          description: A new session was started; the response sets its cookie
+        "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
 components:
@@ -484,12 +504,42 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     RateLimited:
-      description: Rate limit or spend cap reached
+      description: A guest demo limit was reached (runs per hour per session, global runs per hour, active runs; DEC-063)
+      headers:
+        Retry-After:
+          description: Seconds until a run may be started again
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: The caller may not do this (for example a guest acting on another session's investigation)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    DemoPaused:
+      description: The kill switch is on; no new investigation starts (DEC-063)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    DemoStatus:
+      type: object
+      additionalProperties: false
+      required: [mode, guest, kill_switch, runs_per_hour, active_runs, max_active_runs]
+      properties:
+        mode: { type: string, enum: [live, replay] }
+        guest: { type: boolean, description: "The caller is a guest, so the demo limits apply" }
+        kill_switch: { type: boolean, description: "When true, no new investigation starts" }
+        runs_per_hour: { type: integer, minimum: 1, description: Runs one guest session may start per rolling hour }
+        runs_left_this_hour:
+          type: integer
+          minimum: 0
+          description: Runs this guest session may still start in the rolling hour; absent for admins
+        active_runs: { type: integer, minimum: 0, description: Guest investigations not yet terminal }
+        max_active_runs: { type: integer, minimum: 1 }
+
     Health:
       type: object
       required: [status, version]

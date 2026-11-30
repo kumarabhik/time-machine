@@ -440,5 +440,25 @@ if {"manifest", "agent_io", "verdict"} <= loaded.keys():
     for name, schema, doc in negatives:
         check(name, lambda schema=schema, doc=doc: assert_invalid(schema, doc))
 
+# ---------- DemoStatus (DEC-063): numeric bounds and closed shape ----------
+demo_status = load_yaml("openapi.yaml")["components"]["schemas"]["DemoStatus"]
+guest_status = {"mode": "replay", "guest": True, "kill_switch": False, "runs_per_hour": 3,
+                "runs_left_this_hour": 0, "active_runs": 0, "max_active_runs": 1}
+admin_status = {k: v for k, v in guest_status.items() if k != "runs_left_this_hour"}
+check("DemoStatus for a guest validates (boundary values 0 and 1)", lambda: assert_valid(demo_status, guest_status))
+check("DemoStatus for an admin without runs_left_this_hour validates", lambda: assert_valid(demo_status, admin_status))
+for name, doc in [
+    ("DemoStatus with runs_per_hour 0 is rejected", {**guest_status, "runs_per_hour": 0}),
+    ("DemoStatus with runs_left_this_hour -1 is rejected", {**guest_status, "runs_left_this_hour": -1}),
+    ("DemoStatus with active_runs -1 is rejected", {**guest_status, "active_runs": -1}),
+    ("DemoStatus with max_active_runs 0 is rejected", {**guest_status, "max_active_runs": 0}),
+    ("DemoStatus with a non-integer runs_per_hour is rejected", {**guest_status, "runs_per_hour": 2.5}),
+    ("DemoStatus with a string kill_switch is rejected", {**guest_status, "kill_switch": "false"}),
+    ("DemoStatus with an unknown mode is rejected", {**guest_status, "mode": "recorded"}),
+    ("DemoStatus with the old rate_limit_per_minute field is rejected", {**guest_status, "rate_limit_per_minute": 60}),
+    ("DemoStatus without kill_switch is rejected", {k: v for k, v in guest_status.items() if k != "kill_switch"}),
+]:
+    check(name, lambda doc=doc: assert_invalid(demo_status, doc))
+
 print(f"\n{passes} passed, {len(failures)} failed")
 sys.exit(1 if failures else 0)
