@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from agents.contracts_gen.agent_io import DetectiveRequest
+from agents.contracts_gen.agent_io import DefenseRequest, DetectiveRequest
 from agents.gateway_log import GatewayLogger
 from agents.idempotency import IdempotencyStore
 from agents.provider import (
@@ -57,6 +57,37 @@ def payload(*, deadline_ms: int = 5000) -> dict[str, Any]:
         },
         "incident_summary": "A request failed.",
         "evidence": [{"id": "E001", "kind": "log", "content": "failure", "untrusted": True}],
+    }
+
+
+def defense_payload() -> dict[str, Any]:
+    return {
+        "role": "defense",
+        "meta": {
+            "investigation_id": "groq-defense-log",
+            "prompt_version": "defense/v1",
+            "policy_version": "v1",
+            "llm_mode": "live",
+            "replay_key": REPLAY_KEY,
+            "idempotency_key": "groq-defense-search-key",
+            "deadline_ms": 5000,
+            "attempt_number": 1,
+        },
+        "hypotheses": [
+            {
+                "id": "H1",
+                "hypothesis": "The failure needs a guard.",
+                "observation": "The captured request triggered the failure.",
+                "evidence": ["E001"],
+                "contradicting_evidence": [],
+                "experiment": {"change": "Add a guard.", "predicted_outcome": "No failure."},
+                "status": "SUSPECTED",
+            }
+        ],
+        "editable_files": [
+            {"path": "demo/payment-service-go/payment.go", "content": "return nil\n"}
+        ],
+        "feedback": ["The baseline failure reproduced."],
     }
 
 
@@ -383,6 +414,23 @@ def test_invalid_json_is_repaired_once(tmp_path: Path) -> None:
     assert candidate["meta"]["recording"]["prompt_hash"] == (
         "sha256:" + hashlib.sha256(prompt_bytes).hexdigest()
     )
+
+
+def test_defense_search_text_failure_is_logged_as_search_text(tmp_path: Path) -> None:
+    defense_request = DefenseRequest.model_validate(defense_payload())
+    output = FakeProvider._response(defense_request)
+    output.pop("role")
+    output.pop("meta")
+    output["edits"][0]["search"] = "text absent from editable file"
+    content = json.dumps(output)
+    service, _, requests, _ = service_for(lambda _request: completion_response(content), tmp_path)
+
+    result = asyncio.run(service.invoke("defense", defense_payload()))
+
+    assert result["meta"]["repair_retry_used"] is True
+    assert len(requests) == 2
+    log = provider_log(tmp_path)
+    assert [entry["validation_error_class"] for entry in log] == ["search_text", "search_text"]
 
 
 def test_transport_retries_stop_at_provider_request_allowance(tmp_path: Path) -> None:

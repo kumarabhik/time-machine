@@ -252,7 +252,7 @@ class AgentService:
                                 replay_key=request.meta.replay_key,
                             ).model_dump(mode="json", exclude_none=True)
                 except DefenseEditSearchError as exc:
-                    mark_provider_validation_error("schema")
+                    mark_provider_validation_error("search_text")
                     if retry_used:
                         response = validated.model_dump(mode="json", exclude_none=True)
                         response["meta"]["repair_retry_used"] = True

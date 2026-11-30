@@ -1061,3 +1061,28 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Outcome: DONE. The docket consumes generated `DemoStatus`, displays the guest's remaining runs per hour plus active-run capacity and kill-switch state, and reports start/reset/context/cancel refusals from stable error codes. A case already running for another visitor links to its courtroom. API calls remain on relative `/api/v1` paths so the browser carries the HttpOnly session cookie through the Vite proxy.
 - Verification: Test-first focused regression suite: 4 files, 60 passed, 0 failed. Full frontend Vitest: 13 files, 108 passed, 0 failed. `npm run typecheck` passed; `npm run lint` passed. No Prettier run and no new dependency.
 - Notes: Replaced the hand-written `rate_limit_per_minute` type with the generated `DemoStatus`; guest payloads missing `runs_left_this_hour` fail closed as `INVALID_DEMO_STATUS`.
+
+### C-ERR-059 - Defense search-text validation was logged as a schema failure
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: C32 provider request validation log / C33 follow-up
+- Status: FIXED
+- Symptom: A live Defense output with valid response shape but a search string absent from its editable file logged `validation_error_class: schema`.
+- Error output: Test-first MockTransport regression failed: expected `['search_text', 'search_text']`, got `['schema', 'schema']`.
+- Root cause: `DefenseEditSearchError` was grouped under schema validation when attaching the error class to the provider-request trace.
+- Fix: The service now records `search_text` for that semantic validation failure; response and retry behavior are unchanged.
+- Verification: Regression passes; `agents/scripts/check.sh`: 25 files formatted, Ruff passed, mypy strict passed for 14 source files, pytest 99 passed, 0 failed.
+- Prevention: Keep gateway-log failure classes specific to the validation that failed.
+
+### C-ERR-060 - C33 follow-up test needed Ruff formatting
+- Date / Day: 2026-11-30 / calendar Day 6
+- Area: Defense provider-log regression test
+- Status: FIXED
+- Symptom: First `agents/scripts/check.sh` run stopped because `tests/test_groq.py` would be reformatted.
+- Fix: Ran `uv run ruff format tests/test_groq.py`.
+- Verification: The full check script passed afterward.
+
+### C-RES-054 - Defense search-text log class follow-up
+- Date / Day: 2026-11-30 / calendar Day 6
+- Outcome: DONE. Provider-request log entries for Defense search-text validation failures now use `search_text` instead of `schema`.
+- Verification: Focused MockTransport regression: 1 passed, 0 failed. `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 99 passed, 0 failed.
+- Notes: No real provider call or dependency change.
