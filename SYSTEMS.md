@@ -1372,6 +1372,16 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-090 - Fifth live Groq run (user-approved), refund case with the Detective replayed (DEC-062): experiments now support the cause; the live Defense patch applied; the Prosecutor ran out of its allowance and the investigation ended FAILED (ERR-057)
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11). Kiro, on the user's "yes for both".
+- **Setup:** `%TEMP%\live_refund5.ps1`: run 4's script plus `LLM_MODE_DETECTIVE=replay`, `TM_E2E_POLLS=420`, 12-min cap (DEC-061); prompts detective/v2, defense/v2, prosecutor/v3; reset to replay afterwards and checked (worker `LLM_MODE=replay`, v1 prompts, per-role modes empty; agents `LLM_MODE=replay`). One run, no rerun, 86 s.
+- **Investigation `inv_5bcd16fe22e9e170`:**
+  - Baseline MATCHED. Detective **REPLAY** from the stored RES-085 recording (`56826692…`, 5 hypotheses, 49 ms). Causal experiments: H1 NOT_SUPPORTED, **H2 and H3 EXPERIMENTALLY_SUPPORTED**; counterfactual PREVIOUS_COMMIT_PASSES (HTTP 409). Run 4 had no supported hypothesis, so PROVEN is reachable now.
+  - Defense v2 **LIVE**, 1 edit, **APPLIED** (the same division guard as run 4). New candidate `defense/sha256-2c119f4a…` in `/var/lib/agents/recorded/`.
+  - Prosecutor v3 **LIVE**: one real call, 28.6 s, `PROVIDER_REQUEST_CAP_REACHED` with an allowance of 6 (`budget_reservations`: 6 used). The job's attempts 2 and 3 got the same error from the idempotency store in 1 ms (no new provider requests). The job FAILED, so the investigation is **FAILED**, not UNRESOLVED.
+- **Budget:** Detective 1 (replay charge), Defense 1, Prosecutor 6: 8 of 12.
+- **Unknown:** why the Prosecutor needed more than 6 requests. The gateway log (`calls.jsonl`) has only the final outcome, not each request's HTTP status, so 429 retries vs failed repairs cannot be told apart. Asked of Codex (C32).
+- **Findings:** ERR-057.
 ### RES-089 - Fourth live Groq run (user-approved), refund case with Defense v2 and Prosecutor v3: the fake fix is judged GUILTY end to end; ERR-050 and the Defense half of ERR-054 are fixed; attempt 2 is refused for time (ERR-055)
 - **Date / Day:** 2026-11-30 / calendar Day 6. Kiro, on the user's "Approved, do it now" (one run, no rerun, 5 min 7 s).
 - **Setup:** same script as RES-088 with `TM_PROMPT_DEFENSE=defense/v2` (Codex's title fix `84e35d0` merged first, `83f9cb6`); worker and agents rebuilt; reset to replay afterwards and checked.
@@ -2500,6 +2510,16 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
 
+### ERR-057 - An agent call that used up its allowance (`PROVIDER_REQUEST_CAP_REACHED`) was retried as transient and ended the investigation FAILED instead of UNRESOLVED (budget)
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
+- **Area / Roadmap ID:** Budget / J09, A09, §35.5
+- **Status:** FIXED
+- **Symptom (RES-090):** `jobs`: `trial|prosecute|FAILED|3|agent service: PROVIDER_REQUEST_CAP_REACHED: Provider request allowance was exhausted.`; investigation `inv_5bcd16fe22e9e170` FAILED.
+- **Root cause:** `budget.AgentCall` charges the whole allowance for any service error but returns the error unchanged, so the callers (`trial.callAgent`, `stages.Analyze`) do not see it as a budget stop. It falls into "timeouts, rate limits: retried"; the idempotency store returns the same error to every retry; after `max_attempts` the job is FAILED.
+- **Why it matters:** §35.5: the allowance is the budget, and a spent budget stops the investigation UNRESOLVED (budget) with no verdict. FAILED says the infrastructure broke, which is not what happened.
+- **Fix:** `budget.AgentCall` returns `*budget.AllowanceSpentError` (matches `ErrBudget`, wraps the service's error, names the allowance) when the service answers `PROVIDER_REQUEST_CAP_REACHED`. `trial` (Defense, Prosecutor) and `stages.Analyze` (Detective) already stop UNRESOLVED (budget: provider_requests) on `ErrBudget`, so no caller changed. Other service errors are unchanged (rate limit and timeout still retried).
+- **Verification:** tests first, all three red with RES-090's error, then green: `TestAgentCall_AnAllowanceSpentByTheServiceIsABudgetStop` (4 cases), `TestAgents_AnAllowanceSpentByTheServiceStopsTheInvestigationUnresolved` (Defense, Prosecutor), `TestAnalyzeWhoseAllowanceTheServiceSpentIsUnresolved`. budget, trial, stages, agentclient, cmd/worker ok; worker rebuilt; check_isolation 15 passed, 0 failed; e2e_reproduce COMPLETED / MATCHED.
+- **Prevention:** the three tests. **Not answered:** whether a later call should get a fresh allowance from what remains of the 12; v1 stops, which is fail closed.
 ### ERR-056 - The compile-error Docker test fails on the host because the host shell builds with BuildKit, which hides the compiler output under `--quiet`
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11, after a laptop restart)
 - **Area / Roadmap ID:** Sandbox build / J04, A-5, RQ-3 (ERR fix in the edge-case audit L2)

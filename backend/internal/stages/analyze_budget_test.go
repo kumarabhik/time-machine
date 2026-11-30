@@ -53,3 +53,27 @@ func TestAnalyzeWithNoAgentBudgetLeftSendsNothingAndIsUnresolved(t *testing.T) {
 		t.Errorf("error event resource = %q", resource)
 	}
 }
+
+// ERR-057: a Detective call that spends its whole allowance (PROVIDER_REQUEST_CAP_REACHED) stops
+// the investigation UNRESOLVED (budget), like an empty budget; it is not retried.
+func TestAnalyzeWhoseAllowanceTheServiceSpentIsUnresolved(t *testing.T) {
+	var req map[string]any
+	pool, d := analyzingCase(t, fakeDetective(t, "", "PROVIDER_REQUEST_CAP_REACHED", &req), false)
+	if err := runOne(t, pool, d); err != nil {
+		t.Fatalf("the stage returned %v: a spent allowance is a budget stop, not a retry", err)
+	}
+	if req == nil {
+		t.Fatal("the request was never sent")
+	}
+	if st, _ := status(t, pool); st != "UNRESOLVED" {
+		t.Fatalf("state = %s, want UNRESOLVED (budget)", st)
+	}
+	var resource string
+	if err := pool.QueryRow(context.Background(), `SELECT payload->>'resource' FROM investigation_events
+		WHERE investigation_id = 'inv_1' AND event_type = 'error' ORDER BY sequence DESC LIMIT 1`).Scan(&resource); err != nil {
+		t.Fatal(err)
+	}
+	if resource != "provider_requests" {
+		t.Errorf("error event resource = %q", resource)
+	}
+}

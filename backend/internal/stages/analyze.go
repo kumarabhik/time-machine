@@ -86,7 +86,8 @@ func (d *Deps) Analyze(ctx context.Context, l *queue.Lease) (worker.Result, erro
 	var se *agentclient.ServiceError
 	switch {
 	case errors.Is(err, budget.ErrBudget):
-		// nothing was sent: the investigation stops UNRESOLVED (budget), with no verdict (§35.5 rule 2)
+		// nothing was left, or the service spent the whole allowance: the investigation stops
+		// UNRESOLVED (budget), with no verdict (§35.5 rules 2 and 3, ERR-057)
 		msg := err.Error()
 		return worker.Result{Write: func(ctx context.Context, tx pgx.Tx) error {
 			if _, err := investigation.AppendEvent(ctx, tx, l.InvestigationID, investigation.EventError, map[string]any{
