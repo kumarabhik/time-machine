@@ -1372,6 +1372,15 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-088 - Third live Groq run (user-approved), refund case: UNRESOLVED after three rejected Defense patches; the Prosecutor was never reached (ERR-054)
+- **Date / Day:** 2026-11-30 / calendar Day 6. Kiro, on the user's "Yes I give you the permission".
+- **Outcome:** DONE for the run (one live investigation, no rerun, 2 min 30 s). D09 stays `[~]`; ERR-050 stays OPEN because the Prosecutor was not called, so `route_setup` (DEC-060) is still unproven live.
+- **Setup:** one PowerShell script set `LLM_MODE=live`, `LLM_PROVIDER=groq`, `TM_PROMPT_DETECTIVE=detective/v2`, `TM_PROMPT_DEFENSE=defense/v1`, `TM_PROMPT_PROSECUTOR=prosecutor/v3` for worker and agents, ran `TM_E2E_MODE=reproduce_and_repair TM_E2E_POLLS=300 bash tests/deploy/e2e_cases.sh 3`, and reset both to replay in a `finally` block (checked: worker `replay` with v1 prompts, agents `replay`). The script printed "0 passed, 1 failed" only because its expected end state is COMPLETED.
+- **Investigation `inv_70b2dc20ecc5db24`:** baseline MATCHED through the setup steps; Detective LIVE, 3 hypotheses (same replay key `56826692...` as RES-085, so the recorded file was overwritten with a new answer); Defense LIVE three times, every patch `REJECTED_POLICY`: `refund/service.go: search text not found`; verdict GUILTY each time with every check after `patch_policy` MISSING; the investigation ended UNRESOLVED ("GUILTY on the last attempt (3)").
+- **Cause (read from the recorded answer):** edit 3 searches a multi-line block (`if amount > remaining {` through its closing brace) with the wrong tab indentation. The file's block sits two tabs deep; the model wrote one. The applier rejects the whole patch if any search text is missing (K-DEC-008). Its first two edits (single lines) were fine.
+- **Agent calls:** Detective 1, Defense 3, all live. Live answers copied to `%TEMP%\tm_live_recordings_inv_70b2dc20ecc5db24\` (not meant as recordings: the Defense answers are the rejected ones).
+- **Findings:** ERR-054.
+
 ### RES-087 - ERR-050 groundwork: `route_setup` in the contract and the trial (DEC-060)
 - **Date / Day:** 2026-11-29 / calendar Day 5. Kiro.
 - **Outcome:** DONE for the contract and the backend half. ERR-050 stays OPEN until a refund run shows the Prosecutor's cases reach the sandbox with a payment (needs one live run, user's approval).
@@ -2478,6 +2487,20 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Symptom (red tests first):** `TestVerify_ACandidateThatDoesNotCompileIsGuiltyAndTheDefenseIsTold` failed: the verify stage returned `caserun: repeat 1 slot 1: sandbox: the candidate does not compile: …` as a handler error (retry, then FAILED). Before this fix the build error was an untyped error, so a patch that parses but does not type-check (an ordinary LLM mistake) would have ended the investigation FAILED instead of giving the Defense its next attempt. RQ-3 (a typed build error) had never been built; `judge.PatchFacts.BuildError` existed but nothing set it.
 - **Fix:** the candidate's compile step runs as `/bin/sh -c '"$@" || exit 42'`. `sandbox.classifyBuild` turns a build that stops with code 42 into a `*sandbox.BuildError` (matches `sandbox.ErrBuild`) carrying only the compiler lines (Docker's own messages and ANSI colours removed, at most 4 KB); every other failure is unchanged. The verify stage sets `PatchFacts.BuildError`; the Judge rules GUILTY (`business_contract` FAIL "the candidate does not compile: …") and the Defense's feedback says `build failed: …`. `RecipeVersion` is `go-service-v1.3`.
 - **Verification:** Docker test `TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure` (classic builder, a real type error in `payment/installment.go`) passes, and the message is the compiler's (`payment/installment.go:17:23: cannot use "not an int" …`); unit test with 9 build outputs (classic, classic quiet, BuildKit, other step, missing builder, codes 1, 142 and 420); caserun passes the error up unchanged; deploy checks after the rebuild: isolation 15 passed, 0 failed; e2e COMPLETED MATCHED.
+
+### ERR-054 - The Defense lost three attempts to "search text not found" and was never told which edit failed or why
+- **Date / Day:** 2026-11-30 / calendar Day 6
+- **Area / Roadmap ID:** Patch applier feedback, Defense prompt / J01, A04, D09, G3
+- **Status:** PARTLY FIXED (feedback fixed here; the Defense prompt needs a new version, Codex C29)
+- **Symptom:** RES-088: three live Defense attempts, all
+  ```text
+  patch REJECTED_POLICY: refund/service.go: search text not found
+  ```
+  RES-074 had the same message on attempt 1 and succeeded on attempt 2, so this is a recurring weakness, not bad luck.
+- **Root cause:** (1) the violation did not name the failing edit or show its search text, so the next prompt carried no information the model could act on; attempts 2 and 3 had the same replay key, i.e. the same request; (2) `defense/v1` says nothing about how to write a search text (copy a single line exactly, keep indentation, avoid multi-line blocks).
+- **Fix (this session):** `patch.Apply` now reports `edit N of M: search text not found (searched for "<first 80 bytes with \t and \n visible>"...). Copy a single line from the file exactly, including its indentation and tabs`, and the same for "occurs more than once". Test first: 3 subtests red, then green; `go test ./internal/patch/ ./internal/judge/ ./internal/trial/` ok (patch 14 s, judge 6 s, trial 155 s). The text reaches the Defense through `feedback_for_defense` (verdict feedback copies the violations, `judge/evaluate.go`).
+- **Still to do:** a new Defense prompt version (`defense/v2`, never edit v1) that says: search text is one line copied from `editable_files` exactly; never a multi-line block; one edit per change; keep each edit small. Codex C29. Then the worker uses it and one more live run needs the user's approval.
+- **Prevention:** the three patch tests.
 
 ### ERR-053 - A container output flood left the host report saying the log was not capped
 - **Date / Day:** 2026-11-29 / calendar Day 5
