@@ -41,11 +41,20 @@ type Agents interface {
 
 // AgentConfig is how the trial calls the agent service.
 type AgentConfig struct {
-	LLMMode        string // live | replay
+	LLMMode        string            // live | replay
+	Modes          map[string]string // role -> live | replay; a role without an entry uses LLMMode (DEC-062)
 	Model          agentkey.Model
 	PromptVersions map[string]string // role -> prompt version
 	PolicyVersion  string
 	Deadline       time.Duration
+}
+
+// modeFor is the LLM mode a call for role sends.
+func (a AgentConfig) modeFor(role string) string {
+	if m, ok := a.Modes[role]; ok {
+		return m
+	}
+	return a.LLMMode
 }
 
 // RunRequest asks the case runner (J03) to execute cases against one candidate.

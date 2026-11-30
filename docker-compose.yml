@@ -80,6 +80,10 @@ services:
       TM_MAX_SANDBOXES_PER_INVESTIGATION: ${TM_MAX_SANDBOXES_PER_INVESTIGATION:-2}
       TM_AGENTS_URL: http://agents:18090
       LLM_MODE: ${LLM_MODE:-replay}
+      # Optional per-role override of LLM_MODE (DEC-062); empty means LLM_MODE.
+      LLM_MODE_DETECTIVE: ${LLM_MODE_DETECTIVE:-}
+      LLM_MODE_DEFENSE: ${LLM_MODE_DEFENSE:-}
+      LLM_MODE_PROSECUTOR: ${LLM_MODE_PROSECUTOR:-}
       # Part of every replay key; must equal the agents' model (DEC-044).
       LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-120b}
       # Prompt versions, also part of every replay key (RES-081). The recordings are v1.

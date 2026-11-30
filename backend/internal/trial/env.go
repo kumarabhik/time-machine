@@ -199,7 +199,7 @@ func (d *Deps) callAgent(ctx context.Context, l *queue.Lease, e *env, role strin
 	deadline := min(ac.Deadline, d.timeLeft(e))
 	resp, err := d.budget.AgentCall(ctx, l, e.id, fmt.Sprintf("%s:%d", role, attempt), d.cfg.Caps.ProviderRequests, d.cfg.Agents, agentclient.Call{
 		Role: role, InvestigationID: e.id, PromptVersion: ac.PromptVersions[role], PolicyVersion: ac.PolicyVersion,
-		Model: ac.Model, LLMMode: ac.LLMMode, Deadline: deadline, CandidateHash: candidate, Attempt: attempt, Fields: fields,
+		Model: ac.Model, LLMMode: ac.modeFor(role), Deadline: deadline, CandidateHash: candidate, Attempt: attempt, Fields: fields,
 	})
 	var se *agentclient.ServiceError
 	switch {

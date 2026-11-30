@@ -110,6 +110,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	modes, err := llmModes(os.Getenv)
+	if err != nil {
+		return err
+	}
 	deps := &stages.Deps{
 		Pool:      pool,
 		Store:     &artifact.Store{Pool: pool, Dir: env("TM_ARTIFACT_DIR", filepath.Join(root, "var", "artifacts"))},
@@ -119,7 +123,7 @@ func run(log *slog.Logger) error {
 		Log:       log,
 		Collector: stages.DefaultCollectorEnv(root),
 		Agents: &stages.AgentConfig{
-			Client: agents, LLMMode: env("LLM_MODE", "replay"),
+			Client: agents, LLMMode: modes["detective"],
 			Model:          agentkey.Model{Name: env("LLM_MODEL", defaultLLMModel), MaxOutputTokens: 4000},
 			PromptVersions: prompts,
 			PolicyVersion:  "v3.1",
@@ -138,6 +142,7 @@ func run(log *slog.Logger) error {
 		Pool: pool, Regs: regs, RepoRoot: root, Agents: agents,
 		Agent: trial.AgentConfig{
 			LLMMode: deps.Agents.LLMMode, Model: deps.Agents.Model, PolicyVersion: deps.Agents.PolicyVersion, Deadline: deps.Agents.Deadline,
+			Modes:          map[string]string{"defense": modes["defense"], "prosecutor": modes["prosecutor"]},
 			PromptVersions: map[string]string{"defense": prompts["defense"], "prosecutor": prompts["prosecutor"]},
 		},
 		Runner: caserun.New(engine, deps.MockPlan),

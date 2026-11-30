@@ -120,7 +120,8 @@ type agentCall struct {
 	Fields    map[string]any
 	Candidate string
 	Evidence  int
-	Allowance int // meta.max_provider_requests (J09)
+	Allowance int    // meta.max_provider_requests (J09)
+	Mode      string // meta.llm_mode (DEC-062)
 }
 
 type fakeAgents struct {
@@ -135,7 +136,7 @@ type fakeAgents struct {
 
 func (a *fakeAgents) Do(_ context.Context, call agentclient.Call) (agentclient.Response, error) {
 	a.mu.Lock()
-	a.Calls = append(a.Calls, agentCall{Role: call.Role, Attempt: call.Attempt, Fields: call.Fields, Candidate: call.CandidateHash, Evidence: len(call.Evidence), Allowance: call.MaxProviderRequests})
+	a.Calls = append(a.Calls, agentCall{Role: call.Role, Attempt: call.Attempt, Fields: call.Fields, Candidate: call.CandidateHash, Evidence: len(call.Evidence), Allowance: call.MaxProviderRequests, Mode: call.LLMMode})
 	a.mu.Unlock()
 	if err := a.Err[call.Role]; err != nil {
 		return agentclient.Response{}, err

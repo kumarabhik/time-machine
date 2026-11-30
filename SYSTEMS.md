@@ -3901,6 +3901,16 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Open question for the user:** should the guard accept an approval marker, or should the shell stay outside it? Not changed without an answer.
 - **Affects:** `demo/services/payment-service.yaml`, DEC-058, ERR-047, `scripts/kiro-hooks/guard-protected.sh` (unchanged)
 
+### DEC-062 - The worker sets the LLM mode per agent role (`LLM_MODE_<ROLE>`), so a capture run can replay the stored Detective and call the Defense and Prosecutor live
+- **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
+- **Category:** Agents / replay (§32.6, §33.14, A02)
+- **Decided by:** Kiro; the user approved the plan ("yes for both", after the session reply proposed it)
+- **Status:** ACCEPTED
+- **Context:** the Defense request carries the Detective's hypotheses (`trial/defense.go`, `defenseHypotheses`), so the Defense replay key depends on the Detective's answer. Live runs 3 and 4 (RES-088, RES-089) called the Detective live and got a 3-hypothesis answer, while the stored recording under the same Detective key is RES-085's 5-hypothesis answer (2 EXPERIMENTALLY_SUPPORTED), the only one that can reach PROVEN. Defense and Prosecutor answers captured after a live Detective call never match a replay run that serves the stored Detective, so they cannot become demo recordings.
+- **Options considered:** (a) per-role mode in the worker; (b) replace the stored Detective recording with a run-4 answer (refused: its experiments are all NOT_SUPPORTED, so PROVEN is impossible, ERR-055 second finding); (c) keep capturing all three live and hope the Detective repeats RES-085 (not reproducible).
+- **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
+- **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
+- **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
 ### DEC-061 - The investigation cap is 12 minutes (was 8)
 - **Date / Day:** 2026-11-30 / calendar Day 6
 - **Category:** Scope / budget (changes PD-29 and design 33.15; supersedes DEC-049)
