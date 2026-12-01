@@ -48,6 +48,14 @@ func (unimplemented) GetInvestigation(context.Context, gen.GetInvestigationReque
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) ListBranches(context.Context, gen.ListBranchesRequestObject) (gen.ListBranchesResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) CreateBranch(context.Context, gen.CreateBranchRequestObject) (gen.CreateBranchResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) CancelInvestigation(context.Context, gen.CancelInvestigationRequestObject) (gen.CancelInvestigationResponseObject, error) {
 	return nil, ErrNotImplemented
 }

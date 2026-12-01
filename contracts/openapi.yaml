@@ -420,6 +420,44 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /investigations/{investigationId}/branches:
+    get:
+      tags: [investigations]
+      operationId: listBranches
+      summary: Branching timelines of an investigation, each one explicit delta from its manifest (§24.2, P2-01)
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Every branch, oldest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BranchList" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [investigations]
+      operationId: createBranch
+      summary: >-
+        Replay the investigation's pinned scenario with exactly one factor changed (§24.2, P2-01). The
+        same delta twice returns the existing branch. Admin only.
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBranchRequest" }
+      responses:
+        "202":
+          description: Branch queued, or the existing branch with the same delta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Branch" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /demo/status:
     get:
       tags: [demo]
@@ -524,6 +562,74 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    CreateBranchRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, label]
+      description: >-
+        One factor per branch. COMMIT replays the pinned scenario on another commit of the same
+        repository; REQUEST_OVERRIDE replays the failing commit with one change to the captured
+        request (the same shape as a causal experiment's request_override).
+      properties:
+        kind: { type: string, enum: [COMMIT, REQUEST_OVERRIDE] }
+        label: { type: string, minLength: 1, maxLength: 80 }
+        commit_sha: { type: string, pattern: "^[0-9a-f]{40}$" }
+        request_override: { $ref: "#/components/schemas/RequestOverride" }
+
+    RequestOverride:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        path: { type: string, pattern: "^/", maxLength: 2048 }
+        headers:
+          type: object
+          maxProperties: 20
+          additionalProperties: { type: string, maxLength: 1024 }
+        body: {}
+
+    Branch:
+      type: object
+      additionalProperties: false
+      required: [branch_id, investigation_id, parent, kind, label, delta, delta_hash, status, created_at]
+      properties:
+        branch_id: { type: string }
+        investigation_id: { type: string }
+        parent: { type: string, enum: [baseline], description: "v1 of P2-01: every branch starts from the baseline timeline" }
+        kind: { type: string, enum: [COMMIT, REQUEST_OVERRIDE] }
+        label: { type: string }
+        delta: { type: object, description: The one factor that differs from the manifest }
+        delta_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        assumptions: { type: array, items: { type: string } }
+        status: { type: string, enum: [QUEUED, RUNNING, COMPLETED, INCOMPATIBLE, FAILED] }
+        result: { $ref: "#/components/schemas/BranchResult" }
+        fidelity: { type: string, enum: [HIGH, APPROXIMATE, FORENSIC] }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+
+    BranchResult:
+      type: object
+      additionalProperties: false
+      required: [comparison, reason]
+      properties:
+        comparison:
+          type: string
+          enum: [SAME_FAILURE, FAILURE_GONE, DIFFERENT_FAILURE, NOT_RUN]
+          description: "The branch's run against the incident's strict failure signature"
+        reason: { type: string }
+        outcome_class: { type: string }
+        http_status: { type: integer, minimum: 100, maximum: 599 }
+        run_id: { type: string }
+        signature_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        commit_sha: { type: string, pattern: "^[0-9a-f]{40}$" }
+
+    BranchList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Branch" } }
+
     DemoStatus:
       type: object
       additionalProperties: false

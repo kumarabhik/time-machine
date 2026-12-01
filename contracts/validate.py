@@ -460,5 +460,27 @@ for name, doc in [
 ]:
     check(name, lambda doc=doc: assert_invalid(demo_status, doc))
 
+# ---------- Branches (P2-01, DEC-067): bounded, closed shapes ----------
+schemas = load_yaml("openapi.yaml")["components"]["schemas"]
+create_branch = {**schemas["CreateBranchRequest"], "$defs": {}}
+create_branch["properties"] = {**create_branch["properties"], "request_override": schemas["RequestOverride"]}
+commit_branch = {"kind": "COMMIT", "label": "x", "commit_sha": "a" * 40}
+override_branch = {"kind": "REQUEST_OVERRIDE", "label": "y" * 80, "request_override": {"body": {"installments": 1}}}
+check("CreateBranchRequest COMMIT validates (label 1 char)", lambda: assert_valid(create_branch, commit_branch))
+check("CreateBranchRequest REQUEST_OVERRIDE validates (label 80 chars)", lambda: assert_valid(create_branch, override_branch))
+for name, doc in [
+    ("CreateBranchRequest with an empty label is rejected", {**commit_branch, "label": ""}),
+    ("CreateBranchRequest with an 81-char label is rejected", {**commit_branch, "label": "z" * 81}),
+    ("CreateBranchRequest with a short commit_sha is rejected", {**commit_branch, "commit_sha": "a" * 39}),
+    ("CreateBranchRequest with an upper-case commit_sha is rejected", {**commit_branch, "commit_sha": "A" * 40}),
+    ("CreateBranchRequest with an unknown kind is rejected", {**commit_branch, "kind": "CONFIG"}),
+    ("CreateBranchRequest with an unknown field is rejected", {**commit_branch, "parent": "baseline"}),
+    ("CreateBranchRequest with an empty request_override is rejected", {**override_branch, "request_override": {}}),
+    ("CreateBranchRequest with a relative override path is rejected", {**override_branch, "request_override": {"path": "api/x"}}),
+    ("CreateBranchRequest with an unknown override field is rejected", {**override_branch, "request_override": {"method": "GET"}}),
+    ("CreateBranchRequest without a label is rejected", {k: v for k, v in commit_branch.items() if k != "label"}),
+]:
+    check(name, lambda doc=doc: assert_invalid(create_branch, doc))
+
 print(f"\n{passes} passed, {len(failures)} failed")
 sys.exit(1 if failures else 0)

@@ -330,6 +330,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/investigations/{investigationId}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branching timelines of an investigation, each one explicit delta from its manifest (§24.2, P2-01) */
+        get: operations["listBranches"];
+        put?: never;
+        /** Replay the investigation's pinned scenario with exactly one factor changed (§24.2, P2-01). The same delta twice returns the existing branch. Admin only. */
+        post: operations["createBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/demo/status": {
         parameters: {
             query?: never;
@@ -368,6 +386,62 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One factor per branch. COMMIT replays the pinned scenario on another commit of the same repository; REQUEST_OVERRIDE replays the failing commit with one change to the captured request (the same shape as a causal experiment's request_override). */
+        CreateBranchRequest: {
+            /** @enum {string} */
+            kind: "COMMIT" | "REQUEST_OVERRIDE";
+            label: string;
+            commit_sha?: string;
+            request_override?: components["schemas"]["RequestOverride"];
+        };
+        RequestOverride: {
+            path?: string;
+            headers?: {
+                [key: string]: string;
+            };
+            body?: unknown;
+        };
+        Branch: {
+            branch_id: string;
+            investigation_id: string;
+            /**
+             * @description v1 of P2-01: every branch starts from the baseline timeline
+             * @enum {string}
+             */
+            parent: "baseline";
+            /** @enum {string} */
+            kind: "COMMIT" | "REQUEST_OVERRIDE";
+            label: string;
+            /** @description The one factor that differs from the manifest */
+            delta: Record<string, never>;
+            delta_hash: string;
+            assumptions?: string[];
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "COMPLETED" | "INCOMPATIBLE" | "FAILED";
+            result?: components["schemas"]["BranchResult"];
+            /** @enum {string} */
+            fidelity?: "HIGH" | "APPROXIMATE" | "FORENSIC";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+        };
+        BranchResult: {
+            /**
+             * @description The branch's run against the incident's strict failure signature
+             * @enum {string}
+             */
+            comparison: "SAME_FAILURE" | "FAILURE_GONE" | "DIFFERENT_FAILURE" | "NOT_RUN";
+            reason: string;
+            outcome_class?: string;
+            http_status?: number;
+            run_id?: string;
+            signature_hash?: string;
+            commit_sha?: string;
+        };
+        BranchList: {
+            items: components["schemas"]["Branch"][];
+        };
         DemoStatus: {
             /** @enum {string} */
             mode: "live" | "replay";
@@ -1471,6 +1545,59 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listBranches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every branch, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBranchRequest"];
+            };
+        };
+        responses: {
+            /** @description Branch queued, or the existing branch with the same delta */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branch"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getDemoStatus: {
