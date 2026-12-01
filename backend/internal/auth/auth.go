@@ -27,6 +27,9 @@ type Principal struct {
 	ProjectID string
 	UserID    string // empty for ingest tokens
 	Kind      string
+	// Role and CanCreatePR decide what the caller may do (Can, design §18.2, P2-21).
+	Role        Role
+	CanCreatePR bool
 }
 
 type ctxKey struct{}
@@ -60,9 +63,10 @@ func (r *Resolver) Resolve(ctx context.Context, token string) (Principal, error)
 		return Principal{}, ErrUnknownToken
 	}
 	var p Principal
-	var user *string
-	err := r.Pool.QueryRow(ctx, `SELECT id, project_id, user_id, kind FROM api_tokens
-		WHERE token_hash = $1 AND revoked_at IS NULL`, HashToken(token)).Scan(&p.TokenID, &p.ProjectID, &user, &p.Kind)
+	var user, role *string
+	err := r.Pool.QueryRow(ctx, `SELECT t.id, t.project_id, t.user_id, t.kind, u.role FROM api_tokens t
+		LEFT JOIN users u ON u.id = t.user_id
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL`, HashToken(token)).Scan(&p.TokenID, &p.ProjectID, &user, &p.Kind, &role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrUnknownToken
 	}
@@ -71,6 +75,13 @@ func (r *Resolver) Resolve(ctx context.Context, token string) (Principal, error)
 	}
 	if user != nil {
 		p.UserID = *user
+	}
+	// A user token's role (P2-21). Guests and ingest tokens have none: Can treats them by kind.
+	if role != nil && p.Kind == KindAdmin {
+		switch r := Role(*role); r {
+		case RoleViewer, RoleDeveloper, RoleAdmin:
+			p.Role = r
+		}
 	}
 	return p, nil
 }
