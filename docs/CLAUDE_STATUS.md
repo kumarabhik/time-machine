@@ -32,9 +32,13 @@ Day 7 of 10 (calendar Dec 1), phase v1, gate G4 next (Dec 2 evening IST).
 - **Not used:** `sandbox_runs.started_at/completed_at`. For the CANDIDATE runs of one patch they span 8.6 to 147.3 s, which contradicts the verify durations in RES-089 (3 min 43 s) and RES-095; the attempt time is measured from `patches.created_at` to `verdicts.issued_at` instead. See the request below.
 - **No live LLM call was made.**
 
----
-
-## Errors
+### CC-RES-002 - L06 README for judges and the draft submission (CC2)
+- **Date / Day:** 2026-12-01 / Day 7
+- **Outcome:** DONE (draft). L06 stays open for the user's items (video link, public repo, hosted demo, the rules re-read) and the final version on Day 10.
+- **README.md** rewritten for a judge: the pitch and the demo story (live RES-095) first; a real verdict screenshot labelled as live run RES-089; the keyless demo steps (build demo history, images, fixture template, `docker compose up`, `bash tests/deploy/g3_demo.sh 1`) with the expected output copied from `g3_demo.sh`'s print format and RES-096; the measured results from CC-RES-001; honest limits (synthetic data, replay vs live, APPROXIMATE fidelity, small samples, the 63.2% repeat limit, the Groq free tier, Docker isolation, x86 only); "what works" with the command or RES behind each row. The old "Not yet: an end-to-end trial" text is gone (G3 passed, RES-096). The fresh-checkout line says "not yet verified" until CC3.
+- **docs/SUBMISSION.md** (new): pitch, what it does, measured results, how it was built (three agents and their paths, by DEC), **How Kiro was used** built only from dated KIRO_LOG entries, with what the log says was *not* done: `/spec new` not run and 3 of 4 core specs not generated (F03); hooks and steering written by Claude Code outside Kiro, then observed firing or loaded; the DEC-059 hook bypass; MCP not claimed (Context7 configured, no logged call; `mcp/` not registered in Kiro). Pre-existing components from `go.mod`, `agents/pyproject.toml`, `frontend/package.json`, `mcp/package.json`, `warden/CMakeLists.txt`. A `[USER]` checklist.
+- **Checked against the source, not memory:** `git log --all --grep='^Kiro-Spec:'`: 27 commits, all `patch-court-trial/<task>`. v2 prompts first added 2026-11-28 10:30 UTC, after RES-074 (05:53 UTC), so RES-074 ran v1. DEC-059's text. KIRO_LOG's three "spec after code" notes. Unmeasured claims removed before commit (a disk-size figure; "about 6 minutes" became RES-096's 5.5).
+- **Not done:** no screenshot was retaken; the README image is an existing one from `docs/screenshots/g3/`.
 
 _None yet._
 
@@ -58,3 +62,4 @@ _None yet._
 1. **`investigations.llm_mode` says `replay` for the live runs RES-085 to RES-095.** The live switch was set on the worker and agents only, and the column is written by the API. Patch provenance (`LIVE`) is right. Either record the mode the agent calls really used, or document that the column is the API's mode. EVALUATION.md discloses it.
 2. **`sandbox_runs` timestamps for CANDIDATE runs** do not cover the verify stage (8.8 s span for 57 runs in RES-095's attempt 1). Worth checking whether `started_at`/`completed_at` are set per run or at write time.
 3. **ROADMAP:** X07 can be ticked after your review (CC-RES-001).
+4. **SYSTEMS.md has DEC-059 three times, word for word** (found while checking SUBMISSION.md). Probably a copy-script repeat; the log is append-only, so a short note entry may be the fix.
