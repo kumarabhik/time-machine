@@ -70,6 +70,21 @@ func TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure(t *testing.T
 		t.Fatal(err)
 	}
 	broken := fmt.Appendf(base, "\nvar tmTypeError int = \"not an int\" // L2 probe %d\n", time.Now().UnixNano())
+	// The classic builder keeps a failed step's container unless the build says otherwise;
+	// a failed compile must leave nothing behind (S06).
+	failedSteps := func() int {
+		out, err := e.Docker.Run(ctx, nil, "ps", "-aq", "--filter", "exited=42")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(strings.Fields(string(out)))
+	}
+	before := failedSteps()
+	defer func() {
+		if after := failedSteps(); after != before {
+			t.Errorf("the failed build left %d stopped containers behind", after-before)
+		}
+	}()
 	spec := sandbox.BuildSpec{
 		RepoDir: repo, CommitSHA: shas["c1"], Overlay: map[string][]byte{"payment/installment.go": broken},
 		Recipe: sandbox.Recipe{BuilderImage: reg.Build.BuilderImage, RuntimeImage: e.RuntimeImg, Flags: reg.Build.Flags, MainPackage: reg.Build.MainPackage, Env: reg.Build.Env},

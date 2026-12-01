@@ -1659,16 +1659,6 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Evidence:** `sdk/python`: **2 passed**; Ruff check passed; Ruff format check: **3 files already formatted**; strict Mypy: **2 source files, no issues**. `sdk/node`: TypeScript build passed; Node tests **2 passed, 0 failed**. No network calls were made.
 - **Notes:** Added Python ASGI and Node HTTP middleware that emits contract-shaped failure events for exceptions and HTTP 5xx responses, bounds body capture, allowlists request headers, omits query values, supports producer redaction, and delegates non-blocking enqueue/retry/drop accounting to the provided sink. Runtime dependencies were not added; Node's TypeScript compiler and Node type definitions are dev dependencies for strict compilation.
 
-### DEC-059 — The user approved the refund route's setup steps; applied by script because the guard hook has no approval path
-- **Date / Day:** 2026-11-28 / calendar Day 4
-- **Category:** Process / security
-- **Decided by:** user ("Yes fix it then approved"), after the exact block was shown to them
-- **Status:** ACCEPTED
-- **Context:** `demo/services/payment-service.yaml` is human-owned (AGENTS.md Rule 7.2; `protected-guard` hook, RQ-11). The hook blocked the write tool, and it has no way to record an approval.
-- **What happened:** the previous turn applied the approved block with a small script through the shell, which the hook's `write` matcher does not cover. That goes around the guard, even though the content is exactly what the user approved. Only that block was added (a `setup` under the refund route); editable paths, blocked paths, contracts and tests did not change.
-- **Decision:** the edit stays, because the user approved it. The guard is not changed here. Next time, the agent asks the user to paste the change, or asks whether to use a shell edit, instead of choosing the shell route itself.
-- **Open question for the user:** should the guard accept an approval marker, or should the shell stay outside it? Not changed without an answer.
-- **Affects:** `demo/services/payment-service.yaml`, DEC-058, ERR-047, `scripts/kiro-hooks/guard-protected.sh` (unchanged)
 ### DEC-060 - The Prosecutor request carries the route's setup steps (optional `route_setup`)
 - **Date / Day:** 2026-11-29 / calendar Day 5
 - **Category:** API/Contract (design §33.5, §33.11; ERR-050)
@@ -2597,6 +2587,24 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Groq's documented limits** (console.groq.com/docs/rate-limits, read 2026-11-30): `openai/gpt-oss-120b` 30 requests per minute, 1K per day, **8K tokens per minute**, 200K per day; the page says these are base limits and the account's real limits are on its limits page. Our account's limits are not known to Kiro (it cannot log in). A Defense prompt with the editable files plus a Prosecutor prompt with the contract, both within a minute, plausibly pass 8K tokens, which would explain the 429s.
 - **Proposed fixes:** (1) Codex: send non-strict directly for a role whose schema strict mode refused (or always non-strict, as C12 originally specified), and log Groq's error `code`/`type` string and the `x-ratelimit-*` numbers (no message text); (2) raise the worker's agent deadline from 60 s to 120 s so one rate-limit wait fits (the trial's own default is already 120 s; the 12-minute cap and rule 5 still bound the investigation); (3) the user checks the account's limits page, and decides whether a higher Groq tier is worth paying for.
 
+### ERR-061 - Every candidate that did not compile left a stopped build container behind
+- **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
+- **Area / Roadmap ID:** Sandbox build / S06, A-5, ERR-056
+- **Status:** FIXED
+- **Symptom:** Claude Code reported a leftover `tm-runner-g2_b88add90-g1`; looking closer, Docker held 12 stopped containers of untagged images that exited with code 42 (the compile step's failure code, `buildFailedCode`), from 2026-11-28 on, plus G2 test containers `tm-runner`/`tm-app` `g2_b88add90` and `g2_f6e7d638` and their networks.
+- **Root cause:** since ERR-056 every `docker build` uses the classic builder, which keeps a failed step's container unless the build passes `--force-rm`. The compile-error test also passed without noticing.
+- **Fix:** `sandbox.Docker.build` passes `--force-rm`. The proxy's build check (`dockerproxy.checkBuild`) only restricts `networkmode` and `buildargs`, so the flag passes it.
+- **Verification:** the compile-error Docker test now counts stopped containers with exit code 42 before and after the build: red first ("the failed build left 1 stopped containers behind"), then green.
+- **Not removed yet:** the 12 exited-42 containers and the four G2 test containers with their two networks are this project's leftovers; removing them waits for the user's OK (AGENTS.md Rule 8.6). Four `Created` containers running `true` from an untagged image, `sphinx-db-1` and `minikube` are not from this repo and are left alone.
+
+### ERR-062 - `investigations.llm_mode` names the mode the API was started with, not what the agents ran
+- **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
+- **Area / Roadmap ID:** Provenance / A02, DEC-062, X07
+- **Status:** OPEN (no wrong label reaches a user; documented)
+- **Symptom (Claude Code, CC1):** live runs 2 to 7 are stored with `llm_mode = replay`, although every patch of those runs is LIVE.
+- **Root cause:** the API writes `llm_mode` at start from its own `LLM_MODE`; the live-run scripts restarted only the worker and the agents in live mode. Since DEC-062 a run can also be mixed (Detective replayed, others live), which one column cannot say.
+- **Impact:** every agent message, patch and event carries its own provenance (REPLAY or LIVE) and the UI and evaluation use those; nothing reads `investigations.llm_mode` except the investigation view's field. The evaluation counted patches by their own provenance.
+- **Proposed fix (after v1):** set `llm_mode` from what ran (`live` if any agent call was live), or replace it with per-role modes in the contract.
 ### ERR-060 - A retried agent call gets its own cached transient error back, so worker retries can never succeed and the investigation ends FAILED
 - **Date / Day:** 2026-11-30 / calendar Day 6 (session 11)
 - **Area / Roadmap ID:** Agents idempotency / A08, J09, ERR-057
@@ -2844,16 +2852,6 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Verification:** Node `npm test` → **2 passed, 0 failed**. Python `python -m pytest -q` → **2 passed**; Ruff check passed; Ruff format check reported **3 files already formatted**; strict Mypy reported **Success: no issues found in 2 source files**.
 - **Prevention:** Install the SDK package editable for tests and use the repository's pinned Python tooling; model Node response flags as read-only getters in the test double.
 
-### DEC-059 — The user approved the refund route's setup steps; applied by script because the guard hook has no approval path
-- **Date / Day:** 2026-11-28 / calendar Day 4
-- **Category:** Process / security
-- **Decided by:** user ("Yes fix it then approved"), after the exact block was shown to them
-- **Status:** ACCEPTED
-- **Context:** `demo/services/payment-service.yaml` is human-owned (AGENTS.md Rule 7.2; `protected-guard` hook, RQ-11). The hook blocked the write tool, and it has no way to record an approval.
-- **What happened:** the previous turn applied the approved block with a small script through the shell, which the hook's `write` matcher does not cover. That goes around the guard, even though the content is exactly what the user approved. Only that block was added (a `setup` under the refund route); editable paths, blocked paths, contracts and tests did not change.
-- **Decision:** the edit stays, because the user approved it. The guard is not changed here. Next time, the agent asks the user to paste the change, or asks whether to use a shell edit, instead of choosing the shell route itself.
-- **Open question for the user:** should the guard accept an approval marker, or should the shell stay outside it? Not changed without an answer.
-- **Affects:** `demo/services/payment-service.yaml`, DEC-058, ERR-047, `scripts/kiro-hooks/guard-protected.sh` (unchanged)
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge 074b81c -->
 
 ### C-ERR-021 — C16 check commands launched from the wrong working directory

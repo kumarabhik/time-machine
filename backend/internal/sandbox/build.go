@@ -324,7 +324,9 @@ func (d Docker) build(ctx context.Context, spec BuildSpec, tag, recipe, patchLab
 	if err := os.WriteFile(filepath.Join(dir, df), []byte(recipe), 0o644); err != nil {
 		return err
 	}
-	_, err = d.Run(ctx, nil, "build", "--network", "none", "--quiet",
+	// --force-rm: the classic builder otherwise keeps a failed step's container, so every
+	// candidate that does not compile would leave one behind (S06).
+	_, err = d.Run(ctx, nil, "build", "--network", "none", "--quiet", "--force-rm",
 		"-f", filepath.Join(dir, df), "-t", tag,
 		"--label", "tm.commit="+spec.CommitSHA, "--label", "tm.patch="+patchLabel,
 		"--label", "tm.recipe="+RecipeVersion, dir)
