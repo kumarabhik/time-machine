@@ -164,14 +164,14 @@ Rules:
 - [x] X04 [v1] S-tests - Day 7 (RES-086, RES-097, RES-098; S20 Codex C37 `restores durable trial events once and stops reconnecting after COMPLETED`)
 - [x] X05 Property-based invariants — Day 7 (RES-086)
 - [x] X06 E2E: 4 demo cases - Day 7 (reproduce stage 4 of 4 and the refund case through the trial, 3 runs in a row, RES-096)
-- [ ] X07 Measured evaluation in README — Day 8
+- [x] X07 Measured evaluation in README — Day 8 (Claude Code CC1, RES-099: `bash scripts/eval/run_eval.sh`, docs/EVALUATION.md)
 - [x] X08 Judge/app input-classifier equivalence: identical T01–T14 inputs through both (review F-10) — Day 6 (RES-086)
 
 ### M. Delivery (§31.3, §32.13)
 
 - [x] L01 Go regression test export — Day 7 (RES-079)
 - [~] L02 VM deploy: guest mode, rate limit, spend caps, kill switch, session reset — Day 7 (backend done RES-091, DEC-063: guests replay only, so no spend; the VM waits on OD-03)
-- [~] L03 Keyless `docker-compose up` on a fresh x86 and ARM machine — Day 8
+- [~] L03 Keyless `docker-compose up` on a fresh x86 and ARM machine — Day 8 (x86 verified, CC-RES-003; ARM needs an ARM machine)
 - [x] L04 Full demo 3× → **G3** — Day 7 (RES-096)
 - [ ] L05 Video < 3 min + backup take — Day 8
 - [ ] L06 README, Kiro write-up, draft submission → **G4** Day 8; final → **G5** Day 10
