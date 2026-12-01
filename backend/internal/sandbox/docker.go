@@ -40,7 +40,8 @@ func (d Docker) Run(ctx context.Context, stdin io.Reader, args ...string) ([]byt
 	if err := cmd.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if strings.Contains(msg, "Cannot connect to the Docker daemon") || strings.Contains(msg, "500 Internal Server Error") ||
-			strings.Contains(msg, "failed to connect to the docker API") || strings.Contains(msg, "no space left on device") {
+			strings.Contains(msg, "failed to connect to the docker API") || strings.Contains(msg, "no space left on device") ||
+			unavailableImage(msg) {
 			return stdout.Bytes(), fmt.Errorf("%w: docker %s: %s", ErrInfra, args[0], msg)
 		}
 		return stdout.Bytes(), fmt.Errorf("docker %s: %w: %s", args[0], err, msg)
@@ -52,6 +53,17 @@ func (d Docker) Run(ctx context.Context, stdin io.Reader, args ...string) ([]byt
 func (d Docker) Exists(ctx context.Context, kind, name string) bool {
 	_, err := d.Run(ctx, nil, kind, "inspect", name)
 	return err == nil
+}
+
+// unavailableImage reports a docker message saying an image could not be found or pulled. The
+// historical image being gone is infrastructure, never the candidate's fault (X04 S08).
+func unavailableImage(msg string) bool {
+	for _, s := range []string{"pull access denied", "repository does not exist", "manifest unknown"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // commandEnv is the environment for `docker args...`: the caller's, except that a build always

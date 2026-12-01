@@ -148,6 +148,9 @@ func (d *Deps) Analyze(ctx context.Context, l *queue.Lease) (worker.Result, erro
 				return fmt.Errorf("store hypothesis %s: %w", h.ID, err)
 			}
 		}
+		if err := recordCausalConfidence(ctx, tx, l.InvestigationID); err != nil {
+			return err
+		}
 		var hyps []ledger.Entry
 		for _, h := range out.Hypotheses {
 			hyps = append(hyps, ledger.Entry{Source: "detective_hypothesis " + h.ID + " (" + resp.Provenance + ")", Observed: h.Hypothesis,

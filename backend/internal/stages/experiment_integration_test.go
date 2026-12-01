@@ -77,6 +77,13 @@ func TestExperimentsOnRealCommit(t *testing.T) {
 	if got["H1"] != "EXPERIMENTALLY_SUPPORTED" || got["H2"] != "SUSPECTED" || runs != 2 {
 		t.Fatalf("hypotheses %v, runs %d", got, runs)
 	}
+	var confidence string
+	if err := pool.QueryRow(ctx, `SELECT causal_confidence FROM investigations WHERE id = 'inv_1'`).Scan(&confidence); err != nil {
+		t.Fatal(err)
+	}
+	if confidence != "EXPERIMENTALLY_SUPPORTED" {
+		t.Errorf("causal_confidence = %s after a supported experiment, want EXPERIMENTALLY_SUPPORTED (S24)", confidence)
+	}
 	led := ledgerLines(t, pool)
 	if !hasLine(led, "causal_experiment H1=PASS") || !hasLine(led, "causal_experiment H2=FAIL") || !hasLine(led, "detective_hypothesis H1 (REPLAY)=INFO") {
 		t.Fatalf("ledger %v", led)

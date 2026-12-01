@@ -77,3 +77,20 @@ func TestAnalyzeWhoseAllowanceTheServiceSpentIsUnresolved(t *testing.T) {
 		t.Errorf("error event resource = %q", resource)
 	}
 }
+
+// X04 S24 (design §33.19, §33.2): a model that stops answering later still leaves a partial
+// forensic report whose dimensions say what was learned. The causal-confidence dimension follows
+// the stored hypotheses as soon as they exist, not only when a verdict is written.
+func TestAnalyzeRecordsTheCausalConfidenceOfItsHypotheses(t *testing.T) {
+	pool, d := analyzingCase(t, fakeDetective(t, "", "", nil), false)
+	if err := runOne(t, pool, d); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := pool.QueryRow(context.Background(), `SELECT causal_confidence FROM investigations WHERE id = 'inv_1'`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "SUSPECTED" {
+		t.Errorf("causal_confidence = %s after the Detective's SUSPECTED hypotheses, want SUSPECTED", got)
+	}
+}

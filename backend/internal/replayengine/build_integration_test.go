@@ -88,3 +88,31 @@ func TestACandidateThatDoesNotCompileIsABuildErrorNotInfrastructure(t *testing.T
 		t.Errorf("the build error does not carry just the compiler's message: %q", be.Output)
 	}
 }
+
+// X04 S08 (design §33.19): the historical build image is unavailable. The build is never the
+// patch's fault (no *sandbox.BuildError, so the Judge cannot rule GUILTY on it) and is reported as
+// infrastructure (sandbox.ErrInfra: no replay, no verdict); no image is left behind.
+func TestAnUnavailableHistoricalImageIsInfrastructureNotTheCandidate(t *testing.T) {
+	e, reg, shas, _ := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	repo := filepath.Join(e.RepoRoot, filepath.FromSlash(reg.Repository.LocalPath))
+	spec := sandbox.BuildSpec{
+		RepoDir: repo, CommitSHA: shas["c1"],
+		Recipe: sandbox.Recipe{BuilderImage: "tm-unavailable-historical-image:never", RuntimeImage: e.RuntimeImg,
+			Flags: reg.Build.Flags, MainPackage: reg.Build.MainPackage, Env: reg.Build.Env},
+	}
+	img, err := e.ensureImage(ctx, spec)
+	var be *sandbox.BuildError
+	switch {
+	case err == nil:
+		t.Fatal("a build from an image that does not exist succeeded")
+	case errors.As(err, &be) || errors.Is(err, sandbox.ErrBuild):
+		t.Fatalf("an unavailable image was blamed on the candidate: %v", err)
+	case !errors.Is(err, sandbox.ErrInfra):
+		t.Fatalf("err = %v, want sandbox.ErrInfra", err)
+	}
+	if img.Tag != "" && e.Docker.Exists(ctx, "image", img.Tag) {
+		t.Errorf("an image %s was left behind", img.Tag)
+	}
+}

@@ -271,3 +271,35 @@ func TestDemo_GuestTokensAreRefusedWhenGuestModeIsOffOrNotConfigured(t *testing.
 		})
 	}
 }
+
+// X04 S28 (design §33.19, risk 25): a reset during another session's trial leaves that trial and
+// that session untouched.
+func TestDemo_AResetDuringAnotherSessionsTrialLeavesItUntouched(t *testing.T) {
+	ts, inc := demoAPI(t, guestDefaults())
+	a, b := newBrowser(t, ts, guestToken), newBrowser(t, ts, guestToken)
+	r := a.start(inc, "ka")
+	if r.status != http.StatusAccepted {
+		t.Fatalf("start = %d %v", r.status, r.body)
+	}
+	id := r.body["investigation_id"].(string)
+	sessionA := a.session()
+	b.do(http.MethodGet, "/api/v1/demo/status", "", "")
+	if got := b.do(http.MethodPost, "/api/v1/demo/session/reset", "", ""); got.status != http.StatusNoContent {
+		t.Fatalf("b's reset = %d %v", got.status, got.body)
+	}
+	var status, session string
+	var completed bool
+	if err := poolFor(t, ts).QueryRow(context.Background(), `SELECT status, session_id, completed_at IS NOT NULL FROM investigations WHERE id = $1`, id).
+		Scan(&status, &session, &completed); err != nil {
+		t.Fatal(err)
+	}
+	if status != "QUEUED" || session != sessionA || completed {
+		t.Errorf("a's trial after b's reset: status %s session %s completed %v", status, session, completed)
+	}
+	if st := a.do(http.MethodGet, "/api/v1/demo/status", "", ""); len(st.cookies) != 0 || a.session() != sessionA || st.body["runs_left_this_hour"] != float64(2) {
+		t.Errorf("a's session changed: cookies %v, session %s, body %v", st.cookies, a.session(), st.body)
+	}
+	if got := a.do(http.MethodPost, "/api/v1/investigations/"+id+"/cancel", "", ""); got.status != http.StatusAccepted {
+		t.Errorf("a still owns its trial: %d %v", got.status, got.body)
+	}
+}

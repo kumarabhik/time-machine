@@ -69,7 +69,10 @@ func (d Docker) Reap(ctx context.Context, c *Cloner, dbContainer, owner string, 
 	}
 
 	if c != nil {
-		rows, err := c.Admin.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE $1`, "run\\_"+tag+"\\_%")
+		// Databases and roles: a restore that died between CREATE ROLE and CREATE DATABASE leaves a
+		// role with no database (X04 S10, ERR-061). Drop removes either, IF EXISTS.
+		rows, err := c.Admin.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE $1
+			UNION SELECT rolname FROM pg_roles WHERE rolname LIKE $1`, "run\\_"+tag+"\\_%")
 		if err != nil {
 			return rep, errors.Join(append(errs, err)...)
 		}

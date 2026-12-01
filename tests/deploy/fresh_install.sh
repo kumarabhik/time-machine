@@ -24,11 +24,17 @@ echo "==> databases on fresh volumes"
 docker compose up -d --build --wait tm-db sandbox-db
 echo "==> fixture template"
 bash scripts/build_fixture_template.sh >/dev/null
-echo "==> api, worker, docker-proxy"
-docker compose up -d --build docker-proxy api worker
+echo "==> api, worker, docker-proxy, agents"
+docker compose up -d --build --wait docker-proxy api worker agents
 for _ in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:28080/api/v1/healthz && break; sleep 1; done
 echo "==> end-to-end investigation"
 TM_API=http://127.0.0.1:28080/api/v1 bash tests/deploy/e2e_reproduce.sh
+echo "==> R07: the whole demo replays from the committed recordings (replay mode, no key)"
+TM_API=http://127.0.0.1:28080/api/v1 bash tests/deploy/g3_demo.sh "${FRESH_RUNS:-1}"
+misses=$(docker compose exec -T agents sh -c 'grep -c RECORDED_RESPONSE_UNAVAILABLE /var/lib/agents/calls.jsonl || true' | tr -d '\r')
+calls=$(docker compose exec -T agents sh -c 'grep -c "\"outcome\"" /var/lib/agents/calls.jsonl || true' | tr -d '\r')
+echo "agent calls: $calls, recording misses: $misses"
+[ "$misses" = 0 ] && [ "$calls" -gt 0 ]
 echo "==> leftovers owned by this instance"
 left=$(docker ps -aq --filter label=tm.owner=fresh | wc -l)
 echo "containers left: $left"

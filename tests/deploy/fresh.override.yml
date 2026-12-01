@@ -13,3 +13,6 @@ services:
       TM_INSTANCE: fresh
   frontend:
     ports: !reset []
+  # The agents service is reached only by the worker on the compose network (R07).
+  agents:
+    ports: !reset []

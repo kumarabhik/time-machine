@@ -185,6 +185,9 @@ func (d *Deps) Experiment(ctx context.Context, l *queue.Lease) (worker.Result, e
 			}
 		}
 		// The previous-commit timeline next (J07); it hands over to the trial.
+		if err := recordCausalConfidence(ctx, tx, l.InvestigationID); err != nil {
+			return err
+		}
 		_, err := queue.Enqueue(ctx, tx, queue.NewJob{InvestigationID: l.InvestigationID, Type: JobCounterfactual,
 			IdempotencyKey: JobCounterfactual + ":" + l.InvestigationID})
 		return err

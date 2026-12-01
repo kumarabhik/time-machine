@@ -229,3 +229,50 @@ func TestReaperRemovesOnlyInactive(t *testing.T) {
 		t.Fatal("a reaper without an owner must refuse to run")
 	}
 }
+
+// X04 S10 (design §33.19): a worker dies while it restores a run's database. Whatever the restore
+// left behind (a role whose database was never created, or a whole unused clone) is removed by
+// the reaper once that generation is inactive, and the retry's next generation restores cleanly.
+func TestAWorkerCrashDuringRestoreIsCleanedUpAndTheRetryRestores(t *testing.T) {
+	e, _, _, pool := g2Engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	owner := "test-" + newRunID(t)
+	tag := sandbox.OwnerTag(owner)
+	roleOnly, wholeClone := newRunID(t), newRunID(t)
+	name := func(run string, gen int) string { return fmt.Sprintf("run_%s_%s_g%d", tag, run, gen) }
+
+	// Crash after CREATE ROLE, before CREATE DATABASE.
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`CREATE ROLE %q LOGIN IN ROLE app`, name(roleOnly, 1))); err != nil {
+		t.Fatal(err)
+	}
+	// Crash after the clone was made, before it was used or dropped.
+	if _, err := e.Cloner.New(ctx, tag+"_"+wholeClone+"_g1"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		for _, n := range []string{name(roleOnly, 1), name(wholeClone, 1), name(roleOnly, 2)} {
+			_ = e.Cloner.Drop(context.Background(), sandbox.Clone{Database: n, Role: n})
+		}
+	}()
+
+	if _, err := e.Docker.Reap(ctx, e.Cloner, e.DBContainer, owner, func(sandbox.RunRef) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{name(roleOnly, 1), name(wholeClone, 1)} {
+		var dbs, roles int
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_database WHERE datname = $1), (SELECT count(*) FROM pg_roles WHERE rolname = $1)`, n).Scan(&dbs, &roles); err != nil {
+			t.Fatal(err)
+		}
+		if dbs != 0 || roles != 0 {
+			t.Errorf("%s after the reaper: %d databases, %d roles; a crashed restore must leave nothing", n, dbs, roles)
+		}
+	}
+	retry, err := e.Cloner.New(ctx, tag+"_"+roleOnly+"_g2")
+	if err != nil {
+		t.Fatalf("the retry's restore failed: %v", err)
+	}
+	if retry.Database != name(roleOnly, 2) {
+		t.Errorf("retry clone = %s", retry.Database)
+	}
+}

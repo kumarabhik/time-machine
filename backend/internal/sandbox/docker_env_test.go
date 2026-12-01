@@ -57,3 +57,18 @@ func envCount(env []string, key string) int {
 	}
 	return n
 }
+
+// X04 S08: a historical image that cannot be pulled is infrastructure; other failures are not.
+func TestUnavailableImage(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"pull access denied for tm-old, repository does not exist or may require 'docker login'": true,
+		"manifest unknown: manifest unknown":                                                     true,
+		"Step 4/6 : RUN go build: exit status 42":                                                false,
+		"No such image: tm-candidate:abc":                                                        false, // cleanup of a gone image
+		"":                                                                                       false,
+	} {
+		if got := unavailableImage(msg); got != want {
+			t.Errorf("unavailableImage(%q) = %v, want %v", msg, got, want)
+		}
+	}
+}
