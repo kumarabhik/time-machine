@@ -11,7 +11,7 @@
 
 Think of it as CI for incident fixes: prove a fix against the real failure before it merges. It is built for the engineer who has to approve a fix (often AI-written) on a stateful, money-moving service.
 
-**The demo story** (synthetic payment service): a refund endpoint crashes with a divide-by-zero on a duplicate refund. The Defense's first fix stops the crash but answers `422 REFUND_EXCEEDS_PAYMENT` where the contract requires `409 ALREADY_REFUNDED`. The service's protected tests still pass. The Judge rules it **GUILTY** from the contract and the holdouts. Given that feedback, the second fix is **PROVEN**. This happened in a live run on a real model (RES-095), and that run's recordings drive the keyless demo.
+**The demo story** (synthetic payment service): a refund endpoint crashes with a divide-by-zero on a duplicate refund. The Defense's first fix stops the crash but answers `422 REFUND_EXCEEDS_PAYMENT` where the contract requires `409 ALREADY_REFUNDED`. The service's protected tests still pass. The Judge rules it **GUILTY** from the contract and the holdouts. Given that feedback, the second fix is **PROVEN**. This happened on a real model: in live run RES-095 the Defense and the Prosecutor were live and the Detective was replayed from live run RES-085. The keyless demo replays those two runs' recordings: the Detective's from RES-085, the Defense's and the Prosecutor's from RES-095.
 
 ![Verdict screen from a live run: the fake fix judged GUILTY](docs/screenshots/g3/investigations__inv_6a50669c6a20d219__verdict.png)
 <sub>Verdict screen of live run RES-089: the model's fake fix, GUILTY because the contract requires 409 for an already refunded payment.</sub>
@@ -129,7 +129,7 @@ docs/             Evaluation, submission draft, logs, screenshots
 | Component | Evidence |
 |---|---|
 | The full demo end to end, 3 times in a row, replay mode, no key | `bash tests/deploy/g3_demo.sh 3`: 3 of 3 (SYSTEMS.md RES-096) |
-| The headline story live on a real model | RES-095: fake fix GUILTY, second fix PROVEN, 6 min 20 s, 8 of 12 provider requests |
+| The headline story on a real model | RES-095 (Defense and Prosecutor live, Detective replayed from RES-085): fake fix GUILTY, second fix PROVEN, 6 min 20 s, 8 of 12 provider requests |
 | Fresh install on new volumes, whole demo, 0 recording misses | `bash tests/deploy/fresh_install.sh` (RES-097, CC-RES-003) |
 | Deterministic Judge: golden G1 to G10 and the [v1] J-tests | `cd backend && go test ./internal/judge/`; [docs/EVALUATION.md](docs/EVALUATION.md) |
 | Sandbox isolation | `bash tests/deploy/check_isolation.sh`: 15 passed, 0 failed |

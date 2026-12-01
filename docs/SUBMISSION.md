@@ -14,7 +14,7 @@
 
 AI coding agents now write fixes that pass the tests and are still wrong. Time Machine puts every fix on trial. It rewinds to the commit that failed in production, reproduces the real incident in a sandbox, lets an AI Defense write a fix and an AI Prosecutor try to break it, and then a **deterministic Go Judge, not an AI,** rules PROVEN or GUILTY from trusted observations against a human-written business contract the AI cannot edit.
 
-In the demo, a refund endpoint crashes on a duplicate refund. The model's first fix stops the crash but returns the wrong error (422 instead of the contract's 409); the service's protected tests still pass. The Judge rules it **GUILTY**. With that feedback the second fix is **PROVEN** against 5 protected, 7 adversarial and 6 sealed holdout cases, each run 3 times on a fresh database. This happened live on Groq `openai/gpt-oss-120b` (SYSTEMS.md RES-095, 6 min 20 s), and the keyless demo replays that run's recorded answers.
+In the demo, a refund endpoint crashes on a duplicate refund. The model's first fix stops the crash but returns the wrong error (422 instead of the contract's 409); the service's protected tests still pass. The Judge rules it **GUILTY**. With that feedback the second fix is **PROVEN** against 5 protected, 7 adversarial and 6 sealed holdout cases, each run 3 times on a fresh database. This happened on Groq `openai/gpt-oss-120b` in SYSTEMS.md RES-095 (6 min 20 s), with the Defense and the Prosecutor live and the Detective replayed from the earlier live run RES-085. The keyless demo replays the recorded answers of both runs: the Detective's from RES-085, the Defense's and the Prosecutor's from RES-095.
 
 ## What it does
 

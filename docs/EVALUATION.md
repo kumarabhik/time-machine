@@ -121,7 +121,7 @@ What each run showed:
 - **RES-088:** all three Defense patches were refused by the patch applier before any sandbox ran (wrong indentation in the search text, ERR-054). They are GUILTY on patch policy, not on behaviour.
 - **RES-089:** the model wrote the **fake fix** (it removes the crash but answers 422 where the contract requires 409 for an already refunded payment). The Judge convicted it from the business contract. Attempt 2 was refused because it could not finish inside the time cap (ERR-055, which led to the 12-minute cap).
 - **RES-090, RES-093:** the Prosecutor ran out of its request allowance, then timed out waiting out Groq's per-minute rate limit (ERR-057, ERR-059). No verdict was issued, and none was claimed.
-- **RES-095:** the headline story live end to end. Attempt 1, the fake fix, **GUILTY**; attempt 2, given the Judge's feedback, returns 409 `ALREADY_REFUNDED` and is **PROVEN** against 5 protected, 7 adversarial and 6 sealed holdout cases, each run 3 times on a fresh database. 8 of the 12 allowed provider requests were used.
+- **RES-095:** the headline story, with the Defense and the Prosecutor live and the Detective replayed from RES-085. Attempt 1, the fake fix, **GUILTY**; attempt 2, given the Judge's feedback, returns 409 `ALREADY_REFUNDED` and is **PROVEN** against 5 protected, 7 adversarial and 6 sealed holdout cases, each run 3 times on a fresh database. 8 of the 12 allowed provider requests were used.
 
 The Judge's verdict is the only judgment of the live patches here. There is no independent human label for each live patch, so these runs cannot measure the Judge's live accuracy; section 1 does that on hand-labelled cases.
 
