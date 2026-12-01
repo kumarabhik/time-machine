@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 
 import { useDataSource } from '../../api/dataSourceCtx'
-import type { ResultsBundle } from '../../api/source'
+import type { ResultsBundle, Trial } from '../../api/source'
 import { useAsync } from '../../api/useAsync'
 import { Empty, ErrorState, Loading } from '../../components/States'
 import { ProvenanceLegend } from '../../components/ProvenanceBadge'
@@ -20,11 +20,14 @@ const timelines = [
 export function CounterfactualPage() {
   const { id = '' } = useParams()
   const source = useDataSource()
-  const state = useAsync(() => source.getResults(id), [source, id])
+  const state = useAsync(async () => {
+    const [results, trial] = await Promise.all([source.getResults(id), source.getTrial(id)])
+    return { results, trial }
+  }, [source, id])
 
   if (state.status === 'loading') return <Loading what="counterfactual results" />
   if (state.status === 'error') return <ErrorState error={state.error} />
-  if (state.data.runs.length === 0) return <Empty>No timeline runs are available for this investigation.</Empty>
+  if (state.data.results.runs.length === 0) return <Empty>No timeline runs are available for this investigation.</Empty>
 
   return (
     <section className="courtroom-screen space-y-6" aria-labelledby="counterfactual-title">
@@ -47,7 +50,9 @@ export function CounterfactualPage() {
 
       <div className="grid gap-4 lg:grid-cols-3" role="group" aria-label="Counterfactual timelines">
         {timelines.map((timeline) => {
-          const runs = state.data.runs.filter((run) => run.run_type === timeline.type && !isHoldoutOnlyRun(run))
+          const runs = timeline.type === 'CANDIDATE'
+            ? lastAttemptReplayRun(state.data.results, state.data.trial)
+            : state.data.results.runs.filter((run) => run.run_type === timeline.type && !isHoldoutOnlyRun(run))
           return (
             <section key={timeline.type} className="courtroom-panel min-w-0 p-4" aria-labelledby={`timeline-${timeline.type}`}>
               <p className="courtroom-eyebrow">{timeline.role}</p>
@@ -56,7 +61,7 @@ export function CounterfactualPage() {
               </h2>
               {runs.length === 0 ? (
                 <p className="mt-4 rounded border border-parchment-dim/40 p-3 text-sm" role="status">
-                  ○ No run recorded
+                  ○ {timeline.type === 'CANDIDATE' ? 'No R0 replay run recorded for the last attempt.' : 'No run recorded'}
                 </p>
               ) : (
                 <ol className="mt-4 space-y-3" aria-label={`${timeline.title} runs`}>
@@ -102,7 +107,7 @@ export function CounterfactualPage() {
         })}
       </div>
 
-      <HoldoutSummary runs={state.data.runs} />
+      <HoldoutSummary runs={state.data.results.runs} />
 
       <ProvenanceLegend />
       <p className="text-sm">
@@ -116,6 +121,19 @@ export function CounterfactualPage() {
         </Link>
       </p>
     </section>
+  )
+}
+
+function lastAttemptReplayRun(results: ResultsBundle, trial: Trial): ResultsBundle['runs'] {
+  const lastAttempt = trial.attempts?.reduce<Trial['attempts'][number] | undefined>(
+    (latest, attempt) => !latest || attempt.attempt_number > latest.attempt_number ? attempt : latest,
+    undefined,
+  )
+  if (!lastAttempt) return []
+  return results.runs.filter((run) =>
+    run.run_type === 'CANDIDATE' &&
+    run.patch_id === lastAttempt.patch_id &&
+    run.executions?.some((execution) => execution.suite === 'replay' && execution.case_id === 'R0'),
   )
 }
 

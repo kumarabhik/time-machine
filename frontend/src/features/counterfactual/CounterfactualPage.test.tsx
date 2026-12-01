@@ -6,6 +6,79 @@ import type { ResultsBundle } from '../../api/source'
 import { fixtureSource } from '../../api/source'
 
 describe('counterfactual screen (U07)', () => {
+  it('shows only replay case R0 from the last trial attempt in the candidate column', async () => {
+    const results: ResultsBundle = {
+      runs: [
+        {
+          id: 'previous', run_type: 'PREVIOUS_COMMIT', status: 'COMPLETED',
+          outcome: { http_status: 409, outcome_class: 'HTTP_409' },
+        },
+        {
+          id: 'failing', run_type: 'BASELINE', status: 'COMPLETED',
+          outcome: { http_status: 500, outcome_class: 'HTTP_500' },
+        },
+        {
+          id: 'protected-pr5', run_type: 'CANDIDATE', status: 'COMPLETED', patch_id: 'attempt-2',
+          outcome: { http_status: 422, outcome_class: 'HTTP_422' },
+          executions: [{ suite: 'protected', case_id: 'PR5', repeat_no: 1, outcome_class: 'HTTP_422', state: 'FAIL' }],
+        },
+        {
+          id: 'last-r0', run_type: 'CANDIDATE', status: 'COMPLETED', patch_id: 'attempt-2',
+          fixture_digest: 'sha256:r0-fixture', steps: [{ id: 'R0', status: 409, transport: 'response' }],
+          db_changes: [{ table: 'refunds', key: 'refund-1', kind: 'updated' }],
+          mock_calls: { counts: { 'payment_gateway.refund': 1 }, ok: true },
+          outcome: { http_status: 409, outcome_class: 'HTTP_409' },
+          executions: [{ suite: 'replay', case_id: 'R0', repeat_no: 1, outcome_class: 'HTTP_409', state: 'PASS' }],
+        },
+        {
+          id: 'older-r0', run_type: 'CANDIDATE', status: 'COMPLETED', patch_id: 'attempt-1',
+          outcome: { http_status: 500, outcome_class: 'HTTP_500' },
+          executions: [{ suite: 'replay', case_id: 'R0', repeat_no: 1, outcome_class: 'HTTP_500', state: 'FAIL' }],
+        },
+      ],
+    }
+    const source = {
+      ...fixtureSource(),
+      getResults: async () => results,
+      getTrial: async (investigationId: string) => ({
+        investigation_id: investigationId,
+        attempts: [
+          { attempt_number: 1, patch_id: 'attempt-1' },
+          { attempt_number: 2, patch_id: 'attempt-2' },
+        ],
+        prosecutor_cases: [],
+      }),
+    }
+    render(<App source={source} initialPath="/investigations/inv_attempts/counterfactual" />)
+
+    const group = await screen.findByRole('group', { name: 'Counterfactual timelines' })
+    const candidate = within(group).getByRole('region', { name: 'Candidate patch' })
+    expect(within(candidate).getByText('last-r0')).toBeInTheDocument()
+    expect(within(candidate).getByText('sha256:r0-fixture')).toBeInTheDocument()
+    expect(within(candidate).getByText(/R0.*409.*response/)).toBeInTheDocument()
+    expect(within(candidate).getByText(/refunds.*updated.*refund-1/)).toBeInTheDocument()
+    expect(within(candidate).getByText(/payment_gateway\.refund: 1/)).toBeInTheDocument()
+    expect(within(candidate).queryByText('protected-pr5')).not.toBeInTheDocument()
+    expect(within(candidate).queryByText('older-r0')).not.toBeInTheDocument()
+  })
+
+  it('says the last attempt has no R0 when the API reports no matching replay run', async () => {
+    const source = {
+      ...fixtureSource(),
+      getResults: async () => ({ runs: [{ id: 'pr5-only', run_type: 'CANDIDATE' as const, status: 'COMPLETED' as const, executions: [{ suite: 'protected' as const, case_id: 'PR5', repeat_no: 1, outcome_class: 'HTTP_422', state: 'PASS' as const }] }] }),
+      getTrial: async (investigationId: string) => ({
+        investigation_id: investigationId,
+        attempts: [{ attempt_number: 1, patch_id: 'attempt-1' }],
+        prosecutor_cases: [],
+      }),
+    }
+    render(<App source={source} initialPath="/investigations/inv_no_r0/counterfactual" />)
+
+    const group = await screen.findByRole('group', { name: 'Counterfactual timelines' })
+    expect(within(group).getByText(/no r0 replay run recorded for the last attempt/i)).toBeInTheDocument()
+    expect(within(group).queryByText('pr5-only')).not.toBeInTheDocument()
+  })
+
   it('compares three observed timelines and keeps the fixture label visible', async () => {
     render(<App source={fixtureSource()} initialPath="/investigations/inv_fixture_zero_installments/counterfactual" />)
 
