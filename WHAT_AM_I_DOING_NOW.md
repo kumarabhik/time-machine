@@ -50,12 +50,14 @@
 - [x] **S11 (RES-098)** across both processes; **U07** ticked after C36 merge (`3092ae3`); KIRO_LOG session 11 entry.
 - [x] **Codex C37 merged** (`973d51f`, frontend 111/0): X04 ticked. **Claude Code CC1 to CC3 merged** (RES-099): X07 ticked; L03 x86 verified. ERR-061 fixed (`--force-rm`), ERR-062 logged, DEC-059 deduplicated.
 - [x] **v1 complete (user, 2026-12-01).** Bonus split DEC-067: Kiro P2-01, P2-08, P2-28, P2-09; Claude Code CB1 P2-03, CB2 P2-07, CB3 P2-05; Codex C38 (close P2-02, P2-17). Migrations reserved 0006 to 0010. Merge rule: `g3_demo.sh 3` after each merge.
-- [~] **P2-01 branching timelines (Kiro, design §24.2, §33.16).** Each branch is one explicit delta from the investigation's immutable manifest, replayed with everything else held fixed; it keeps its parent, delta, assumptions, result hashes and fidelity. Steps, each test first and committed:
-  1. Contract: `POST /investigations/{id}/branches` (202; body `kind` COMMIT or REQUEST_OVERRIDE, `commit_sha` or `request_override`, `label` 1..80 chars), `GET /investigations/{id}/branches`; at most 5 branches per investigation (409 over); same delta twice returns the existing branch. Admin only (guests 403).
-  2. Migration 0006 `branches` (id, investigation, parent `baseline`, kind, delta, delta_hash unique per investigation, label, status QUEUED/RUNNING/COMPLETED/INCOMPATIBLE/FAILED, result, run id, fidelity, timestamps).
-  3. `internal/branch` + a `branch` job stage: COMMIT replays the pinned scenario on that commit (refused as INCOMPATIBLE when migrations differ, as J07 does); REQUEST_OVERRIDE replays the failing commit with one request change (`experiment.ParseOverride`). Result: still the same failure / failure gone (outcome class) / a different failure, compared with the strict signature; ledger entry and `branch_result` event.
-  4. Handlers + generated clients; UI `frontend/src/features/branches/` (list, create, side-by-side result against the baseline).
-  5. Full backend suite, frontend checks, deploy checks, `g3_demo.sh 3`.
+- [x] **DEC-068 (user):** bonus by whole feature areas, most important first. Kiro: access control (P2-21), per-tenant fairness (P2-23), then branching timelines (P2-01, contract already on main). Claude Code: GitHub integration (P2-15 + P2-04), bisect (P2-03), jury (P2-05). Codex: C38 only.
+- [~] **P2-21 access control (Kiro, design §8, §18.1, §18.2; migration 0006).** Steps, each test first and committed:
+  1. **Permission check first (unblocks Claude Code):** `auth.Permission` names from §18.2 (`view`, `start_investigation`, `review_patch`, `create_pr`, `configure`), `auth.Role` (viewer, developer, admin), `auth.Can(Principal, Permission)`; `create_pr` needs the explicit grant; guests keep DEC-063 (view, start in replay).
+  2. Migration 0006: `organizations`, `memberships (organization_id, user_id, role, can_create_pr)`, `projects.organization_id` (the demo project in a default organization); the principal's role comes from its membership in the project's organization.
+  3. Every endpoint checked: a table-driven test of every route x every role (viewer, developer, admin, guest, ingest, none) against §18.2, red first, then the router enforces it.
+  4. Tenant isolation: a second organization's user gets 404 for the first one's incidents, investigations and artifacts (§18.1 cross-tenant access).
+  5. Audit events (§18.2): investigation starts, cancels, context, sensitive reads (manifest, certificate, export), PR approvals.
+  6. Contract: `GET /me` (role and permissions), admin-only membership management. Full suites, deploy checks, `g3_demo.sh 3`.
 - **Waiting on the user:** OK to remove this project's 16 leftover containers and 2 networks (ERR-061)? J10 golden case: keep as is?
 - [ ] **Claude Code follow-up:** reword the README line on which runs' recordings drive the demo (Detective from RES-085).
 - [ ] **Bonus (DEC-057) starts only when v1 is complete on Kiro's and Codex's side** (user, 2026-12-01). Claude Code is back on the morning of Dec 1.

@@ -4043,11 +4043,27 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-068 - Bonus work by whole feature areas, most important first: Kiro owns access control, Claude Code owns the GitHub integration (supersedes DEC-067's order)
+- **Date / Day:** 2026-12-01 / calendar Day 7
+- **Category:** Scope / process (DEC-054, DEC-057, DEC-067)
+- **Decided by:** user ("you have to own a complete bonus feature and claude has to own another ... start with the most important ones like rbac and all"); areas and order by Kiro
+- **Status:** ACCEPTED (supersedes DEC-067's assignment and order; DEC-067's shared-file and merge rules stay)
+- **Kiro owns, in order:**
+  1. **Access control (P2-21, design §8, §18.1, §18.2):** organizations, memberships with roles (viewer, developer, admin), every endpoint checked against the §18.2 permission table, tenant-consistent data (a project belongs to one organization; nothing crosses it), audit events for investigation starts, sensitive reads and approvals. Migration 0006.
+  2. **Per-tenant fairness (P2-23, §14.3):** several workers, fair claiming across organizations, per-organization limits. Migration 0008.
+  3. **Branching timelines (P2-01, §24.2):** resumed after 1 and 2; its contract (`78fe41b`) is already on main and its endpoints answer 501 until then. Migration 0010.
+- **Claude Code owns, in order:**
+  1. **GitHub integration (P2-15 and P2-04, design §15, §18.2, FR16):** `POST /webhooks/github` with HMAC signature verification and delivery-ID deduplication (replayed webhooks refused), then a human-approved pull request for a PROVEN patch: dry run by default; a real PR only to a repository and with a token the user supplies, and only after the user approves that run. It uses Kiro's permission check (`Create GitHub PR` needs explicit permission). Migration 0007.
+  2. **Git bisect replay (P2-03, §24.1).** Migration 0009.
+  3. **Human jury with logged overrides (P2-05, §28.1).** Migration 0011.
+- **Codex:** C38 only (close P2-02 MCP and P2-17 SDKs).
+- **Interface between the two areas:** Kiro publishes the permission check first (`auth.Can(principal, permission)` and the permission names from §18.2) as a small commit on main, before the rest of access control, so Claude Code builds against it.
+- **Affects:** ROADMAP P2, docs/CLAUDE_TASKS.md, docs/WORK_SPLIT.md, DEC-067
 ### DEC-067 - Bonus (P2) work starts: Kiro and Claude Code each build whole features; Codex finishes its two started items only
 - **Date / Day:** 2026-12-01 / calendar Day 7
 - **Category:** Scope / process (DEC-054, DEC-057)
 - **Decided by:** user ("v1 is complete, distribute bonus between claude code and you, give less tasks to codex"); split by Kiro
-- **Status:** ACCEPTED
+- **Status:** Superseded by DEC-068 (assignment and order; the shared-file and merge rules stay)
 - **Split, in order, one feature at a time per agent (DEC-057), using DEC-054's value order:**
   - **Kiro** (on `main`): P2-01 branching timelines (migration 0006), then P2-08 flaky-failure repeated trials (migration 0008 if needed), then P2-28 hash-linked ledger with an external anchor (migration 0010 if needed), then P2-09 mutation testing of Prosecutor tests.
   - **Claude Code** (`feat/claude-bonus` in `../time-machine-claude`): P2-03 Git bisect replay and bisect view (migration 0007), then P2-07 pytest and Jest export, then P2-05 human jury with logged overrides (migration 0009).

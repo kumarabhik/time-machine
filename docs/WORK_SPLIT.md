@@ -170,3 +170,7 @@ Claude Code returns in its own worktree `../time-machine-claude` on `feat/claude
 ## Update 2026-12-01 (DEC-067): bonus work
 
 Kiro (on `main`): P2-01, P2-08, P2-28, P2-09. Claude Code (`feat/claude-bonus`): P2-03, P2-07, P2-05 (`docs/CLAUDE_TASKS.md` CB1 to CB3). Codex: close P2-02 and P2-17 only (C38). Each feature owns new files plus its own contract additions; migrations 0006 (P2-01), 0007 (P2-03), 0008 (P2-08), 0009 (P2-05), 0010 (P2-28) are reserved. Kiro merges only if `g3_demo.sh 3` still passes.
+
+## Update 2026-12-01 (DEC-068): bonus by whole feature areas
+
+Kiro: access control (P2-21, migration 0006), then per-tenant fairness (P2-23, 0008), then branching timelines (P2-01, 0010). Claude Code: the GitHub integration (P2-15 + P2-04, 0007), then bisect (P2-03, 0009), then the jury (P2-05, 0011). Codex: C38 only. Kiro publishes `auth.Can` first so Claude Code builds its permission checks against it. This replaces the DEC-067 list; its merge rules stay.
