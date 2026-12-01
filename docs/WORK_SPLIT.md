@@ -166,3 +166,7 @@ Decided by the user.
 ## Update 2026-12-01 (DEC-066): finishing v1 with three agents
 
 Claude Code returns in its own worktree `../time-machine-claude` on `feat/claude-v1`. It owns `README.md`, `docs/EVALUATION.md`, `docs/SUBMISSION.md`, `scripts/eval/`, `tests/eval/` and `docs/CLAUDE_STATUS.md`; its tasks are in `docs/CLAUDE_TASKS.md`. Codex's paths are unchanged. Kiro keeps `main`, `contracts/`, `backend/`, `tests/deploy/`, the tracking files and `docs/KIRO_LOG.md`, and reviews and merges both branches (DEC-053). Bonus work starts only when the user agrees v1 is complete.
+
+## Update 2026-12-01 (DEC-067): bonus work
+
+Kiro (on `main`): P2-01, P2-08, P2-28, P2-09. Claude Code (`feat/claude-bonus`): P2-03, P2-07, P2-05 (`docs/CLAUDE_TASKS.md` CB1 to CB3). Codex: close P2-02 and P2-17 only (C38). Each feature owns new files plus its own contract additions; migrations 0006 (P2-01), 0007 (P2-03), 0008 (P2-08), 0009 (P2-05), 0010 (P2-28) are reserved. Kiro merges only if `g3_demo.sh 3` still passes.

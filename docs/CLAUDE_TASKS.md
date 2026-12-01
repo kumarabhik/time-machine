@@ -22,3 +22,21 @@ Update `README.md` so a judge can: understand the pitch in 30 seconds; run the k
 Run `bash tests/deploy/fresh_install.sh` (a separate `tm-fresh` project on its own volumes; it never touches the main stack) after Kiro's R07 change lands, record the exact steps and results in `docs/CLAUDE_STATUS.md`, and write the "fresh machine" steps into the README. ARM needs an ARM machine from the user; say so instead of claiming it.
 
 **After each task:** a `CC-RES-###` entry with the exact commands and counts, a commit with trailer `Co-Authored-By: Claude Code`, then stop and report.
+
+---
+
+# Bonus features (DEC-067, 2026-12-01)
+
+`git -C ../time-machine-claude checkout -b feat/claude-bonus main` (after the CC2 README fix is merged). One feature at a time; stop after each and report. **Each feature does every layer** (contract additions, migration, backend, UI, tests, docs) in new files and folders, plus your own additions to `contracts/` (new paths and schemas only; regenerate with `bash scripts/gen-contracts.sh`, never hand-edit generated code). Ask Kiro in `docs/CLAUDE_STATUS.md` before changing anything that exists. Test first for anything that decides a result (AGENTS.md Rule 4). Kiro's review adds the DEC-057 checklist: edge cases and failure paths tested; every numeric input bounded in the contract and the handler with boundary tests (0, 1, -1, max, max+1); every suite green; fail closed (MISSING or ERROR never becomes success). Kiro merges only if `bash tests/deploy/g3_demo.sh 3` still passes.
+
+## CB1 P2-03 Git bisect replay and bisect view (design §24.1; migration 0007)
+
+Given an investigation whose baseline MATCHED, find the first commit that fails: binary search between a known good commit (the previous commit that passes, J07) and the failing commit, replaying the same pinned scenario (same fixture, frozen time, seed, mocks) at each midpoint through the existing replay engine. Each step is a job (lease, fencing token, generation; one sandbox at a time within the investigation's admission limit). Outcomes per step: PASS, FAIL, or INCOMPATIBLE / FLAKY (does not build, or repeats disagree): skip that commit and say so; never guess. The result names the boundary pair, every step's commit, outcome and evidence hash, and states the assumptions (one regression, comparable environment). Contract: `POST /investigations/{id}/bisect` (202), `GET /investigations/{id}/bisect`. UI: `frontend/src/features/bisect/` (a step list with the boundary highlighted; labels on skipped steps). Demo history has c0 to c3; test on it (c0 good, c3 bad) and on synthetic histories with a skip.
+
+## CB2 P2-07 pytest and Jest regression export (design §28.7, §24.3)
+
+`GET /investigations/{id}/export?format=pytest|jest` next to the existing `format=go` (L01, `backend/internal/export`). Same rules as the Go export: captured values only in the JSON test data, never in generated code; expectations from the contract rule the Judge used; holdouts never exported. The generated tests must run: a pytest and a Jest test against the demo service (or a fake HTTP server) that fail on the bad commit's behaviour and pass on the PROVEN candidate's.
+
+## CB3 P2-05 Human jury with logged overrides (design §28.1; migration 0009)
+
+A human reviewer records ACCEPTED or REJECTED on a verdict (`investigations.human_decision` exists), with a required reason; an override of the Judge (accepting a GUILTY, rejecting a PROVEN) is logged in the evidence ledger and never changes the Judge's verdict or certificate. Admin only (guests get 403). Contract, handler, ledger entry, UI on the verdict screen, tests.

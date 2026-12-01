@@ -4043,6 +4043,18 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-067 - Bonus (P2) work starts: Kiro and Claude Code each build whole features; Codex finishes its two started items only
+- **Date / Day:** 2026-12-01 / calendar Day 7
+- **Category:** Scope / process (DEC-054, DEC-057)
+- **Decided by:** user ("v1 is complete, distribute bonus between claude code and you, give less tasks to codex"); split by Kiro
+- **Status:** ACCEPTED
+- **Split, in order, one feature at a time per agent (DEC-057), using DEC-054's value order:**
+  - **Kiro** (on `main`): P2-01 branching timelines (migration 0006), then P2-08 flaky-failure repeated trials (migration 0008 if needed), then P2-28 hash-linked ledger with an external anchor (migration 0010 if needed), then P2-09 mutation testing of Prosecutor tests.
+  - **Claude Code** (`feat/claude-bonus` in `../time-machine-claude`): P2-03 Git bisect replay and bisect view (migration 0007), then P2-07 pytest and Jest export, then P2-05 human jury with logged overrides (migration 0009).
+  - **Codex** (fewer, by the user's choice): close P2-02 (the MCP server, tested against the running API, with a registration snippet Kiro applies to `.kiro/settings/mcp.json` and then uses from Kiro) and P2-17 (the Python and Node SDK middleware, documented and tested against the running API). Nothing else unless the user asks.
+- **Shared files:** each feature owns new files and folders only, plus its own additions to `contracts/` (new paths and schemas, never a change to an existing one without asking Kiro). Migration numbers are reserved above; a feature that needs none releases its number. Contract changes merge one at a time; the later branch merges `main` and regenerates the clients (never hand-merges generated code). Tracking files stay Kiro's.
+- **Merge rule:** Kiro reviews and merges with the DEC-053 steps and the DEC-057 checklist (edge cases, numeric bounds at the trust boundary, every suite, fail closed), and **`bash tests/deploy/g3_demo.sh 3` must still pass after each merge**, or the feature waits (PLAN merge rule).
+- **Affects:** ROADMAP P2, docs/CLAUDE_TASKS.md, docs/CODEX_TASKS.md, docs/WORK_SPLIT.md
 ### DEC-066 - Finish v1 on Dec 1 with three agents: Kiro, Codex and Claude Code each own a part
 - **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
 - **Category:** Process / scope

@@ -184,15 +184,15 @@ Rules:
 
 Days 9–10 take items in this order, starting only after **G4**. Anything not finished by Day 10 stays here for after the hackathon.
 
-- [ ] P2-01 Branching timelines: `POST /investigations/{id}/branches`, delta model, UI (§24.2) — **Day 9**
+- [~] P2-01 Branching timelines: `POST /investigations/{id}/branches`, delta model, UI (§24.2) — **Day 9** (Kiro, DEC-067)
 - [~] P2-02 Time Machine MCP server (Node/TS), used from Kiro (§12.3) — **Day 10** (Codex, merged RES-070; not yet registered or used from Kiro)
-- [ ] P2-03 Git bisect replay + bisect view (§24.1) — next if time remains
+- [ ] P2-03 Git bisect replay + bisect view (§24.1) — next if time remains (Claude Code CB1, DEC-067)
 - [ ] P2-04 Human-approved GitHub PR (FR16)
-- [ ] P2-05 Human jury with logged overrides (§28.1)
+- [ ] P2-05 Human jury with logged overrides (§28.1) (Claude Code CB3)
 - [ ] P2-06 Runtime adapters + demo services: Python orders (rounding), Node inventory (unhandled rejection), C++ pricing (overflow) (FR34)
-- [ ] P2-07 pytest / Jest / GoogleTest export (§28.7)
-- [ ] P2-08 Flaky-failure repeated trials, reproduction rate (FR32)
-- [ ] P2-09 Mutation testing of Prosecutor tests (§28.4)
+- [ ] P2-07 pytest / Jest / GoogleTest export (§28.7) (Claude Code CB2)
+- [ ] P2-08 Flaky-failure repeated trials, reproduction rate (FR32) (Kiro)
+- [ ] P2-09 Mutation testing of Prosecutor tests (§28.4) (Kiro)
 - [ ] P2-10 C++ warden seccomp profile (§30)
 - [ ] P2-11 Review, Evidence and Git Analysis agents as separate roles (§12)
 - [ ] P2-12 Trace / dependency graph explorer (FR17)
@@ -211,7 +211,7 @@ Days 9–10 take items in this order, starting only after **G4**. Anything not f
 - [ ] P2-25 Generated code tests from the Prosecutor (§28.4)
 - [ ] P2-26 Holdouts generated from the business contract (§33.5)
 - [ ] P2-27 Mutation benchmark (§33.19, §33.23)
-- [ ] P2-28 Hash-linked evidence ledger with external anchor (§33.17)
+- [ ] P2-28 Hash-linked evidence ledger with external anchor (§33.17) (Kiro)
 - [ ] P2-29 CONFIG_CHANGE, ROLLBACK, dependency-response variation experiments (§33.16)
 - [ ] P2-30 Consistent read-snapshot capture; session, cache, retry history (§33.11)
 - [ ] P2-31 General multi-step scenarios with timing (§33.11)
