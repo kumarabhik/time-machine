@@ -4443,3 +4443,21 @@ These are the important decisions already made in design doc v3.0. They are the 
 - Outcome: DONE. Copied the two Defense candidates and one Prosecutor candidate unchanged to their source-named files. Registered their exact keys in `required-keys.txt` and listed the recording files, origins, prompts and run context in `KEYS.md`. No placeholders or existing recordings were changed.
 - Integrity: Each destination SHA-256 matched its source file. All three metadata records retain `origin=live-recorded`, model `openai/gpt-oss-120b`, and their original replay key and prompt hash.
 - Verification: `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed. Recording schema/provenance validation and replay-completeness checks passed.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge C36 -->
+
+### C-ERR-063 - C36 no-R0 assertion needed to account for the status icon
+- Date / Day: 2026-12-01 / calendar Day 7
+- Area: U07 candidate empty-state regression test
+- Status: FIXED
+- Symptom: The first test query did not match the no-R0 status text because the status element includes its visible icon marker.
+- Fix: Assert the distinctive text with a regular expression.
+- Verification: Frontend Vitest: 13 files, 110 passed, 0 failed.
+- Prevention: Query user-visible status text without requiring the decorative marker.
+
+### C-RES-057 - C36 candidate counterfactual shows last-attempt R0 (RES-096)
+- Date / Day: 2026-12-01 / calendar Day 7
+- Outcome: DONE. The candidate timeline now loads `/results` and `/trial`, finds the greatest attempt number, and displays only candidate runs for that attempt's patch that contain replay case R0. It shows an explicit missing-R0 state when the API has no such run. Other candidate case runs remain on the split timeline.
+- Live API verification: For `inv_9c4f700e7b7858c6`, attempt 2 maps to three R0 repeats with HTTP 409/PASS; attempt 1 maps to R0 HTTP 422/FAIL. The candidate column displayed only the final-attempt R0 run(s), including fixture digest, steps, row changes and mock calls. For `inv_6a50669c6a20d219`, the attempt's R0 reports HTTP 422/FAIL.
+- Screenshots: Retook and visually checked `investigations__inv_9c4f700e7b7858c6__counterfactual.png` and `investigations__inv_6a50669c6a20d219__counterfactual.png` under `docs/screenshots/g3/` with headless Chrome at 1440x1000 against the live API.
+- Verification: Test-first regression confirmed the prior PR5 leak; focused U07: 5 passed, 0 failed; full frontend Vitest: 13 files, 110 passed, 0 failed; typecheck passed; ESLint passed. No Prettier run and no dependency changes.
