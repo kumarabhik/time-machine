@@ -57,7 +57,7 @@ Rules:
 - [x] D05 Fixtures, seed, template Postgres DB per fixture — Day 2
 - [x] D06 `demo/protected-tests/` (read-only) + ≥5 sealed holdouts per route — Day 2–3
 - [x] D07 Editable-path allowlist per demo service — Day 2
-- [~] D08 Injection payloads in a valid full trial — Day 8
+- [x] D08 Injection payloads in a valid full trial — Day 8 (RES-050, RES-096, RES-097)
 - [x] D09 Record Defense patch #1 (the fake fix) from a **real model run** with `recording.origin`; if no model produces it, label it SCRIPTED (review F-9) — Day 6 (RES-095: live fake fix GUILTY, then PROVEN; stored as live-recorded, C35)
 
 ### C. Storage & ingestion (§6, §8, §32.9, §33.13, §33.18)
@@ -108,7 +108,7 @@ Rules:
 - [x] R04 Strict replay signature + AMBIGUOUS — Day 4
 - [x] R05 Response normalization ignore-list — Day 4
 - [x] R06 Baseline replay of case 1 reproduces → **G2** — Day 4
-- [~] R07 Fresh-install replay determinism: fixed seed IDs, content-keyed replay cache, CI check with 0 misses (review F-7) — Day 5
+- [x] R07 Fresh-install replay determinism: fixed seed IDs, content-keyed replay cache, CI check with 0 misses (review F-7) — Day 5 (RES-097: fresh install, whole demo, 0 misses)
 
 ### H. Python agent service (§12, §32.6, §33.14)
 
@@ -161,7 +161,7 @@ Rules:
 - [x] X01 Judge golden G1–G10 + [v1] J-tests — Day 6
 - [x] X02 Warden chaos C1–C6 — Day 3
 - [x] X03 [v1] T-tests — Days 6–8 (RES-086)
-- [~] X04 [v1] S-tests — Day 7 (RES-086: S01, S16, S17, S18, S26 done; S08, S10, S11, S20 partial; S24 and S28 need behaviour that is not built)
+- [~] X04 [v1] S-tests - Day 7 (RES-086, RES-097: all rows covered except S11 across both processes and S20, Codex C37)
 - [x] X05 Property-based invariants — Day 7 (RES-086)
 - [x] X06 E2E: 4 demo cases - Day 7 (reproduce stage 4 of 4 and the refund case through the trial, 3 runs in a row, RES-096)
 - [ ] X07 Measured evaluation in README — Day 8
