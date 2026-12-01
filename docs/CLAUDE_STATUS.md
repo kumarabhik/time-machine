@@ -40,6 +40,21 @@ Day 7 of 10 (calendar Dec 1), phase v1, gate G4 next (Dec 2 evening IST).
 - **Checked against the source, not memory:** `git log --all --grep='^Kiro-Spec:'`: 27 commits, all `patch-court-trial/<task>`. v2 prompts first added 2026-11-28 10:30 UTC, after RES-074 (05:53 UTC), so RES-074 ran v1. DEC-059's text. KIRO_LOG's three "spec after code" notes. Unmeasured claims removed before commit (a disk-size figure; "about 6 minutes" became RES-096's 5.5).
 - **Not done:** no screenshot was retaken; the README image is an existing one from `docs/screenshots/g3/`.
 
+### CC-RES-003 - L03 fresh x86 install, documented (CC3)
+- **Date / Day:** 2026-12-01 / Day 7, 13:53:33 to 14:01:33 UTC
+- **Outcome:** DONE for x86-64. L03 stays `[~]`: ARM needs an ARM machine from the user, and it is not claimed.
+- **Machine:** AMD Ryzen 7 4800H, Windows 11 Home, Docker Desktop 29.2.1 (WSL2 kernel 6.18.58.1), Go 1.26.3, Python 3.11.9, uv 0.11.2.
+- **Starting state:** a clean worktree of `main` at `3fb8af6` (plus docs-only commits), with **no `var/` and no `.env`**. The main stack (`time-machine-*`) kept running and was not touched. No `tm-fresh` volumes existed, and port 28080 was free.
+- **Steps and results, in order (the README's fresh-machine steps):**
+  1. `uv run --no-project python -I scripts/build_demo_history.py --verify`: c0 to c3 verify ok, SHAs `08aef5c`, `f7f87e9`, `13503dd`, `6416d3f` (the same as documented, so the build is deterministic), 1 min 15 s.
+  2. `bash scripts/build_images.sh`: `OK: tm-runner:latest tm-runtime:latest tm-warden:latest`, 25 s. These tags are shared with the main stack; they were rebuilt from source identical to `main` (`git log main..feat/claude-v1` touches docs and `scripts/eval` only).
+  3. `bash tests/deploy/fresh_install.sh` (project `tm-fresh`, its own volumes, API on 28080; it runs `docker compose up --build --wait` for the databases, `scripts/build_fixture_template.sh`, then api, worker, docker-proxy and agents): **exit 0, real 8 m 0.5 s.**
+     - e2e_reproduce: `inv_b31caea5375c4a66` COMPLETED MATCHED APPROXIMATE.
+     - `g3_demo.sh 1`: zero_installments, missing_customer and fake_fix_refund each COMPLETED MATCHED APPROXIMATE; missing_context WAITING_FOR_CONTEXT NOT_ATTEMPTED FORENSIC; refund trial `inv_aa2040f25cf6e9dc` `verdicts ['GUILTY', 'PROVEN'] | agent messages 4 | not REPLAY []`; **G3: 1 of 1 runs passed**.
+     - `agent calls: 4, recording misses: 0`; `containers left: 0`. Afterwards no `tm-fresh` volume and no `tm.owner=fresh` container remained (checked).
+- **Not covered by this run:** the `frontend` container (the fresh override has no UI port, and the script never starts it), and a machine without the base images (`postgres:16-alpine`, Go, Python and Node build images were already in the local Docker cache, so nothing was downloaded from scratch). No live LLM call was made.
+- **README:** the "Run the demo" section now states this verification and its limits.
+
 _None yet._
 
 ---

@@ -51,7 +51,7 @@ PASS  run 1
 
 Then open the courtroom at **<http://127.0.0.1:15173>**: the docket lists the incidents; each investigation has the live trial, the verdict and certificate, the split timeline and the previous-commit counterfactual.
 
-**Not yet verified step by step on a fresh checkout** (that run is CC3, recorded in [docs/CLAUDE_STATUS.md](docs/CLAUDE_STATUS.md)). **ARM has not been tested.**
+**Verified on 2026-12-01** on x86-64 (Windows 11, Docker Desktop 29.2.1): a clean checkout with no `var/` and no `.env`, the setup steps above, then `bash tests/deploy/fresh_install.sh`, which runs the same compose stack on brand-new volumes. The demo passed 1 of 1 with 4 agent calls and 0 recording misses, in 8 min 0 s including the image builds. That run does not start the UI container ([docs/CLAUDE_STATUS.md](docs/CLAUDE_STATUS.md) CC-RES-003). **ARM has not been tested.**
 
 **Live mode (optional).** Put `LLM_MODE=live`, `LLM_PROVIDER=groq` and `GROQ_API_KEY=...` in `.env` (copy `.env.example`), then `docker compose up -d`. Every investigation is capped at 12 provider requests, 3 patch attempts and 12 minutes. On Groq's free tier (8,000 tokens per minute) a live trial often waits out rate limits.
 
@@ -130,7 +130,7 @@ docs/             Evaluation, submission draft, logs, screenshots
 |---|---|
 | The full demo end to end, 3 times in a row, replay mode, no key | `bash tests/deploy/g3_demo.sh 3`: 3 of 3 (SYSTEMS.md RES-096) |
 | The headline story live on a real model | RES-095: fake fix GUILTY, second fix PROVEN, 6 min 20 s, 8 of 12 provider requests |
-| Fresh install on new volumes, whole demo, 0 recording misses | `bash tests/deploy/fresh_install.sh` (RES-097) |
+| Fresh install on new volumes, whole demo, 0 recording misses | `bash tests/deploy/fresh_install.sh` (RES-097, CC-RES-003) |
 | Deterministic Judge: golden G1 to G10 and the [v1] J-tests | `cd backend && go test ./internal/judge/`; [docs/EVALUATION.md](docs/EVALUATION.md) |
 | Sandbox isolation | `bash tests/deploy/check_isolation.sh`: 15 passed, 0 failed |
 | C++ warden: timeout, signal forwarding, orphan reaping, OOM, fork bomb, no network | `bash tests/chaos/run_chaos.sh`: C1 to C6 |
