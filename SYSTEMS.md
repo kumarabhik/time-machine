@@ -2594,6 +2594,15 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Groq's documented limits** (console.groq.com/docs/rate-limits, read 2026-11-30): `openai/gpt-oss-120b` 30 requests per minute, 1K per day, **8K tokens per minute**, 200K per day; the page says these are base limits and the account's real limits are on its limits page. Our account's limits are not known to Kiro (it cannot log in). A Defense prompt with the editable files plus a Prosecutor prompt with the contract, both within a minute, plausibly pass 8K tokens, which would explain the 429s.
 - **Proposed fixes:** (1) Codex: send non-strict directly for a role whose schema strict mode refused (or always non-strict, as C12 originally specified), and log Groq's error `code`/`type` string and the `x-ratelimit-*` numbers (no message text); (2) raise the worker's agent deadline from 60 s to 120 s so one rate-limit wait fits (the trial's own default is already 120 s; the 12-minute cap and rule 5 still bound the investigation); (3) the user checks the account's limits page, and decides whether a higher Groq tier is worth paying for.
 
+### ERR-063 - The first demo run after a rebuild, under load, was refused by the attempt estimate: one cold 60 s run made attempt 1 look like 32 minutes
+- **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
+- **Area / Roadmap ID:** S09 rule 5 (DEC-056) / G3, L05
+- **Status:** OPEN (workaround; changing the estimate rule needs a decision)
+- **Symptom:** right after the full backend suite (36 packages) and `docker compose up -d --build api worker`, `g3_demo.sh 1` failed: `inv_45bf211714312c2e` UNRESOLVED, `attempt 1 is estimated at 32m11s (60 runs on 2 sandboxes at the longest measured run of 1m0.37s, plus the 2m0s agent deadline), more than the 7m20s remaining`. Its reproduction took 77 s (about 6 s warm) and the experiments 3 min 23 s (about 45 s warm). The next run, minutes later, passed (`G3: 1 of 1`).
+- **Root cause:** DEC-056 estimates attempt 1 from the **longest** run this investigation measured. A cold Docker build cache and a loaded daemon make one run slow, and the estimate multiplies it by 30 (60 runs on 2 slots). This fails closed, as designed, but one outlier decides it.
+- **Not caused by P2-21:** the run never reached code that reads roles; access control is not enforced yet.
+- **Workaround:** warm the stack before a demo or the video (one `g3_demo.sh 1`), and never record right after a rebuild or a test suite.
+- **Options for a fix (not chosen):** estimate from the median run instead of the longest, or from the candidate-run measurement of S09 (median 3.5 s per run) when the investigation's own runs include a cold first build.
 ### ERR-061 - Every candidate that did not compile left a stopped build container behind
 - **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
 - **Area / Roadmap ID:** Sandbox build / S06, A-5, ERR-056

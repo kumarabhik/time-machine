@@ -225,6 +225,13 @@ func Bootstrap(ctx context.Context, pool *pgxpool.Pool, cfg Config, regs []Regis
 			ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`, AdminUserID, cfg.AdminEmail); err != nil {
 			return fmt.Errorf("admin user: %w", err)
 		}
+		// The admin's role is its membership in the project's organization (P2-21). The PR grant
+		// (§18.2) is not given here; it is an explicit, separate decision.
+		if _, err := tx.Exec(ctx, `INSERT INTO memberships (organization_id, user_id, role)
+			SELECT organization_id, $2, 'admin' FROM projects WHERE id = $1
+			ON CONFLICT (organization_id, user_id) DO NOTHING`, ProjectID, AdminUserID); err != nil {
+			return fmt.Errorf("admin membership: %w", err)
+		}
 		if err := ensureToken(ctx, tx, auth.KindAdmin, cfg.AdminToken, AdminUserID); err != nil {
 			return err
 		}

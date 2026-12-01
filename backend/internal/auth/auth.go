@@ -64,9 +64,13 @@ func (r *Resolver) Resolve(ctx context.Context, token string) (Principal, error)
 	}
 	var p Principal
 	var user, role *string
-	err := r.Pool.QueryRow(ctx, `SELECT t.id, t.project_id, t.user_id, t.kind, u.role FROM api_tokens t
-		LEFT JOIN users u ON u.id = t.user_id
-		WHERE t.token_hash = $1 AND t.revoked_at IS NULL`, HashToken(token)).Scan(&p.TokenID, &p.ProjectID, &user, &p.Kind, &role)
+	var canPR *bool
+	// The role is the user's membership in the organization that owns the token's project
+	// (P2-21). No membership there: no role (fail closed).
+	err := r.Pool.QueryRow(ctx, `SELECT t.id, t.project_id, t.user_id, t.kind, m.role, m.can_create_pr FROM api_tokens t
+		JOIN projects pr ON pr.id = t.project_id
+		LEFT JOIN memberships m ON m.organization_id = pr.organization_id AND m.user_id = t.user_id
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL`, HashToken(token)).Scan(&p.TokenID, &p.ProjectID, &user, &p.Kind, &role, &canPR)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrUnknownToken
 	}
@@ -76,11 +80,12 @@ func (r *Resolver) Resolve(ctx context.Context, token string) (Principal, error)
 	if user != nil {
 		p.UserID = *user
 	}
-	// A user token's role (P2-21). Guests and ingest tokens have none: Can treats them by kind.
+	// Guests and ingest tokens have no role: Can treats them by kind.
 	if role != nil && p.Kind == KindAdmin {
 		switch r := Role(*role); r {
 		case RoleViewer, RoleDeveloper, RoleAdmin:
 			p.Role = r
+			p.CanCreatePR = canPR != nil && *canPR
 		}
 	}
 	return p, nil
