@@ -76,7 +76,11 @@ Built and tested so far:
 
 ## Measured evaluation
 
-_No results are claimed until measured (sample size and model will be reported)._
+Full tables, method and limits: [docs/EVALUATION.md](docs/EVALUATION.md). Reproduce with `bash scripts/eval/run_eval.sh` (no LLM call).
+
+- **Judge, 41 hand-written golden cases, no LLM:** catch rate 22 of 23 bad patches (95% CI 78.1% to 99.9%); false validation 0 of 23 (95% CI 0% to 14.8%); false conviction 0 of 4 good patches (95% CI 0% to 60.2%).
+- **System, live on Groq `openai/gpt-oss-120b`:** seven runs under changing setups, reported one by one, not as a rate. In the latest (RES-095) the model's fake fix was judged GUILTY and its second patch PROVEN.
+- **Reproduction, replay mode:** 12 of 12 baselines in the counted G3 pass; 81 of 83 across every stored investigation (95% CI 91.6% to 99.7%), all on the same three demo incidents.
 
 ## Project tracking
 

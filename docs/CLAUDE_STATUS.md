@@ -1,0 +1,60 @@
+# Claude Code status (DEC-066)
+
+Claude Code's results, errors and decisions while it works in `../time-machine-claude` on `feat/claude-v1`. Same templates as [SYSTEMS.md](../SYSTEMS.md), with `CC-RES-###`, `CC-ERR-###` and `CC-DEC-###` IDs. Kiro copies these into SYSTEMS.md when it merges (DEC-053). Tasks: [CLAUDE_TASKS.md](CLAUDE_TASKS.md).
+
+## Session 1 (2026-12-01)
+
+**Rule 0 read:** AGENTS.md, CLAUDE.md, docs/CLAUDE_TASKS.md, WHAT_AM_I_DOING_NOW.md, ROADMAP.md, PLAN_10_DAYS.md, docs/WORK_SPLIT.md, docs/KIRO_LOG.md and README.md in full. SYSTEMS.md: the log rules and templates, the baseline PD table, RES-066 to RES-098, DEC-061 to DEC-066 and the ERR-047 entry. Design doc: §32.10, §32.11, §33.19 (the J rows), §33.23, §35.4, §35.5. **Not read in full:** the rest of SYSTEMS.md and of the design doc, the other docs (`KIRO_STATUS.md`, `CODEX_STATUS.md`, `CODEX_TASKS.md`, `KIRO_TASKS.md`, `EDGE_CASE_AUDIT.md`, the review, the specs, the steering files, the agent prompts). These tasks change only docs and the evaluation harness.
+
+Day 7 of 10 (calendar Dec 1), phase v1, gate G4 next (Dec 2 evening IST).
+
+---
+
+## Results
+
+### CC-RES-001 - X07 measured evaluation: harness, golden and system numbers, docs/EVALUATION.md (CC1)
+- **Date / Day:** 2026-12-01 / Day 7
+- **Outcome:** MEASURED. X07 can be ticked by Kiro after review.
+- **Built:**
+  - `scripts/eval/stats.py`: exact two-sided Clopper-Pearson interval (standard library, bisection on the binomial CDF), `rate()` prints "k of n (x%, 95% CI lo% to hi%)", `timing()` prints n, median, min, max and never p95.
+  - `scripts/eval/golden_eval.py`: runs `go test -count=1 -json -run '^(TestGolden_|TestJ_)' ./internal/judge/`, classifies all 41 leaf tests (23 bad, 5 good with J14 a duplicate of G1, 13 evidence missing), reads each leaf's real outcome. A failing leaf's verdict comes from its own `verdict = "X"` message or is UNKNOWN (never counted as caught); a missing or skipped leaf is reported missing; an unclassified golden test stops the report (exit 2). No golden expectation was changed (Rule 7.2).
+  - `scripts/eval/system_eval.py`: read-only `psql` through `docker exec time-machine-tm-db-1`: the 12 patch attempts of the 7 live runs, reproduction counts, attempt timings.
+  - `scripts/eval/run_eval.sh`: one command for all three.
+  - `tests/eval/test_eval_harness.py`: 15 tests. The design §35.4 interval table (0 of 7, 10, 15) and its n = 36 claim, a known interior value (5 of 10: 0.187086 to 0.812914), bad inputs refused, a failing leaf with and without a verdict, a missing and a skipped leaf, an unclassified test, exit codes 0, 1, 2 and no numbers on a harness error.
+  - `docs/EVALUATION.md`; README "Measured evaluation" now summarises and links it.
+- **Commands and counts:**
+  - `python -I -m unittest discover -s tests/eval`: **Ran 15 tests, OK.**
+  - `uvx ruff check scripts/eval tests/eval`: All checks passed. `uvx ruff format --check`: clean.
+  - `bash scripts/eval/run_eval.sh`: exit 0. Golden: **41 leaf tests passed, 0 failed** (go test 25.8 s). Catch rate **22 of 23** (95% CI 78.1% to 99.9%); false validation **0 of 23** (0% to 14.8%); false conviction **0 of 4** (0% to 60.2%); good PROVEN 3 of 4 (J25 MITIGATED by design); broken evidence accepted 0 of 13 (0% to 24.7%).
+  - Live (case reports, no rate; at most 3 runs share a setup): 12 attempts, 9 judged (7 GUILTY, 1 UNPROVEN, 1 PROVEN), 3 not judged.
+  - Reproduction: G3 counted pass **12 of 12** (73.5% to 100%); all stored **81 of 83** (91.6% to 99.7%); the 2 misses are ERR-047 (refund before route setup).
+  - Timing: verified REPLAY attempt n = 14, median 110.4 s (min 105.3, max 190.4); LIVE attempt n = 5, median 169.0 s; whole REPLAY trial n = 7, median 348.8 s; reproduce only n = 9, median 9.0 s.
+- **Not used:** `sandbox_runs.started_at/completed_at`. For the CANDIDATE runs of one patch they span 8.6 to 147.3 s, which contradicts the verify durations in RES-089 (3 min 43 s) and RES-095; the attempt time is measured from `patches.created_at` to `verdicts.issued_at` instead. See the request below.
+- **No live LLM call was made.**
+
+---
+
+## Errors
+
+_None yet._
+
+---
+
+## Decisions
+
+### CC-DEC-001 - How golden rows are grouped for the X07 rates
+- **Date / Day:** 2026-12-01 / Day 7
+- **Category:** Process (evaluation method, §32.11, §35.4)
+- **Decided by:** agent (Claude Code); for Kiro and the user to confirm on review
+- **Status:** ACCEPTED (provisional)
+- **Context:** §32.11 defines catch rate, false validation and false conviction over "bad" and "good" patches, but the golden suite also has rows where the patch is fine and the evidence is broken (G10, J16 to J20, J22, J24), and some rows are split into subtests.
+- **Decision:** one unit per leaf test. Bad patch: wrong under the contract (G3 to G9, J01 to J12, J17a, J23). Good patch: correct with full evidence (G1, G2, J15, J25; J14 is the same input as G1 and is not counted twice). Evidence missing or untrusted: its own row, metric "judged PROVEN or MITIGATED". The expected verdict is what the test asserts; where it differs from design §33.19 (J10b UNPROVEN vs J10 GUILTY; J17a GUILTY per K-DEC-004) EVALUATION.md says so.
+- **Affects:** `scripts/eval/golden_eval.py`, docs/EVALUATION.md
+
+---
+
+## Requests to Kiro
+
+1. **`investigations.llm_mode` says `replay` for the live runs RES-085 to RES-095.** The live switch was set on the worker and agents only, and the column is written by the API. Patch provenance (`LIVE`) is right. Either record the mode the agent calls really used, or document that the column is the API's mode. EVALUATION.md discloses it.
+2. **`sandbox_runs` timestamps for CANDIDATE runs** do not cover the verify stage (8.8 s span for 57 runs in RES-095's attempt 1). Worth checking whether `started_at`/`completed_at` are set per run or at write time.
+3. **ROADMAP:** X07 can be ticked after your review (CC-RES-001).
