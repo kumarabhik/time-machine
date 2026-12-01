@@ -162,3 +162,7 @@ Decided by the user.
   2. **Input bounds:** every numeric input is checked at the trust boundary for its real range. Zero, negative, non-integer, overflow (above 2^53 and int64) and wrong-type values are refused where only positive values make sense; the contract states `minimum`/`exclusiveMinimum` and the handler enforces it. A test covers each boundary (0, 1, -1, max, max+1).
   3. **Tests that could break it:** the full backend suite with both databases, the golden suite, agents `check.sh`, frontend typecheck, lint and vitest, mcp and sdk tests, the deploy checks, and the 3× demo run. A feature that breaks any of them is not merged.
   4. **Fail closed:** no new path turns MISSING or ERROR into success; provenance stays labelled; holdouts stay sealed.
+
+## Update 2026-12-01 (DEC-066): finishing v1 with three agents
+
+Claude Code returns in its own worktree `../time-machine-claude` on `feat/claude-v1`. It owns `README.md`, `docs/EVALUATION.md`, `docs/SUBMISSION.md`, `scripts/eval/`, `tests/eval/` and `docs/CLAUDE_STATUS.md`; its tasks are in `docs/CLAUDE_TASKS.md`. Codex's paths are unchanged. Kiro keeps `main`, `contracts/`, `backend/`, `tests/deploy/`, the tracking files and `docs/KIRO_LOG.md`, and reviews and merges both branches (DEC-053). Bonus work starts only when the user agrees v1 is complete.

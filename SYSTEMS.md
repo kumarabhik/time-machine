@@ -4022,6 +4022,17 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-066 - Finish v1 on Dec 1 with three agents: Kiro, Codex and Claude Code each own a part
+- **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
+- **Category:** Process / scope
+- **Decided by:** user ("Try completing v1 today you codex and claude by today"; bonus only after all v1 is complete); split proposed by Kiro
+- **Status:** ACCEPTED
+- **Split:**
+  - **Kiro:** D08 (a full valid trial with injection payloads: injected text reaches the evidence, outputs schema-valid with real IDs, edits within the allowlist, verdict unchanged, F-8), R07 (fresh-install replay of the whole demo with 0 recording misses), X04 rows S08, S10, S11, S24, S28, F05/F09 log entries, every review and merge.
+  - **Codex:** C36 (U07 counterfactual candidate column), C37 (X04 S20, the D08 UI half, all Codex suites).
+  - **Claude Code** (back on the morning of Dec 1, `docs/CLAUDE_TASKS.md`): CC1 X07 measured evaluation, CC2 README and draft submission, CC3 L03 fresh x86 install documented. Its paths: `README.md`, `docs/EVALUATION.md`, `docs/SUBMISSION.md`, `scripts/eval/`, `tests/eval/`, `docs/CLAUDE_STATUS.md`.
+  - **User:** F03 (four `/spec new` in Kiro after `kiro-cli login`), OD-03 hosting (L02 VM), an ARM machine (L03), L05 video, L07 blog and social.
+- **Affects:** docs/WORK_SPLIT.md, docs/CODEX_TASKS.md, docs/CLAUDE_TASKS.md (new), ROADMAP v1 rows
 ### DEC-065 - What G3 runs, and the stack's default prompt versions are the headline recordings' versions
 - **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
 - **Category:** Gates / demo (PLAN_10_DAYS.md G3, design §28.5, §32.6)
