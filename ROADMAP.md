@@ -161,7 +161,7 @@ Rules:
 - [x] X01 Judge golden G1–G10 + [v1] J-tests — Day 6
 - [x] X02 Warden chaos C1–C6 — Day 3
 - [x] X03 [v1] T-tests — Days 6–8 (RES-086)
-- [~] X04 [v1] S-tests - Day 7 (RES-086, RES-097: all rows covered except S11 across both processes and S20, Codex C37)
+- [x] X04 [v1] S-tests - Day 7 (RES-086, RES-097, RES-098; S20 Codex C37 `restores durable trial events once and stops reconnecting after COMPLETED`)
 - [x] X05 Property-based invariants — Day 7 (RES-086)
 - [x] X06 E2E: 4 demo cases - Day 7 (reproduce stage 4 of 4 and the refund case through the trial, 3 runs in a row, RES-096)
 - [ ] X07 Measured evaluation in README — Day 8
