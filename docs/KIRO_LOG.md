@@ -136,3 +136,9 @@ Entry format:
 - **Drove:** ERR-047, X06, DEC-059.
 - **Outcome:** contracts 71 passed; e2e_cases 4 passed, 0 failed; check_isolation 15 passed, 0 failed. The guard hook had blocked the write tool; the earlier shell route around it is disclosed in DEC-059.
 - **Evidence:** RES-084 in SYSTEMS.md.
+
+### 2026-11-30 to 2026-12-01 - Kiro CLI session 11: SessionStart hook, then G3 and Kiro's last v1 rows
+- **What:** the workspace SessionStart hook told Kiro to follow AGENTS.md Rule 0 before anything else. Kiro read `WHAT_AM_I_DOING_NOW.md`, `ROADMAP.md` and `PLAN_10_DAYS.md` in full and the newest SYSTEMS.md entries; it did not re-read the whole design doc this session and said so. The workspace steering files (`architecture`, `languages`, `security`, `testing`, later `agents`) were loaded as rules for the session. Kiro then made the user-decided changes test first, reviewed and merged five Codex batches, ran live runs 5 to 7 with the user's approval, passed G3 and closed its v1 rows.
+- **Drove:** DEC-061 to DEC-066; ERR-055 to ERR-060; RES-090 to RES-098; ROADMAP G3, L04, X06, D09, U07, D08, R07 `[x]`.
+- **Outcome:** live run 7 GUILTY on the fake fix then PROVEN (RES-095); `g3_demo.sh` 3 of 3 in replay with no key (RES-096); fresh install with the whole demo and 0 recording misses (RES-097); S11 across both processes (RES-098).
+- **Evidence:** commits `140747e` to the S11 commit on `main`; SYSTEMS.md entries above.
