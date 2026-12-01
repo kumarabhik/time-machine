@@ -47,7 +47,8 @@
 - [x] **Codex C35 merged** (`efe2cb9`). Worker compose defaults now detective/v2, defense/v2, prosecutor/v3 (DEC-065).
 - [x] **G3 PASSED (RES-096):** `bash tests/deploy/g3_demo.sh 3` → 3 of 3, replay, no key, about 5.5 min per run. Ticked G3, L04, X06, D09. Codex C36 (counterfactual candidate column) written.
 - [x] **Kiro v1 rows (RES-097, `2fa6798`):** D08, R07 ticked; X04 S08, S10, S24, S28 done (2 real fixes: reaper roles, causal confidence before a verdict). X04 left: S11 (one test across both processes), S20 (Codex C37).
-- [ ] **v1 left, Kiro:** X04 S11; F05/F09 log entries; reviews and merges. **Codex:** C36 (U07), C37 (S20, D08 UI). **Claude Code:** CC1 X07, CC2 README/submission draft, CC3 L03 x86 docs. **User:** F03, L02 VM (OD-03), L03 ARM, L05 video, L06, L07.
+- [x] **S11 (RES-098)** across both processes; **U07** ticked after C36 merge (`3092ae3`); KIRO_LOG session 11 entry.
+- [ ] **v1 left, Kiro:** reviews and merges (C37, Claude Code CC1 to CC3). **Codex:** C37 (S20, D08 UI). **Claude Code:** CC1 X07, CC2 README/submission draft, CC3 L03 x86 docs. **User:** F03, L02 VM (OD-03), L03 ARM, L05 video, L06, L07.
 - [ ] **Bonus (DEC-057) starts only when v1 is complete on Kiro's and Codex's side** (user, 2026-12-01). Claude Code is back on the morning of Dec 1.
 - [ ] **Next:** ERR-047 / DEC-058 (refund setup steps: contract `service.schema.json` routes[].setup → `project.Route` → collector prepends SYNTHETIC steps → payment-service.yaml declares pay + full refund for the refund route; tests first), then X06 script for the 4 demo cases (`tests/deploy/e2e_cases.sh`), then the second live Groq run on the refund case after Codex's RES-075 prompt lands, then G3 (3× in a row). Audit steps 2 to 5 after G3 unless the user says otherwise.
   1. `agentclient`: `Call.MaxProviderRequests` (sent as `meta.max_provider_requests`, omitted at 0); `Response.ProviderRequests` (nil when absent). Neither enters the replay or idempotency key.
