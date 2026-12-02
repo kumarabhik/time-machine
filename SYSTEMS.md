@@ -4588,6 +4588,22 @@ _None yet._
 
 <!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge C38 -->
 
+### C-ERR-064 - C38 Node integration test had strict TypeScript build errors
+- Date / Day: 2026-12-02 / calendar Day 8
+- Area: SDK Node opt-in API integration test
+- Status: FIXED
+- Error output: `test/api.integration.test.ts(2,29): error TS2305: Module '"node:http"' has no exported member 'AddressInfo'.` `test/api.integration.test.ts(64,13): error TS7022: 'docketResponse' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.`
+- Fix: Imported `AddressInfo` from `node:net` and typed the fetch result as `Response`.
+- Verification: Node SDK `npm test` built successfully and passed 2 tests with the opt-in API test skipped; the opt-in run later passed all 3 tests.
+
+### C-ERR-065 - C38 SDK integration used an unregistered service name
+- Date / Day: 2026-12-02 / calendar Day 8
+- Area: SDK API-ingest integration tests
+- Status: FIXED
+- Error output: `UNKNOWN_SERVICE`: `service codex-c38-python-b10ddf209a3f4c3795b93bf9df41ba30 is not registered`.
+- Fix: Use the registered `payment-service` and identify the submitted event by its unique request path in incident evidence.
+- Verification: Python SDK opt-in integration: 3 passed; Node SDK opt-in integration: 3 passed.
+
 ### C-RES-059 - C38 MCP tools and both SDKs verified against compose API
 - Date / Day: 2026-12-02 / calendar Day 8
 - Outcome: DONE. Added opt-in API integration coverage for every MCP tool and one real `/ingest/events` failure event per SDK. Documented the MCP tool surface and both SDK integrations. The SDK tests use the registered `payment-service`, ingest credentials for posting, and admin credentials for reading incident evidence.
