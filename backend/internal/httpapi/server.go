@@ -13,6 +13,7 @@ import (
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
+	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/telemetry"
@@ -46,6 +47,8 @@ type Server struct {
 	Access *access.Service
 	// CookieSecure marks the demo session cookie Secure; set it when the API is served over TLS.
 	CookieSecure bool
+	// PullRequests builds human-approved pull requests (P2-04). Nil: the endpoint answers 501.
+	PullRequests *github.PullRequests
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

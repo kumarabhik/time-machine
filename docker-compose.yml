@@ -64,6 +64,12 @@ services:
       TM_DEMO_MAX_ACTIVE_RUNS: ${TM_DEMO_MAX_ACTIVE_RUNS:-2}
       TM_KILL_SWITCH: ${TM_KILL_SWITCH:-false}
       TM_DEMO_COOKIE_SECURE: ${TM_DEMO_COOKIE_SECURE:-false}
+      # GitHub (Claude Code CB1, P2-15, P2-04). Empty: webhooks answer 503 and pull requests are dry
+      # runs only. A real PR needs GITHUB_REPOSITORY and GITHUB_TOKEN and the user's approval.
+      TM_GITHUB_WEBHOOK_SECRET: ${TM_GITHUB_WEBHOOK_SECRET:-}
+      GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_BASE_BRANCH: ${GITHUB_BASE_BRANCH:-}
     ports: ["127.0.0.1:18080:18080"]
     volumes:
       - ./:/repo:ro

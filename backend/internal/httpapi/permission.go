@@ -38,6 +38,11 @@ var operationPermissions = map[string]auth.Permission{
 	"GetMe": permNone,
 	// "Configure integration and retention" (§18.2): the organization's members.
 	"ListMembers": auth.PermConfigure, "SetMember": auth.PermConfigure, "RemoveMember": auth.PermConfigure,
+
+	// GitHub (Claude Code CB1, P2-15, P2-04). The webhook is authenticated by its HMAC signature
+	// and served ahead of this router (cmd/api mountWebhook); "Create GitHub PR" needs the grant.
+	"ReceiveGithubWebhook": permNone,
+	"CreatePullRequest":    auth.PermCreatePR,
 }
 
 // OperationPermissions returns a copy of the table (tests).

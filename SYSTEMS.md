@@ -4624,3 +4624,110 @@ _None yet._
   }
   ```
 - Verification: `agents/scripts/check.sh`: Ruff format 25 files, Ruff passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed. Frontend: Vitest 13 files, 111 passed, 0 failed; typecheck and ESLint passed. Opt-in MCP compose suite: build passed, 5 passed, 0 failed, 0 skipped (all 7 tools exercised, replay mode confirmed). Python SDK compose suite: 3 passed, 0 failed. Node SDK compose suite: build passed, 3 passed, 0 failed. No Prettier run and no dependencies added.
+
+<!-- Claude Code: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md, DEC-068), Kiro merge CB1 -->
+
+### CC-RES-004 - CB1 GitHub integration: P2-15 verified webhooks and P2-04 human-approved pull requests, dry run by default
+- **Date / Day:** 2026-12-02 / Day 8
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review (DEC-053, DEC-057). **No real pull request was created or attempted; no request reached github.com.**
+- **Built (new files unless noted):**
+  - Contract (`contracts/openapi.yaml`, new paths and schemas only): `POST /webhooks/github` (`security: []`, header bounds, 200/202/400/401/413/415/503), `POST /patches/{patchId}/pull-request` (`PatchId` 1 to 128 characters; 200/400/403/404/409/502), `WebhookResult`, `PullRequestRequest` (`dry_run`, default true, no other field), `PullRequestPlan`. Regenerated with `gen-contracts.sh`.
+  - Migration `0007_github.sql`: `github_deliveries` (verified deliveries only), `pull_requests` (at most one SENDING or SENT per patch; `dry_run = (status = 'DRY_RUN')`).
+  - `backend/internal/github`: `signature.go` (constant-time HMAC-SHA256; an empty secret verifies nothing), `webhook.go` (handler; push and deployment_status), `pullrequest.go` (service), `client.go` (GitHub REST git data and pulls; used only for a real send).
+  - `backend/internal/httpapi/pullrequest.go` (handler), `backend/cmd/api/github.go` (configuration checks, `mountWebhook`).
+  - `frontend/src/features/pull-request/` (`PullRequestPanel.tsx`, `pullRequestApi.ts`, tests).
+  - `docs/GITHUB_INTEGRATION.md`.
+- **Existing files changed (for your approval, request 5):** `backend/internal/httpapi/server.go` (one field `PullRequests`), `backend/cmd/api/main.go` (reads the config, builds the service, mounts the webhook), `frontend/src/features/verdict/VerdictPage.tsx` (one import and one `<PullRequestPanel>` line; Codex's file), and the generated `api.gen.go`, `unimplemented.gen.go`, `schema.d.ts`.
+- **Tests, red first** (compile failures seen before the code) for the webhook handler, the PR service and the config. The signature check was written together with its test, not red first.
+  - `go test ./internal/github/`: ok.
+    - Signature: 13 cases, including GitHub's documented example.
+    - Webhook refusals store nothing (10 cases): missing, wrong, other-body and malformed signature; form encoding (415); no event or delivery header; a 129-character delivery ID; signed non-JSON; a short sha. No secret: 503.
+    - Body limit: exactly 256 KB accepted; 256 KB + 1 refused with 413, with and without Content-Length.
+    - Unknown events: 202 IGNORED. Push: 2 commits recorded, no guessed parent; a re-push records 0. Unregistered repository: 202.
+    - **Replay of the same delivery, and the same delivery ID with another validly signed body: 200 DUPLICATE, commits stay at 1.** 12 concurrent copies: exactly 1 PROCESSED, 11 DUPLICATE.
+    - deployment_status: success registers; the repository's only service is used when none is named; pending, failure, an unknown environment and a service on another repository are 202 IGNORED with a reason; a conflicting redeployment is 409 and its delivery is not kept; a bad sha is 400.
+    - PR permission table: no principal, viewer (even with the flag), developer and admin without the grant, guest with role admin and the flag, ingest with the flag are all refused and nothing is written; developer and admin with the grant are allowed.
+    - Dry-run plan: branch, base, the patched file's full content and sha256, tree hash equal to the stored one, a body with the verdict, scope, every hash, "Not deployed to production" and "never merges"; an audit event, a ledger entry with the body digest and a DRY_RUN row; a second request gives the same body.
+    - Refusals that write nothing: unknown patch, another project's patch, a GUILTY patch, a patch without a verdict, PROVEN without a certificate, a tampered tree hash, a real send without configuration.
+    - Fake GitHub only: a dry run with GitHub configured makes **0** requests; a real send makes exactly the 6 calls in order and sends the patched content; a second real send is refused; a fake 422 is recorded FAILED and a later retry is allowed.
+  - `go test ./cmd/api/`: ok (config: 2 good settings, 13 bad ones incl. a 15-character secret, half a configuration, path traversal, an owner over 39 characters; routing of the webhook path).
+  - `go test -run CreatePullRequest ./internal/httpapi/`: ok (401 with no token and with the ingest token; 403 for the bootstrap admin; 422 for a wrong type and an unknown field; 400 for malformed JSON and a 129-character patch id; no audit rows; 501 when not wired; 404 with a granted principal).
+  - **Mutation check:** removing the `auth.Can` check, the tree-hash comparison or the signature check each made its test fail (3 of 3 caught); restored.
+  - Full backend with both databases and `DOCKER_BUILDKIT=0`, `-timeout 60m`: **35 packages ok, 1 failed** (`replayengine` `TestTwoSlotsBuildANewCandidateImageOnce`: its own 10-minute build deadline under full-suite load, CC-ERR-001). Alone: that test ok (58 s); the whole `replayengine` package **39 passed, 1 skipped, 0 failed**.
+  - `gofmt -l` clean, `go vet` clean on the changed packages. `staticcheck` and `-race` not run (not installed, ERR-004).
+  - Frontend: `npm run typecheck` clean; `npm run lint` clean (0 warnings, after moving the helpers out of the component file); `npx vitest run` **14 files, 120 passed, 0 failed** (main had 111; 9 new).
+  - Contracts: `bash scripts/gen-contracts.sh` **103 passed, 0 failed**.
+- **The demo 3 times on an isolated stack built from this branch:** **G3: 3 of 3 runs passed**, clean (`FRESH_RUNS=3 bash tests/deploy/fresh_install.sh`, project tm-fresh on new volumes, so migration 0007 and the new API ran from scratch; nothing else used that stack; exit 0, 20 min 57 s, 2026-12-02 03:09 to 03:31 UTC). Each run: zero_installments, missing_customer, fake_fix_refund COMPLETED MATCHED APPROXIMATE, missing_context WAITING_FOR_CONTEXT; refund trials `inv_a94c0458d2e5dbe4`, `inv_57160e80c85fee99`, `inv_ab33cc259d6ac113` each verdicts GUILTY then PROVEN, 4 agent messages, all REPLAY. Agent calls 12, recording misses 0, containers left 0, no tm-fresh volume or container left. Smoke test on an earlier tm-fresh stack of this branch: POST /webhooks/github 503 WEBHOOK_NOT_CONFIGURED (no secret set), POST /patches/pat_x/pull-request 403 FORBIDDEN for the dev admin (no grant), /healthz 200. **Correction:** commit `243a705` reported an earlier 3 of 3 whose run 3 was contaminated (CC-ERR-003); this clean pass replaces it.
+
+---
+
+### CC-ERR-001 - A replayengine build test times out under the full backend suite (load, ERR-058 family)
+- **Date / Day:** 2026-12-02 / Day 8
+- **Area / Roadmap ID:** Tests / CB1 verification
+- **Status:** WORKAROUND (passes alone; not caused by CB1, which does not touch `replayengine`)
+- **Symptom:** the full suite (`go test -count=1 -timeout 60m ./...`, 21 min) failed one test.
+- **Error output:**
+  ```text
+  --- FAIL: TestTwoSlotsBuildANewCandidateImageOnce (601.45s)
+      build_integration_test.go:49: slot 1: replayengine: wait for the image build: context deadline exceeded
+  FAIL	timemachine/backend/internal/replayengine	1173.854s
+  ```
+- **Root cause:** unconfirmed. The test's own 10-minute build deadline ran out while 36 packages ran in parallel on one laptop; the same test passes in 58 s alone. Same family as ERR-058.
+- **Verification:** `go test -count=1 -timeout 30m -run TestTwoSlotsBuildANewCandidateImageOnce ./internal/replayengine/`: ok, 58.2 s. The whole package alone: 39 passed, 1 skipped.
+- **Prevention:** none added (the deadline is not mine to change). For Kiro: run `replayengine` on its own when judging a merge, as RES-091 did.
+
+### CC-ERR-002 - The first 3-run demo on the isolated stack stalled while the laptop slept; void, rerun
+- **Date / Day:** 2026-12-01 19:15 UTC to 2026-12-02 02:35 UTC / Day 8
+- **Area / Roadmap ID:** Tests / CB1 verification (the DEC-067 merge rule)
+- **Status:** FIXED by rerunning (environment, not code)
+- **Symptom:** `FRESH_RUNS=3 bash tests/deploy/fresh_install.sh` passed run 1's four reproduce cases (4 passed, 0 failed), then the refund trial `inv_95c4ec4a80e7af39` stayed ANALYZING for over 7 hours. The script was gone (the session was interrupted), and the `tm-fresh` stack was still running.
+- **Error output (tm-fresh worker):**
+  ```text
+  19:16:29Z job analyze inv_95c4ec4a80e7af39 completed
+  21:49:30Z job experiment attempt 1 discarded: queue: lease lost; discard this work
+  02:34:14Z job experiment attempt 2 discarded: queue: lease lost; discard this work
+  ```
+- **Root cause:** a 2.5-hour gap with no log line between 19:16 and 21:49 UTC, then lost leases: the machine slept during the experiment job, as in RES-097. The worker discarded the stale work, which is the designed fail-closed behaviour. Not caused by CB1 (no CB1 code runs in a trial).
+- **Fix:** the attempt is void and not counted. `docker compose -p tm-fresh down -v` (with the fresh override) removed the stack and its 3 volumes; the 2 leftover sandbox containers of job `job_bc635558d4f8297b` (label `tm.owner=fresh`) were removed. The main stack was not touched (7 containers before and after). The 3-run demo was started again from clean volumes.
+- **Prevention:** keep the machine awake during a demo run; the old log is kept as `fresh_cb1_void_sleep.log` in the session scratchpad.
+
+### CC-ERR-003 - The voided demo script kept running and drove the rerun's stack; the first "3 of 3" was not clean
+- **Date / Day:** 2026-12-02 / Day 8
+- **Area / Roadmap ID:** Tests / CB1 verification
+- **Status:** FIXED (a clean 3-run pass replaces it; the record is corrected)
+- **Symptom:** the background task of the voided attempt (CC-ERR-002) had not died when the session was interrupted. After its stack was removed, it kept polling `127.0.0.1:28080`, and when the rerun's tm-fresh stack came up on the same port it drove that stack too. The CB1 commit `243a705` reported the rerun's 3 of 3 before this was noticed.
+- **Evidence (voided script's log):**
+  ```text
+  ===== run 2 of 3 (02:52:32 UTC)
+  PASS  zero_installments: COMPLETED MATCHED APPROXIMATE (inv_23f17e6b7f08c9eb)
+  PASS  fake_fix_refund: COMPLETED MATCHED APPROXIMATE (inv_52cb645076070626)
+  FAIL  missing_context: CANCELLED NOT_ATTEMPTED FORENSIC ... (inv_8244ee6cb19d35a7)
+  PASS  fake_fix_refund: COMPLETED MATCHED APPROXIMATE (inv_086e60c711ff0535)
+  ===== run 3 of 3 (02:59:18 UTC)
+  FAIL  zero_installments: , want /^COMPLETED MATCHED/ (inv_ff29f75f5961315f)
+  ----- G3: 0 of 3 runs passed
+  real	473m53.076s
+  ```
+  The IDs in its run 2 are the rerun's run 3 investigations; its run 3 started an extra investigation on the rerun's stack.
+- **Root cause:** I assumed the interrupted background command had ended and started a second script on the same compose project and port without checking. Runs 1 and 2 of the rerun were clean (the old script only polled a dead investigation ID); run 3 had two clients ingesting, starting and cancelling on one stack.
+- **Fix:** the old task has exited; no tm-fresh volume or container was left. A third pass with nothing else running: **3 of 3**, recorded in CC-RES-004. The CB1 commit message's "3 of 3" is superseded by this entry (history not rewritten).
+- **Prevention:** before starting a stack-level script, check that no earlier task of the same script is still running and that the compose project has no containers or volumes.
+
+---
+
+### CC-DEC-002 - CB1 design choices: raw webhook route, strict create_pr, verified bytes, one real PR per patch
+- **Date / Day:** 2026-12-02 / Day 8
+- **Category:** Security / API (§15, §18.1, §18.2, FR16)
+- **Decided by:** agent (Claude Code), for Kiro and the user to confirm on review
+- **Status:** ACCEPTED (provisional)
+- **Decisions:**
+  1. **The webhook is served ahead of the OpenAPI router** (`mountWebhook` in `cmd/api`). The router's validator and strict handler parse the body before a handler sees it, and the signature must be checked on the raw bytes first. The contract documents the route; its generated stub is unreachable for POST. `router.go` is unchanged.
+  2. **`create_pr` follows `auth.Can` exactly**, as the user said, so admins also need the explicit grant (§18.2: "with explicit permission" in both columns). CLAUDE_TASKS.md says "a developer with `create_pr` (or an admin)"; the user's instruction and §18.2 win (AGENTS.md Rule 1.1). A guest or ingest token never passes, whatever its flags.
+  3. **The PR shows the bytes the Judge verified:** the stored edits are re-applied with the unchanged `patch.Apply`, and the tree hash must equal the stored one. A mismatch, or a manifest commit that differs from the patch base, is 409 before anything is written.
+  4. **Recorded before sending:** the audit event, ledger entry and `pull_requests` row go in one transaction. The unique index refuses a second SENDING or SENT row, so two concurrent real sends cannot both go out. A failed send is FAILED and may be retried.
+  5. **A failed deployment registration releases its delivery claim**, so GitHub's redelivery (same delivery ID) is processed instead of being refused as a replay. A push stores the delivery and its commits in one transaction.
+  6. **Only verified deliveries are stored**; refusals store nothing.
+  7. **The UI only ever asks for a dry run**, and shows no action on fixture data (no fake plan, Rule 5.10).
+- **Affects:** contracts/openapi.yaml, migration 0007, `backend/internal/github`, `backend/cmd/api`, `backend/internal/httpapi/pullrequest.go`, `frontend/src/features/pull-request/`
+
+---

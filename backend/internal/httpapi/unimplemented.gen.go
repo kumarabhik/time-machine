@@ -116,10 +116,18 @@ func (unimplemented) SetMember(context.Context, gen.SetMemberRequestObject) (gen
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) CreatePullRequest(context.Context, gen.CreatePullRequestRequestObject) (gen.CreatePullRequestResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) ListIncidents(context.Context, gen.ListIncidentsRequestObject) (gen.ListIncidentsResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 
 func (unimplemented) GetTimeline(context.Context, gen.GetTimelineRequestObject) (gen.GetTimelineResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) ReceiveGithubWebhook(context.Context, gen.ReceiveGithubWebhookRequestObject) (gen.ReceiveGithubWebhookResponseObject, error) {
 	return nil, ErrNotImplemented
 }
