@@ -6,6 +6,7 @@ import { useAsync } from '../../api/useAsync'
 import { ProvenanceLegend } from '../../components/ProvenanceBadge'
 import { ErrorState, Loading } from '../../components/States'
 import { plainEnglishReason, verdictCopy } from '../../lib/verdictCopy'
+import { PullRequestPanel } from '../pull-request/PullRequestPanel'
 import './courtroom.css'
 
 const dimensionLabels = [
@@ -259,6 +260,8 @@ export function VerdictPage() {
           <p className="mt-3 text-sm text-parchment-dim">No certificate was issued for this investigation.</p>
         )}
       </section>
+
+      <PullRequestPanel verdict={verdict} trial={trial} sourceKind={source.kind} />
 
       {report.limitations && report.limitations.length > 0 && (
         <section className="courtroom-panel p-4" aria-labelledby="limitations-title">

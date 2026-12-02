@@ -382,6 +382,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A verified GitHub event (§15, §18.1, P2-15). Authenticated by X-Hub-Signature-256 (HMAC-SHA256 of the raw body with the secret in TM_GITHUB_WEBHOOK_SECRET), checked before the body is parsed. A delivery ID seen before is answered 200 with no second effect. push records commits against the registered repository; deployment_status (state success) registers the deployment. Other events are accepted and ignored. */
+        post: operations["receiveGithubWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/patches/{patchId}/pull-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Human-approved pull request for a PROVEN patch (§15, §18.2, FR16, P2-04). Needs the create_pr permission. Records who approved what (audit event and ledger entry). Dry run by default: the response is the exact branch, commit and body that would be sent, and nothing leaves the machine. dry_run false needs GITHUB_TOKEN and GITHUB_REPOSITORY on the API. */
+        post: operations["createPullRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -917,6 +951,58 @@ export interface components {
             }[];
             assumptions?: string[];
         };
+        WebhookResult: {
+            delivery_id: string;
+            event: string;
+            /** @enum {string} */
+            outcome: "PROCESSED" | "IGNORED" | "UNKNOWN_REPOSITORY" | "DUPLICATE";
+            detail?: string;
+            commits_recorded?: number;
+            deployment_id?: string;
+        };
+        PullRequestRequest: {
+            /**
+             * @description true (the default) returns the plan and sends nothing
+             * @default true
+             */
+            dry_run: boolean;
+        };
+        PullRequestPlan: {
+            id: string;
+            patch_id: string;
+            investigation_id: string;
+            dry_run: boolean;
+            /** @description true only when GitHub accepted the pull request */
+            sent: boolean;
+            /** @description owner/name from GITHUB_REPOSITORY; null when not configured */
+            repository?: string | null;
+            base_commit: string;
+            base_branch: string;
+            branch: string;
+            title: string;
+            /** @description Built from the certificate: verdict, scope, evidence hashes, not deployed */
+            body: string;
+            commit: {
+                message: string;
+                /** @description Equals the stored tree hash of the patch (checked) */
+                tree_hash: string;
+                files: {
+                    path: string;
+                    sha256: string;
+                    content: string;
+                }[];
+            };
+            approval: {
+                approved_by: string;
+                /** Format: date-time */
+                approved_at: string;
+                audit_event_id: string;
+                /** @example E021 */
+                ledger_entry: string;
+            };
+            number?: number | null;
+            url?: string | null;
+        };
     };
     responses: {
         /** @description Malformed request */
@@ -1007,6 +1093,7 @@ export interface components {
         ProjectId: string;
         IncidentId: string;
         InvestigationId: string;
+        PatchId: string;
     };
     requestBodies: never;
     headers: never;
@@ -1638,6 +1725,103 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    receiveGithubWebhook: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-GitHub-Event": string;
+                "X-GitHub-Delivery": string;
+                "X-Hub-Signature-256": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Processed, or a delivery already seen (outcome DUPLICATE, nothing done again) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookResult"];
+                };
+            };
+            /** @description Accepted and ignored (an event type or repository this service does not handle) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["PayloadTooLarge"];
+            /** @description The body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No webhook secret is configured, so no delivery can be verified (fail closed) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPullRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patchId: components["parameters"]["PatchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description The dry-run plan, or the plan of the pull request that was sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRequestPlan"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description GitHub refused or failed the request; nothing is claimed as sent */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

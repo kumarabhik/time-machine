@@ -20,6 +20,7 @@ import (
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
+	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
@@ -106,6 +107,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("demo policy: %w", err)
 	}
+	ghCfg, err := githubConfig(os.Getenv)
+	if err != nil {
+		return fmt.Errorf("github: %w", err)
+	}
 	srv := &httpapi.Server{
 		Deployments: &deployment.Service{Pool: pool},
 		Telemetry: &telemetry.Service{Pool: pool, Clock: systemClock{},
@@ -124,11 +129,20 @@ func run(log *slog.Logger) error {
 		// Guest demo policy (DEC-063); guests are refused unless TM_DEMO_GUEST_MODE=true.
 		Demo:         &demo.Service{Pool: pool, Config: demoCfg},
 		CookieSecure: cookieSecure,
+		// Human-approved pull requests (P2-04): dry runs only unless GITHUB_REPOSITORY and GITHUB_TOKEN are set.
+		PullRequests: &github.PullRequests{
+			Pool: pool, RepoRoot: root, Regs: regs, Repository: ghCfg.Repository, Token: ghCfg.Token,
+			BaseBranch: ghCfg.BaseBranch, Client: &github.Client{}, Now: systemClock{}.Now,
+		},
 	}
-	handler, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
+	router, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {
 		return err
 	}
+	// GitHub webhooks (P2-15) are verified on the raw body, so they are served ahead of the router.
+	handler := mountWebhook(router, &github.Webhook{
+		Pool: pool, Secret: []byte(ghCfg.WebhookSecret), Deployments: srv.Deployments, Log: log,
+	})
 
 	httpSrv := &http.Server{
 		Addr:              env("TM_HTTP_ADDR", "127.0.0.1:18080"),

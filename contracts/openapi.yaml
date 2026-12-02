@@ -22,6 +22,7 @@ tags:
   - name: investigations
   - name: trial
   - name: demo
+  - name: github
 
 paths:
   /healthz:
@@ -483,6 +484,83 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /webhooks/github:
+    post:
+      tags: [github]
+      operationId: receiveGithubWebhook
+      security: []
+      summary: >-
+        A verified GitHub event (§15, §18.1, P2-15). Authenticated by X-Hub-Signature-256 (HMAC-SHA256 of
+        the raw body with the secret in TM_GITHUB_WEBHOOK_SECRET), checked before the body is parsed. A
+        delivery ID seen before is answered 200 with no second effect. push records commits against the
+        registered repository; deployment_status (state success) registers the deployment. Other events
+        are accepted and ignored.
+      parameters:
+        - { name: X-GitHub-Event, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+        - { name: X-GitHub-Delivery, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { name: X-Hub-Signature-256, in: header, required: true, schema: { type: string, pattern: "^sha256=[0-9a-f]{64}$" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: Processed, or a delivery already seen (outcome DUPLICATE, nothing done again)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookResult" }
+        "202":
+          description: Accepted and ignored (an event type or repository this service does not handle)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415":
+          description: The body is not application/json
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: No webhook secret is configured, so no delivery can be verified (fail closed)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /patches/{patchId}/pull-request:
+    post:
+      tags: [github]
+      operationId: createPullRequest
+      summary: >-
+        Human-approved pull request for a PROVEN patch (§15, §18.2, FR16, P2-04). Needs the create_pr
+        permission. Records who approved what (audit event and ledger entry). Dry run by default: the
+        response is the exact branch, commit and body that would be sent, and nothing leaves the machine.
+        dry_run false needs GITHUB_TOKEN and GITHUB_REPOSITORY on the API.
+      parameters:
+        - $ref: "#/components/parameters/PatchId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PullRequestRequest" }
+      responses:
+        "200":
+          description: The dry-run plan, or the plan of the pull request that was sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PullRequestPlan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "502":
+          description: GitHub refused or failed the request; nothing is claimed as sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -509,6 +587,11 @@ components:
       in: path
       required: true
       schema: { type: string }
+    PatchId:
+      name: patchId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
 
   responses:
     BadRequest:
@@ -1272,3 +1355,71 @@ components:
         assumptions:
           type: array
           items: { type: string }
+
+    # ---------- GitHub (P2-15, P2-04) ----------
+    WebhookResult:
+      type: object
+      additionalProperties: false
+      required: [delivery_id, event, outcome]
+      properties:
+        delivery_id: { type: string }
+        event: { type: string }
+        outcome: { type: string, enum: [PROCESSED, IGNORED, UNKNOWN_REPOSITORY, DUPLICATE] }
+        detail: { type: string }
+        commits_recorded: { type: integer, minimum: 0 }
+        deployment_id: { type: string }
+
+    PullRequestRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        dry_run:
+          type: boolean
+          default: true
+          description: true (the default) returns the plan and sends nothing
+
+    PullRequestPlan:
+      type: object
+      additionalProperties: false
+      required: [id, patch_id, investigation_id, dry_run, sent, base_commit, branch, base_branch, title, body, commit, approval]
+      properties:
+        id: { type: string }
+        patch_id: { type: string }
+        investigation_id: { type: string }
+        dry_run: { type: boolean }
+        sent: { type: boolean, description: "true only when GitHub accepted the pull request" }
+        repository: { type: string, nullable: true, description: "owner/name from GITHUB_REPOSITORY; null when not configured" }
+        base_commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+        base_branch: { type: string }
+        branch: { type: string }
+        title: { type: string }
+        body: { type: string, description: "Built from the certificate: verdict, scope, evidence hashes, not deployed" }
+        commit:
+          type: object
+          additionalProperties: false
+          required: [message, tree_hash, files]
+          properties:
+            message: { type: string }
+            tree_hash: { type: string, description: "Equals the stored tree hash of the patch (checked)" }
+            files:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required: [path, sha256, content]
+                properties:
+                  path: { type: string }
+                  sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+                  content: { type: string }
+        approval:
+          type: object
+          additionalProperties: false
+          required: [approved_by, approved_at, audit_event_id, ledger_entry]
+          properties:
+            approved_by: { type: string }
+            approved_at: { type: string, format: date-time }
+            audit_event_id: { type: string }
+            ledger_entry: { type: string, example: E021 }
+        number: { type: integer, minimum: 1, nullable: true }
+        url: { type: string, nullable: true }
