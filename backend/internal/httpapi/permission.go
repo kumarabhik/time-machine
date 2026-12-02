@@ -1,0 +1,86 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sort"
+	"unicode"
+
+	"timemachine/backend/internal/api/gen"
+	"timemachine/backend/internal/auth"
+)
+
+// permNone marks an operation that needs no permission: health (no token) and the ingest routes,
+// whose ingest token the contract's security scheme already checks.
+const permNone auth.Permission = ""
+
+// operationPermissions is the §18.2 table applied to every operation (P2-21). An operation that is
+// not listed is refused for everyone (fail closed); TestEveryOperationHasARequiredPermission makes
+// each new operation take a decision.
+var operationPermissions = map[string]auth.Permission{
+	"GetHealth":          permNone,
+	"IngestEvents":       permNone,
+	"RegisterDeployment": permNone,
+
+	"GetTimeline": auth.PermView, "ListIncidents": auth.PermView, "GetIncident": auth.PermView,
+	"GetIncidentEvents": auth.PermView, "GetInvestigation": auth.PermView, "GetManifest": auth.PermView,
+	"GetFeasibility": auth.PermView, "StreamInvestigationEvents": auth.PermView, "ListPatches": auth.PermView,
+	"GetResults": auth.PermView, "GetTrial": auth.PermView, "GetReport": auth.PermView,
+	"GetCertificatePdf": auth.PermView, "ExportRegressionTest": auth.PermView, "ListBranches": auth.PermView,
+	"GetDemoStatus": auth.PermView, "ResetDemoSession": auth.PermView,
+
+	// "Start investigation / request experiment" (§18.2): starting, steering and stopping one.
+	"StartInvestigation": auth.PermStartInvestigation, "SubmitContext": auth.PermStartInvestigation,
+	"CancelInvestigation": auth.PermStartInvestigation, "CreateBranch": auth.PermStartInvestigation,
+}
+
+// OperationPermissions returns a copy of the table (tests).
+func OperationPermissions() map[string]auth.Permission {
+	out := make(map[string]auth.Permission, len(operationPermissions))
+	for k, v := range operationPermissions {
+		out[k] = v
+	}
+	return out
+}
+
+// Operations lists every operation of the contract, by the name the generated server uses.
+func Operations() []string {
+	spec, err := gen.GetSwagger()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, item := range spec.Paths.Map() {
+		for _, op := range item.Operations() {
+			if op.OperationID == "" {
+				continue
+			}
+			r := []rune(op.OperationID)
+			r[0] = unicode.ToUpper(r[0])
+			out = append(out, string(r))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// errForbidden is a permission refusal; the router writes it as 403 FORBIDDEN.
+var errForbidden = errors.New("forbidden")
+
+// requirePermission refuses an operation the caller's role does not allow (design §18.2).
+func requirePermission(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		perm, ok := operationPermissions[operationID]
+		if !ok {
+			return nil, errForbidden
+		}
+		if perm != permNone {
+			p, _ := auth.FromContext(ctx)
+			if !auth.Can(p, perm) {
+				return nil, errForbidden
+			}
+		}
+		return f(ctx, w, r, request)
+	}
+}

@@ -64,11 +64,15 @@ func NewRouter(srv gen.StrictServerInterface, resolver *auth.Resolver, log *slog
 		Prefix:                BasePath,
 	})
 
-	strict := gen.NewStrictHandlerWithOptions(srv, nil, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(srv, []gen.StrictMiddlewareFunc{requirePermission}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeDecodeError(w, r, err)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, errForbidden) {
+				WriteError(w, r, http.StatusForbidden, "FORBIDDEN", "your role does not allow this (design §18.2)")
+				return
+			}
 			if errors.Is(err, ErrNotImplemented) {
 				WriteError(w, r, http.StatusNotImplemented, "NOT_IMPLEMENTED", "this endpoint is not implemented yet")
 				return

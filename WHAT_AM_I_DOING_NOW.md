@@ -54,7 +54,7 @@
 - [~] **P2-21 access control (Kiro, design §8, §18.1, §18.2; migration 0006).** Steps, each test first and committed:
   1. **Permission check first (unblocks Claude Code):** done (`auth.Can`, see the commit after `b3020ce`). `auth.Permission` names from §18.2 (`view`, `start_investigation`, `review_patch`, `create_pr`, `configure`), `auth.Role` (viewer, developer, admin), `auth.Can(Principal, Permission)`; `create_pr` needs the explicit grant; guests keep DEC-063 (view, start in replay). The role comes from `users.role` until step 2.
   2. Migration 0006: done. `organizations`, `memberships (organization_id, user_id, role, can_create_pr)`, `projects.organization_id` (the demo project in a default organization); the principal's role comes from its membership in the project's organization.
-  3. Every endpoint checked: a table-driven test of every route x every role (viewer, developer, admin, guest, ingest, none) against §18.2, red first, then the router enforces it.
+  3. Every endpoint checked: done. `httpapi.operationPermissions` maps all 24 operations to a §18.2 permission (health and ingest need none); an unlisted operation is refused for everyone, and a test fails when a new operation has no entry. 403 `FORBIDDEN`.
   4. Tenant isolation: a second organization's user gets 404 for the first one's incidents, investigations and artifacts (§18.1 cross-tenant access).
   5. Audit events (§18.2): investigation starts, cancels, context, sensitive reads (manifest, certificate, export), PR approvals.
   6. Contract: `GET /me` (role and permissions), admin-only membership management. Full suites, deploy checks, `g3_demo.sh 3`.
