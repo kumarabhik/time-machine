@@ -184,7 +184,7 @@ Rules:
 
 Days 9–10 take items in this order, starting only after **G4**. Anything not finished by Day 10 stays here for after the hackathon.
 
-- [ ] P2-01 Branching timelines: `POST /investigations/{id}/branches`, delta model, UI (§24.2) — **Day 9** (Kiro, paused for P2-21 and P2-23, DEC-068; contract on main)
+- [~] P2-01 Branching timelines: `POST /investigations/{id}/branches`, delta model, UI (§24.2) — **Day 9** (Kiro, DEC-068; contract on main)
 - [~] P2-02 Time Machine MCP server (Node/TS), used from Kiro (§12.3) — **Day 10** (Codex, merged RES-070; not yet registered or used from Kiro)
 - [ ] P2-03 Git bisect replay + bisect view (§24.1) — next if time remains (Claude Code CB2, DEC-068)
 - [x] P2-04 Human-approved GitHub PR (FR16) (Claude Code CB1, DEC-068) (RES-100; dry run by default, a real PR needs the user)
@@ -206,7 +206,7 @@ Days 9–10 take items in this order, starting only after **G4**. Anything not f
 - [ ] P2-20 Rootless Docker (§10.4, §20.1)
 - [x] P2-21 Organizations, memberships, RBAC (§8, §18.2) (Kiro, DEC-068) (RES-100)
 - [ ] P2-22 MinIO / S3 artifact storage (§8.5)
-- [~] P2-23 Multi-worker queue with fairness and per-tenant limits (§14.3) (Kiro, DEC-068)
+- [x] P2-23 Multi-worker queue with fairness and per-tenant limits (§14.3) (Kiro, DEC-068) (RES-101)
 - [ ] P2-24 Remaining Kiro specs beyond the 4 core (§21, §22)
 - [ ] P2-25 Generated code tests from the Prosecutor (§28.4)
 - [ ] P2-26 Holdouts generated from the business contract (§33.5)

@@ -52,11 +52,8 @@
 - [x] **v1 complete (user, 2026-12-01).** Bonus split DEC-067: Kiro P2-01, P2-08, P2-28, P2-09; Claude Code CB1 P2-03, CB2 P2-07, CB3 P2-05; Codex C38 (close P2-02, P2-17). Migrations reserved 0006 to 0010. Merge rule: `g3_demo.sh 3` after each merge.
 - [x] **DEC-068 (user):** bonus by whole feature areas, most important first. Kiro: access control (P2-21), per-tenant fairness (P2-23), then branching timelines (P2-01, contract already on main). Claude Code: GitHub integration (P2-15 + P2-04), bisect (P2-03), jury (P2-05). Codex: C38 only.
 - [x] **P2-21 access control done** (RES-100). Codex C38 and Claude Code CB1 merged. DEC-069 (median estimate) fixed ERR-063; G3 3 of 3 on the merged main.
-- [~] **P2-23 per-organization fairness (Kiro, design §14.3; migration 0008).** Plan, each step test first:
-  1. Several workers claim fairly across organizations: the claim query orders by the organization with the fewest running jobs, then age (no organization starves another).
-  2. Per-organization limits: at most N running investigations per organization (`organizations.max_running`, default 2), refused or queued with the reason.
-  3. Tests: two organizations, one flooding the queue, the other's job still runs next; the limit holds under concurrent claims; stale leases still recovered.
-- **Claude Code next:** CB2 (P2-03 bisect) when the user says go. **Codex:** idle (no tasks, by the user's choice).
+- [x] **P2-23 done** (RES-101, `0772df2`): fair claims, per-organization limits, several claim loops; G3 3 of 3. **Cleanup done** (user OK, ERR-064).
+- [~] **P2-01 branching timelines (Kiro, resumed; contract `78fe41b` on main, migration 0010).** Next steps, each test first: migration `branches`; `internal/branch` + a `branch` job stage (COMMIT on another commit, refused when migrations differ; REQUEST_OVERRIDE through `experiment.ParseOverride`); compare with the strict signature (SAME_FAILURE / FAILURE_GONE / DIFFERENT_FAILURE); handlers (start_investigation to create, view to list; 404 across organizations; at most 5 per investigation); UI `frontend/src/features/branches/`; `g3_demo.sh 3`.- **Claude Code next:** CB2 (P2-03 bisect) when the user says go. **Codex:** idle (no tasks, by the user's choice).
 - **Waiting on the user:** OK to remove this project's 16 leftover containers and 2 networks (ERR-061)? J10 golden case: keep as is? OK to register the MCP server in .kiro/settings/mcp.json (P2-02)?
 - [ ] **Claude Code follow-up:** reword the README line on which runs' recordings drive the demo (Detective from RES-085).
 - [ ] **Bonus (DEC-057) starts only when v1 is complete on Kiro's and Codex's side** (user, 2026-12-01). Claude Code is back on the morning of Dec 1.
