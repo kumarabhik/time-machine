@@ -42,8 +42,7 @@ func TestAnotherOrganizationSeesNothing(t *testing.T) {
 	if r := call(t, ts, http.MethodGet, "/api/v1/incidents/"+inc, other, nil); r.status != http.StatusNotFound {
 		t.Errorf("incident of another organization = %d", r.status)
 	}
-	// /branches (P2-01) is not built yet and answers 501 to everyone; P2-01 adds it here.
-	for _, path := range []string{"", "/manifest", "/feasibility", "/results", "/trial", "/patches", "/report", "/certificate.pdf", "/export?format=go"} {
+	for _, path := range []string{"", "/branches", "/manifest", "/feasibility", "/results", "/trial", "/patches", "/report", "/certificate.pdf", "/export?format=go"} {
 		if r := call(t, ts, http.MethodGet, "/api/v1/investigations/"+id+path, other, nil); r.status != http.StatusNotFound {
 			t.Errorf("GET investigation%s of another organization = %d %v, want 404", path, r.status, r.body)
 		}

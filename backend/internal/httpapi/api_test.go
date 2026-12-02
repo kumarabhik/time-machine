@@ -21,6 +21,7 @@ import (
 	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/branch"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
@@ -78,6 +79,7 @@ func newAPIWith(t *testing.T, configure func(*httpapi.Server)) *httptest.Server 
 		},
 		LLMMode:  "replay",
 		Access:   &access.Service{Pool: pool},
+		Branches: &branch.Service{Pool: pool},
 		RepoRoot: root, Regs: regs,
 		EventPoll: 20 * time.Millisecond, Heartbeat: 150 * time.Millisecond, StreamMax: 5 * time.Second,
 	}

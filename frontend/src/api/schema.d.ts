@@ -340,7 +340,7 @@ export interface paths {
         /** Branching timelines of an investigation, each one explicit delta from its manifest (§24.2, P2-01) */
         get: operations["listBranches"];
         put?: never;
-        /** Replay the investigation's pinned scenario with exactly one factor changed (§24.2, P2-01). The same delta twice returns the existing branch. Admin only. */
+        /** Replay the investigation's pinned scenario with exactly one factor changed (§24.2, P2-01). The same delta twice returns the existing branch. Needs the start-investigation permission (A18.2: "request an experiment"), like starting an investigation; at most 5 branches per investigation. */
         post: operations["createBranch"];
         delete?: never;
         options?: never;

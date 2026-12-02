@@ -441,7 +441,7 @@ paths:
       operationId: createBranch
       summary: >-
         Replay the investigation's pinned scenario with exactly one factor changed (§24.2, P2-01). The
-        same delta twice returns the existing branch. Admin only.
+        same delta twice returns the existing branch. Needs the start-investigation permission (A18.2: "request an experiment"), like starting an investigation; at most 5 branches per investigation.
       parameters:
         - $ref: "#/components/parameters/InvestigationId"
       requestBody:

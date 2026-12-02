@@ -19,6 +19,7 @@ import (
 	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/branch"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/github"
@@ -130,6 +131,7 @@ func run(log *slog.Logger) error {
 		// Guest demo policy (DEC-063); guests are refused unless TM_DEMO_GUEST_MODE=true.
 		Demo:         &demo.Service{Pool: pool, Config: demoCfg},
 		Access:       &access.Service{Pool: pool},
+		Branches:     &branch.Service{Pool: pool},
 		CookieSecure: cookieSecure,
 		// Human-approved pull requests (P2-04): dry runs only unless GITHUB_REPOSITORY and GITHUB_TOKEN are set.
 		PullRequests: &github.PullRequests{
