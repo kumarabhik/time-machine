@@ -108,3 +108,83 @@ test('the built server starts on MCP stdio and advertises its tools', async () =
     await client.close()
   }
 })
+
+test('opt-in compose integration calls every tool against the replay API', {
+  skip: process.env.TM_RUN_API_INTEGRATION !== '1',
+}, async () => {
+  const baseUrl = process.env.TM_API_BASE_URL ?? 'http://127.0.0.1:18080/api/v1'
+  const token = process.env.TM_API_TOKEN
+  assert.ok(token, 'TM_API_TOKEN must be set to the development admin token')
+
+  const statusResponse = await fetch(new URL('demo/status', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`), {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  assert.equal(statusResponse.status, 200)
+  assert.equal((await statusResponse.json() as { mode?: string }).mode, 'replay')
+
+  const api = new TimeMachineApi({
+    baseUrl,
+    projectId: process.env.TM_PROJECT_ID ?? 'prj_demo',
+    token,
+  })
+  await withClient(api, async (client) => {
+    const { tools } = await client.listTools()
+    assert.deepEqual(tools.map((tool) => tool.name), [
+      'list_incidents',
+      'get_incident',
+      'start_investigation',
+      'get_investigation',
+      'get_replay_results',
+      'get_trial',
+      'get_verdict_report',
+    ])
+
+    async function callJson(name: string, args: Record<string, string> = {}): Promise<Record<string, unknown>> {
+      const result = await client.callTool({ name, arguments: args })
+      assert.equal(result.isError, undefined, `${name} returned an API error`)
+      const block = result.content[0]
+      assert.ok(block?.type === 'text', `${name} returned no JSON text`)
+      return JSON.parse(block.text) as Record<string, unknown>
+    }
+
+    const projectId = process.env.TM_PROJECT_ID ?? 'prj_demo'
+    const docket = await callJson('list_incidents', { projectId })
+    const items = docket.items
+    assert.ok(Array.isArray(items) && items.length > 0, 'compose API has no incidents to test')
+    const incident = items.find((item) => {
+      if (typeof item !== 'object' || item === null) return false
+      return !('active_investigation_id' in item) || !item.active_investigation_id
+    }) as { id?: string } | undefined
+    assert.ok(incident?.id, 'compose API has no incident without an active investigation')
+
+    const incidentDetail = await callJson('get_incident', { incidentId: incident.id })
+    assert.equal(incidentDetail.id, incident.id)
+    const started = await callJson('start_investigation', {
+      incidentId: incident.id,
+      mode: 'reproduce_only',
+    })
+    assert.equal(started.incident_id, incident.id)
+    assert.equal(typeof started.investigation_id, 'string')
+    const investigationId = started.investigation_id as string
+
+    try {
+      for (const name of ['get_investigation', 'get_replay_results', 'get_trial', 'get_verdict_report']) {
+        const result = await callJson(name, { investigationId })
+        if (name === 'get_investigation') {
+          assert.equal(result.id, investigationId)
+        } else if (name === 'get_replay_results') {
+          assert.ok(Array.isArray(result.runs))
+        } else {
+          assert.equal(result.investigation_id, investigationId, `${name} returned a different investigation`)
+        }
+      }
+    } finally {
+      const cancelUrl = new URL(`investigations/${encodeURIComponent(investigationId)}/cancel`, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`)
+      const cancelled = await fetch(cancelUrl, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      assert.equal(cancelled.status, 202, 'compose API did not accept cleanup of the test investigation')
+    }
+  })
+})

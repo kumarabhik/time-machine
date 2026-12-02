@@ -4585,3 +4585,26 @@ _None yet._
 2. **`sandbox_runs` timestamps for CANDIDATE runs** do not cover the verify stage (8.8 s span for 57 runs in RES-095's attempt 1). Worth checking whether `started_at`/`completed_at` are set per run or at write time.
 3. **ROADMAP:** X07 can be ticked after your review (CC-RES-001).
 4. **SYSTEMS.md has DEC-059 three times, word for word** (found while checking SUBMISSION.md). Probably a copy-script repeat; the log is append-only, so a short note entry may be the fix.
+
+<!-- Codex: copied verbatim from the agent's status file on merge (docs/WORK_SPLIT.md), Kiro merge C38 -->
+
+### C-RES-059 - C38 MCP tools and both SDKs verified against compose API
+- Date / Day: 2026-12-02 / calendar Day 8
+- Outcome: DONE. Added opt-in API integration coverage for every MCP tool and one real `/ingest/events` failure event per SDK. Documented the MCP tool surface and both SDK integrations. The SDK tests use the registered `payment-service`, ingest credentials for posting, and admin credentials for reading incident evidence.
+- Kiro MCP registration entry (Kiro expands `${TM_API_TOKEN}` from the local environment; no token value is committed):
+  ```json
+  {
+    "mcpServers": {
+      "time-machine": {
+        "command": "node",
+        "args": ["C:\\Users\\kumar\\Downloads\\XOXO\\time-machine-codex\\mcp\\dist\\src\\index.js"],
+        "env": {
+          "TM_API_BASE_URL": "http://127.0.0.1:18080/api/v1",
+          "TM_PROJECT_ID": "prj_demo",
+          "TM_API_TOKEN": "${TM_API_TOKEN}"
+        }
+      }
+    }
+  }
+  ```
+- Verification: `agents/scripts/check.sh`: Ruff format 25 files, Ruff passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed. Frontend: Vitest 13 files, 111 passed, 0 failed; typecheck and ESLint passed. Opt-in MCP compose suite: build passed, 5 passed, 0 failed, 0 skipped (all 7 tools exercised, replay mode confirmed). Python SDK compose suite: 3 passed, 0 failed. Node SDK compose suite: build passed, 3 passed, 0 failed. No Prettier run and no dependencies added.

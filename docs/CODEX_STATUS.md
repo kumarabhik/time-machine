@@ -1136,3 +1136,40 @@ All four requests below were fulfilled by DEC-033 and RES-054 on `main`; C11 con
 - Date / Day: 2026-12-01 / calendar Day 7
 - Outcome: DONE. X04 S20 is covered by `Courtroom U04 > restores durable trial events once and stops reconnecting after COMPLETED` (also exercised for UNRESOLVED, INCONCLUSIVE, and FAILED). It mounts, reloads/remounts mid-trial, restores persisted events 1–2, resumes SSE with `Last-Event-ID: 2`, and displays all events 1–4. Added `renders injected agent message text literally without creating markup or links`: attacker-supplied markup and markdown-like text appears literally, with no image or link element. Existing React text rendering already met the behavior.
 - Verification: Focused CourtroomPage Vitest: 22 passed, 0 failed. Full frontend Vitest: 13 files, 111 passed, 0 failed; `npm run typecheck` and `npm run lint` passed. `agents/scripts/check.sh`: Ruff format 25 files, Ruff lint passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed. MCP: build passed, 4 passed, 0 failed. Python SDK: 2 passed, 0 failed. Node SDK: build passed, 2 passed, 0 failed.
+
+### C-ERR-064 - C38 Node integration test had strict TypeScript build errors
+- Date / Day: 2026-12-02 / calendar Day 8
+- Area: SDK Node opt-in API integration test
+- Status: FIXED
+- Error output: `test/api.integration.test.ts(2,29): error TS2305: Module '"node:http"' has no exported member 'AddressInfo'.` `test/api.integration.test.ts(64,13): error TS7022: 'docketResponse' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.`
+- Fix: Imported `AddressInfo` from `node:net` and typed the fetch result as `Response`.
+- Verification: Node SDK `npm test` built successfully and passed 2 tests with the opt-in API test skipped; the opt-in run later passed all 3 tests.
+
+### C-ERR-065 - C38 SDK integration used an unregistered service name
+- Date / Day: 2026-12-02 / calendar Day 8
+- Area: SDK API-ingest integration tests
+- Status: FIXED
+- Error output: `UNKNOWN_SERVICE`: `service codex-c38-python-b10ddf209a3f4c3795b93bf9df41ba30 is not registered`.
+- Fix: Use the registered `payment-service` and identify the submitted event by its unique request path in incident evidence.
+- Verification: Python SDK opt-in integration: 3 passed; Node SDK opt-in integration: 3 passed.
+
+### C-RES-059 - C38 MCP tools and both SDKs verified against compose API
+- Date / Day: 2026-12-02 / calendar Day 8
+- Outcome: DONE. Added opt-in API integration coverage for every MCP tool and one real `/ingest/events` failure event per SDK. Documented the MCP tool surface and both SDK integrations. The SDK tests use the registered `payment-service`, ingest credentials for posting, and admin credentials for reading incident evidence.
+- Kiro MCP registration entry (Kiro expands `${TM_API_TOKEN}` from the local environment; no token value is committed):
+  ```json
+  {
+    "mcpServers": {
+      "time-machine": {
+        "command": "node",
+        "args": ["C:\\Users\\kumar\\Downloads\\XOXO\\time-machine-codex\\mcp\\dist\\src\\index.js"],
+        "env": {
+          "TM_API_BASE_URL": "http://127.0.0.1:18080/api/v1",
+          "TM_PROJECT_ID": "prj_demo",
+          "TM_API_TOKEN": "${TM_API_TOKEN}"
+        }
+      }
+    }
+  }
+  ```
+- Verification: `agents/scripts/check.sh`: Ruff format 25 files, Ruff passed, mypy strict 14 source files passed, pytest 106 passed, 0 failed. Frontend: Vitest 13 files, 111 passed, 0 failed; typecheck and ESLint passed. Opt-in MCP compose suite: build passed, 5 passed, 0 failed, 0 skipped (all 7 tools exercised, replay mode confirmed). Python SDK compose suite: 3 passed, 0 failed. Node SDK compose suite: build passed, 3 passed, 0 failed. No Prettier run and no dependencies added.
