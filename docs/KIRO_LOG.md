@@ -153,3 +153,8 @@ Entry format:
 - **What:** after the MCP call, Kiro built P2-01 test first, in steps: migration, `internal/branch`, the branch job stage, the API handlers, the UI. Kiro did not read the whole design doc or every Markdown file this session (the tracking files, ROADMAP, PLAN and design A24.2 were read); no spec or hook was used, so no `Kiro-Spec` trailer.
 - **Drove:** RES-103, DEC-070.
 - **Outcome:** backend 38 packages ok with the test database, frontend 130 passed; the Docker run and G3 are still to do.
+
+### 2026-12-03 - Kiro CLI: P2-08 reproduction trials, CB2 review and merge
+- **What:** Kiro reviewed and merged Claude Code's CB2 (bisect), wrote Claude Code's CB3 prompt, then built P2-08 contract first and test first, with a mutation check of its own tests. No spec or hook was used, so no `Kiro-Spec` trailer.
+- **Drove:** RES-104, RES-105, DEC-071, ERR-065.
+- **Outcome:** a real 3-run trial through the deployed stack reproduced 3 of 3; G3 3 of 3.

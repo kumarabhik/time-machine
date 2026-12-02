@@ -191,7 +191,7 @@ Days 9–10 take items in this order, starting only after **G4**. Anything not f
 - [ ] P2-05 Human jury with logged overrides (§28.1) (Claude Code CB3, DEC-068)
 - [ ] P2-06 Runtime adapters + demo services: Python orders (rounding), Node inventory (unhandled rejection), C++ pricing (overflow) (FR34)
 - [ ] P2-07 pytest / Jest / GoogleTest export (§28.7)
-- [~] P2-08 Flaky-failure repeated trials, reproduction rate (FR32) (Kiro)
+- [x] P2-08 Flaky-failure repeated trials, reproduction rate (FR32) (Kiro, RES-105)
 - [ ] P2-09 Mutation testing of Prosecutor tests (§28.4)
 - [ ] P2-10 C++ warden seccomp profile (§30)
 - [ ] P2-11 Review, Evidence and Git Analysis agents as separate roles (§12)
