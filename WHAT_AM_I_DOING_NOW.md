@@ -18,6 +18,13 @@ Read this first, then Rule 0. State on `main` (all committed, nothing pushed):
 - **Open questions for the user:** J10 golden case (design says GUILTY, the test asserts UNPROVEN for its second subtest): keep as is?
 - **Run rules learned this session:** warm the stack before timed demos; never run two test scripts against one stack (CC-ERR-003); `g3_demo.sh 3` after every merge; check `docker ps` and running `bash` processes before starting a stack.
 ## Now
+**Session 12 (2026-12-02), Kiro CLI on main:**
+- [x] P2-02 done (RES-102): MCP `list_incidents` answered (5 OPEN incidents), KIRO_LOG + ROADMAP ticked (`31c9491`). No investigation was started through MCP.
+- [~] **P2-01 branching timelines, plan (each step test first; no Docker on the main stack while Claude Code's CB2 demo runs on `tm-fresh`; DB-only tests use the tm-db port 55432):**
+  1. Migration `0010_branches.sql`: `branches` table (unique investigation + delta_hash), `sandbox_runs.run_type` allows `BRANCH`.
+  2. `internal/branch`: delta + hash, `Compare` (SAME_FAILURE / FAILURE_GONE / DIFFERENT_FAILURE / NOT_RUN), `Service` Create (idempotent, max 5, manifest required) and List.
+  3. `branch` job stage with a replayer seam (fake in tests; the real engine only in the Docker integration test, run after Claude Code reports).
+  4. Handlers `CreateBranch` / `ListBranches` (404 across organizations). 5. Frontend `features/branches/`. 6. `g3_demo.sh 3` after Claude Code reports.
 
 **Session 10 (2026-11-28, after a compaction), Kiro on main:**
 - [x] Rule 0 re-read: AGENTS, WHAT_AM_I_DOING_NOW, ROADMAP, PLAN_10_DAYS, docs/WORK_SPLIT, the spec's tasks.md, design §35 in full. SYSTEMS.md and the rest of the design doc were read earlier this session and only checked for the latest entries.
