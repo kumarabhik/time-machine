@@ -283,7 +283,7 @@ func TestSweepExhausted_LeavesTerminalInvestigationsAlone(t *testing.T) {
 // A side job (a branching timeline's replay) does not own the investigation: when its attempts are
 // spent after a lost worker, the job fails and the investigation carries on.
 func TestSweepExhausted_ASideJobLeavesTheInvestigationAlone(t *testing.T) {
-	for _, jobType := range []string{queue.JobBranch, queue.JobBisect} {
+	for _, jobType := range []string{queue.JobBranch, queue.JobBisect, queue.JobReproTrial} {
 		t.Run(jobType, func(t *testing.T) { sweepSideJob(t, jobType) })
 	}
 }

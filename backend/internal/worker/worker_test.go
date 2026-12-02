@@ -217,7 +217,7 @@ func TestWorkerRunDoesHousekeepingAndStops(t *testing.T) {
 
 // A branch's replay is a side job: spending its attempts fails the job, never the investigation.
 func TestWorkerFinalFailureOfASideJobLeavesTheInvestigation(t *testing.T) {
-	for _, jobType := range []string{queue.JobBranch, queue.JobBisect} {
+	for _, jobType := range []string{queue.JobBranch, queue.JobBisect, queue.JobReproTrial} {
 		t.Run(jobType, func(t *testing.T) { finalSideFailure(t, jobType) })
 	}
 }

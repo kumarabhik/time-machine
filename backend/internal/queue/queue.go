@@ -28,9 +28,14 @@ const JobBranch = "branch"
 // JobBisect is one step of a Git bisect (P2-03). It is a side job like JobBranch.
 const JobBisect = "bisect"
 
+// JobReproTrial is one run of a flaky-failure reproduction trial (P2-08). It is a side job too.
+const JobReproTrial = "repro_trial"
+
 // IsSideJob reports whether a job type never owns the investigation: spending its attempts fails the
 // job only.
-func IsSideJob(jobType string) bool { return jobType == JobBranch || jobType == JobBisect }
+func IsSideJob(jobType string) bool {
+	return jobType == JobBranch || jobType == JobBisect || jobType == JobReproTrial
+}
 
 // ErrLeaseLost means another worker owns the job now, or the lease expired.
 var ErrLeaseLost = errors.New("queue: lease lost; discard this work")
