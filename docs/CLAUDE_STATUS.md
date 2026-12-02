@@ -90,7 +90,7 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
   - `gofmt -l` clean, `go vet` clean on the changed packages. `staticcheck` and `-race` not run (not installed, ERR-004).
   - Frontend: `npm run typecheck` clean; `npm run lint` clean (0 warnings, after moving the helpers out of the component file); `npx vitest run` **14 files, 120 passed, 0 failed** (main had 111; 9 new).
   - Contracts: `bash scripts/gen-contracts.sh` **103 passed, 0 failed**.
-- **The demo 3 times on an isolated stack built from this branch:** **G3: 3 of 3 runs passed** (`FRESH_RUNS=3 bash tests/deploy/fresh_install.sh`, project tm-fresh on new volumes, so migration 0007 and the new API ran from scratch; exit 0, 23 min 2 s, 2026-12-02 02:38 to 03:01 UTC). Each run: zero_installments, missing_customer, fake_fix_refund COMPLETED MATCHED APPROXIMATE, missing_context WAITING_FOR_CONTEXT; refund trials inv_2ddbb5022fdf2832, inv_b741c45c07eb38e8, inv_086e60c711ff0535 each verdicts GUILTY then PROVEN, 4 agent messages, all REPLAY. Agent calls 12, recording misses 0, containers left 0, no tm-fresh volume left. Smoke test on that stack: POST /webhooks/github 503 WEBHOOK_NOT_CONFIGURED (no secret set), POST /patches/pat_x/pull-request 403 FORBIDDEN for the dev admin (no grant), /healthz 200. The first attempt was void (CC-ERR-002).
+- **The demo 3 times on an isolated stack built from this branch:** **G3: 3 of 3 runs passed**, clean (`FRESH_RUNS=3 bash tests/deploy/fresh_install.sh`, project tm-fresh on new volumes, so migration 0007 and the new API ran from scratch; nothing else used that stack; exit 0, 20 min 57 s, 2026-12-02 03:09 to 03:31 UTC). Each run: zero_installments, missing_customer, fake_fix_refund COMPLETED MATCHED APPROXIMATE, missing_context WAITING_FOR_CONTEXT; refund trials `inv_a94c0458d2e5dbe4`, `inv_57160e80c85fee99`, `inv_ab33cc259d6ac113` each verdicts GUILTY then PROVEN, 4 agent messages, all REPLAY. Agent calls 12, recording misses 0, containers left 0, no tm-fresh volume or container left. Smoke test on an earlier tm-fresh stack of this branch: POST /webhooks/github 503 WEBHOOK_NOT_CONFIGURED (no secret set), POST /patches/pat_x/pull-request 403 FORBIDDEN for the dev admin (no grant), /healthz 200. **Correction:** commit `243a705` reported an earlier 3 of 3 whose run 3 was contaminated (CC-ERR-003); this clean pass replaces it.
 
 ---
 
@@ -125,6 +125,28 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 - **Root cause:** a 2.5-hour gap with no log line between 19:16 and 21:49 UTC, then lost leases: the machine slept during the experiment job, as in RES-097. The worker discarded the stale work, which is the designed fail-closed behaviour. Not caused by CB1 (no CB1 code runs in a trial).
 - **Fix:** the attempt is void and not counted. `docker compose -p tm-fresh down -v` (with the fresh override) removed the stack and its 3 volumes; the 2 leftover sandbox containers of job `job_bc635558d4f8297b` (label `tm.owner=fresh`) were removed. The main stack was not touched (7 containers before and after). The 3-run demo was started again from clean volumes.
 - **Prevention:** keep the machine awake during a demo run; the old log is kept as `fresh_cb1_void_sleep.log` in the session scratchpad.
+
+### CC-ERR-003 - The voided demo script kept running and drove the rerun's stack; the first "3 of 3" was not clean
+- **Date / Day:** 2026-12-02 / Day 8
+- **Area / Roadmap ID:** Tests / CB1 verification
+- **Status:** FIXED (a clean 3-run pass replaces it; the record is corrected)
+- **Symptom:** the background task of the voided attempt (CC-ERR-002) had not died when the session was interrupted. After its stack was removed, it kept polling `127.0.0.1:28080`, and when the rerun's tm-fresh stack came up on the same port it drove that stack too. The CB1 commit `243a705` reported the rerun's 3 of 3 before this was noticed.
+- **Evidence (voided script's log):**
+  ```text
+  ===== run 2 of 3 (02:52:32 UTC)
+  PASS  zero_installments: COMPLETED MATCHED APPROXIMATE (inv_23f17e6b7f08c9eb)
+  PASS  fake_fix_refund: COMPLETED MATCHED APPROXIMATE (inv_52cb645076070626)
+  FAIL  missing_context: CANCELLED NOT_ATTEMPTED FORENSIC ... (inv_8244ee6cb19d35a7)
+  PASS  fake_fix_refund: COMPLETED MATCHED APPROXIMATE (inv_086e60c711ff0535)
+  ===== run 3 of 3 (02:59:18 UTC)
+  FAIL  zero_installments: , want /^COMPLETED MATCHED/ (inv_ff29f75f5961315f)
+  ----- G3: 0 of 3 runs passed
+  real	473m53.076s
+  ```
+  The IDs in its run 2 are the rerun's run 3 investigations; its run 3 started an extra investigation on the rerun's stack.
+- **Root cause:** I assumed the interrupted background command had ended and started a second script on the same compose project and port without checking. Runs 1 and 2 of the rerun were clean (the old script only polled a dead investigation ID); run 3 had two clients ingesting, starting and cancelling on one stack.
+- **Fix:** the old task has exited; no tm-fresh volume or container was left. A third pass with nothing else running: **3 of 3**, recorded in CC-RES-004. The CB1 commit message's "3 of 3" is superseded by this entry (history not rewritten).
+- **Prevention:** before starting a stack-level script, check that no earlier task of the same script is still running and that the compose project has no containers or volumes.
 
 ---
 
