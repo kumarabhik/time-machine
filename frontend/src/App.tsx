@@ -9,9 +9,12 @@ import { TimelinePage } from './features/timeline/TimelinePage'
 import { CounterfactualPage } from './features/counterfactual/CounterfactualPage'
 import { VerdictPage } from './features/verdict/VerdictPage'
 import { CourtroomPage } from './features/courtroom/CourtroomPage'
+import { BranchesPage } from './features/branches/BranchesPage'
+import type { BranchApi } from './features/branches/branchApi'
 import { SplitTimelinePage } from './features/split-timeline/SplitTimelinePage'
 
-const routes: RouteObject[] = [
+function makeRoutes(branchApi?: BranchApi): RouteObject[] {
+  return [
   {
     path: '/',
     element: <Layout />,
@@ -23,11 +26,14 @@ const routes: RouteObject[] = [
       { path: 'investigations/:id/split-timeline', element: <SplitTimelinePage /> },
       { path: 'investigations/:id/counterfactual', element: <CounterfactualPage /> },
       { path: 'investigations/:id/verdict', element: <VerdictPage /> },
+      { path: 'investigations/:id/branches', element: <BranchesPage api={branchApi} /> },
     ],
   },
-]
+  ]
+}
 
-export function App({ source, initialPath }: { source: DataSource; initialPath?: string }) {
+export function App({ source, initialPath, branchApi }: { source: DataSource; initialPath?: string; branchApi?: BranchApi }) {
+  const routes = makeRoutes(branchApi)
   const router = initialPath ? createMemoryRouter(routes, { initialEntries: [initialPath] }) : createBrowserRouter(routes)
   return (
     <DataSourceProvider source={source}>
