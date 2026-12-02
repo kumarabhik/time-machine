@@ -17,6 +17,7 @@ import (
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/jury"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/timeline"
@@ -55,6 +56,8 @@ type Server struct {
 	Branches *branch.Service
 	// Bisects starts and reads Git bisects (P2-03). Nil: the endpoints answer 501.
 	Bisects *bisect.Service
+	// Jury records human jury actions (P2-05). Nil: the endpoints answer 501.
+	Jury *jury.Service
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

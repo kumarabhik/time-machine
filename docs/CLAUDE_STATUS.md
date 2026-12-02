@@ -124,6 +124,29 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
   - Both: one `bisect` INFO ledger entry; the investigations stay COMPLETED with their verdicts (NOT_EVALUATED, PROVEN). Refused as expected: repeats 4 (422), the WAITING_FOR_CONTEXT investigation (409 BASELINE_NOT_MATCHED).
   - Then `docker compose down -v` of tm-fresh: 0 containers, 0 volumes, 0 sandboxes left; the main stack's 7 containers untouched.
 
+
+## Session 4 (2026-12-03): bonus CB3, human jury with logged overrides (P2-05, design §28.1)
+
+`feat/claude-bonus` fast-forwarded to main `11843d7` (CB2 merged, P2-01 merged). Rule 0: read in full AGENTS.md, CLAUDE.md, docs/CLAUDE_TASKS.md, WHAT_AM_I_DOING_NOW (handoff and Now), ROADMAP (P2 list), SYSTEMS.md RES-100 to RES-104 and DEC-068 to DEC-070, design §18.2, all of §28 and the §33.17 certificate rule; the rest of the design doc, KIRO_STATUS, CODEX_STATUS, the reviews and the prompts were not re-read this session (read in earlier sessions).
+
+### CC-RES-006 - CB3 human jury with logged overrides (P2-05, §28.1, §33.17)
+- **Date / Day:** 2026-12-03 / Day 9
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review (DEC-053, DEC-057). No LLM call; no job type.
+- **Built (new files unless noted):**
+  - Contract (new path and schemas only): `POST /investigations/{id}/jury` (201; 400/403/404/409/422) and `GET` (200/404); `JuryActionRequest` (`action` COMMENT/ACCEPT/REJECT, `reason` 1 to 2000, optional `check` `^[a-z_]{1,64}$`, no other field), `JuryAction`, `JuryRecord`. Regenerated (gen-contracts 111 passed).
+  - Migration `0011_jury.sql`: `jury_actions`, append-only (the existing `tm_forbid_mutation` trigger), identity `seq` for order, CHECK that `overrides_judge` is exactly ACCEPT of a non-PROVEN verdict or REJECT of a PROVEN one.
+  - `backend/internal/jury/jury.go` (`Record`, `Get`, `OverridesJudge`), `backend/internal/httpapi/jury.go`, `frontend/src/features/jury/` (panel on the verdict screen), `docs/JURY.md`.
+- **Existing files changed (for your approval, request 17):** `httpapi/permission.go` (two rows), `httpapi/server.go` (one field), `cmd/api/main.go` (one line), Codex's `VerdictPage.tsx` (one import, one line), the regenerated clients.
+- **Tests, red first:** the permission-table test failed for both new operations before the rows were added; the service and HTTP tests failed to compile before the code. The panel's tests were written with the component, not run red first.
+  - `go test ./internal/jury/` (8 groups): the override table (10 cases); an override leaves the `verdicts` rows byte-identical, `candidate_verdict` PROVEN, status and version unchanged, writes one `jury` INFO ledger line naming the OVERRIDE and one `jury.override` audit row; UPDATE and DELETE of a jury row refused; agreement and comments are not overrides and a comment keeps PENDING; a later decision replaces the earlier one; **14 refusals write nothing** (unknown, other project, VALIDATING, CANCELLING, no verdict, NOT_EVALUATED, unknown and empty action, empty, whitespace and 2001-character reason, no actor, unknown and malformed check); exactly 2000 characters accepted (counted in characters); 10 concurrent decisions get 10 distinct ledger keys and the last decides; reads scoped to the project.
+  - `go test -run "Jury|Permission|Operation|AnotherOrganization" ./internal/httpapi/`: 8 passed. Jury: no token and ingest 401; viewer 403 to record, 200 to read; guest 403; **another organization's admin 404 for both**; developer and admin 201; 13 refusals (400, 422 x9 incl. UNKNOWN_CHECK, 404, 409 INVESTIGATION_ACTIVE, 409 NO_VERDICT) write nothing; 2000 characters accepted; **the report's certificate and scope and the verdict row are identical after an override**, `candidate_verdict` stays PROVEN, `human_decision` becomes REJECTED, one ledger line added; 501 when not wired.
+  - **Mutation check, 6 of 6 caught:** rejecting PROVEN not an override; a running investigation accepted; an unknown check accepted; a NOT_EVALUATED verdict reviewed; an override rewriting `candidate_verdict`; the permission lowered to `view`. Restored.
+  - **Full backend suite** (test database only; Docker-backed packages skip, rule 8): **39 packages ok, 1 failed**: `httpapi` `TestIngest_IdenticalConcurrentEventsAreCountedOnce` (one 500 among 23 concurrent ingests; CC-ERR-005). The `httpapi` package alone: ok; that test 10 times: ok.
+  - `gofmt -l` clean; `go vet` clean on the changed packages. `staticcheck` and `-race` not run (ERR-004).
+  - Frontend (PowerShell, CC-ERR-004): typecheck and lint clean; `npx vitest run` **17 files, 148 passed, 0 failed** (9 new).
+- **The demo 3 times on my own tm-fresh stack built from this branch:** **G3: 3 of 3 runs passed** (`KEEP=1 FRESH_RUNS=3 bash tests/deploy/fresh_install.sh`, new volumes, so migration 0011 ran from scratch; nothing else used it; exit 0; runs 19:47 to 20:03 UTC). Refund trials `inv_f209d323974c304e`, `inv_9eacb51bd571696b`, `inv_04686da474ae0166` each GUILTY then PROVEN, all REPLAY; agent calls 12, recording misses 0, containers left 0.
+- **Jury on that stack's API:** REJECT with check `holdout_suite` on `inv_04686da474ae0166` (PROVEN): 201, `overrides_judge` true, ledger E022 `OVERRIDE: usr_admin REJECTED on check holdout_suite the Judge's PROVEN (attempt 2) ...`, audit `jury.override`. The `verdicts` rows' hash and the report's certificate and scope hash identical before and after; `candidate_verdict` PROVEN, `human_decision` PENDING to REJECTED; the certificate PDF still 200. The zero-installments investigation (no verdict): 409 NO_VERDICT. Then `docker compose down -v` of tm-fresh: 0 containers, 0 volumes, 0 sandboxes; the main stack's 7 containers untouched.
+
 ---
 
 ## Errors
@@ -195,6 +218,28 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 - **Fix / verification:** run from PowerShell after `Set-Location` to the `C:` path: **15 files, 129 passed, 0 failed**.
 - **Prevention:** run the frontend suite from PowerShell with an uppercase drive path.
 
+### CC-ERR-005 - An ingest concurrency test answered one 500 under the full backend suite
+- **Date / Day:** 2026-12-03 / Day 9
+- **Area / Roadmap ID:** Tests / CB3 verification (ingest, not CB3 code)
+- **Status:** OPEN for Kiro (passes alone; not caused by CB3, which does not touch ingest)
+- **Error output:**
+  ```text
+  --- FAIL: TestIngest_IdenticalConcurrentEventsAreCountedOnce (5.81s)
+      ingest_edge_test.go:31: status 500 map[code:INTERNAL message:internal error request_id:req_49622aa02542fbf3]
+      ingest_edge_test.go:43: accepted = 1, duplicates = 22, want 1 and 23
+  ```
+- **Root cause:** unknown. It happened while 40 packages ran in parallel on one laptop. A 500 for a concurrent identical event may be a real race (for example a serialization or unique-violation error that is not mapped to DUPLICATE), so it is worth a look in the ingest path.
+- **Verification:** `go test ./internal/httpapi/` alone: ok; `-count=10 -run TestIngest_IdenticalConcurrentEventsAreCountedOnce`: ok.
+
+### CC-ERR-006 - I started the full backend suite with the main stack's sandbox database, against rule 8; stopped after about a minute
+- **Date / Day:** 2026-12-03 / Day 9
+- **Area / Roadmap ID:** Process / CB3 verification
+- **Status:** FIXED (rerun with the test database only)
+- **Symptom:** the first full-suite run set `TM_SANDBOX_DATABASE_URL` (port 55433, the main stack's `sandbox-db`), as in CB2, so the Docker-backed tests would use the main stack, which your rule 8 forbids this session.
+- **Fix:** stopped it after about a minute; reran with the test database only (Docker-backed packages skip). No container or network of that run was left (checked with `docker ps -a`); I did not query the main stack's `sandbox-db`, so clone databases (`run_%`, `pool%`) from that minute may remain there. Please check when you next clean.
+- **Found while checking:** four `Created` containers of image `tm-runtime`, label `tm.run=probe`, from 2026-11-30 (`focused_bhaskara`, `zealous_morse`, `suspicious_mahavira`, `trusting_gates`): not mine, left alone (likely the isolation-check probes of ERR-064).
+- **Prevention:** in a session where the main stack is off limits, never set `TM_SANDBOX_DATABASE_URL`; use the tm-fresh stack for Docker checks.
+
 ---
 
 ## Decisions
@@ -240,6 +285,22 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
   9. **UI on the counterfactual page**, which already shows the previous-commit timeline; nothing is offered on fixture data.
 - **Affects:** contracts/openapi.yaml, migration 0009, `backend/internal/bisect`, `backend/internal/httpapi/bisect.go`, `backend/cmd/worker`, `backend/cmd/api`, `frontend/src/features/bisect/`
 
+### CC-DEC-004 - CB3 design choices: review_patch decides, the latest decision counts, everything in one transaction
+- **Date / Day:** 2026-12-03 / Day 9
+- **Category:** Security / Judge (§28.1, §33.17, §18.2)
+- **Decided by:** agent (Claude Code), for Kiro and the user to confirm on review
+- **Status:** ACCEPTED (provisional)
+- **Decisions:**
+  1. **Three actions, a reason always:** COMMENT (optionally on one check), ACCEPT, REJECT. An override is exactly ACCEPT of a verdict other than PROVEN or REJECT of a PROVEN one (MITIGATED counts as not PROVEN). Enforced in code and by a database CHECK.
+  2. **Never the verdict:** no write to `verdicts` (immutable already), `candidate_verdict`, the investigation's status or version, or the certificate. ACCEPT and REJECT set only `investigations.human_decision`, the dimension the schema already has for it (CLAUDE_TASKS CB3); a comment leaves it.
+  3. **Permission `review_patch`** ("Review candidate patch", §18.2: developer and admin). Viewers, guests and ingest tokens are refused by the existing table; the actor must be a named user. Reading needs `view`.
+  4. **Only a finished investigation with a real verdict**, against its latest attempt; the action stores that verdict's ID and value.
+  5. **Several decisions allowed;** each is logged and the latest sets `human_decision`. Decisions are serialized on the investigation row; the order is the identity `seq` taken under that lock.
+  6. **Audit inside the transaction,** written by the service (as CB1 does), not by the router's after-the-fact middleware, so no decision exists without its audit row; `RecordJuryAction` is therefore not added to `audit.go`.
+  7. **No job type,** so the side-job rule (`queue.IsSideJob`) does not apply.
+  8. **The reason is shown as plain text** (React escapes it) and is never sent to an agent; the ledger line keeps the first 300 characters, and its digest covers the full action.
+- **Affects:** contracts/openapi.yaml, migration 0011, `backend/internal/jury`, `backend/internal/httpapi/jury.go`, `backend/cmd/api`, `frontend/src/features/jury/`
+
 ---
 
 ## Requests to Kiro
@@ -260,3 +321,9 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 14. **Migration 0009 adds two tables and changes no existing one**, so it applies in any order with 0006, 0008 and 0010.
 15. **ROADMAP:** P2-03 can be ticked after your review (CC-RES-005).
 16. **Bisect runs use sandbox admission like the J07 counterfactual.** A guest can start at most one bisect per own investigation (up to 16 steps × 3 repeats). If that is too much for the public demo, the simplest limit is to refuse guests in `StartBisect`; tell me and I will add it test first.
+17. **CB3 changed existing files** (CC-RES-006): two rows in `httpapi/permission.go` (`RecordJuryAction` review_patch, `GetJury` view), one field in `httpapi/server.go`, one line in `cmd/api/main.go`, one import and one `<JuryPanel>` line in Codex's `VerdictPage.tsx`, and the regenerated clients. Please approve, or tell me another way.
+18. **Migration 0011 adds one table and changes no existing one**, so it applies in any order with yours (0012 and up).
+19. **CC-ERR-005:** one 500 from concurrent identical ingests under full-suite load (ingest path, yours); passes alone.
+20. **CC-ERR-006:** clone databases from about a minute of Docker tests may remain in the main stack's `sandbox-db`; and four 2026-11-30 probe containers exist (not mine).
+21. **Your tenant test** (`TestAnotherOrganizationSeesNothing`) could add `/jury` to its path list; my own test covers it, so this is optional.
+22. **ROADMAP:** P2-05 can be ticked after your review (CC-RES-006).

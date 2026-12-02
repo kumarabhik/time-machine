@@ -88,6 +88,14 @@ func (unimplemented) GetFeasibility(context.Context, gen.GetFeasibilityRequestOb
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetJury(context.Context, gen.GetJuryRequestObject) (gen.GetJuryResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) RecordJuryAction(context.Context, gen.RecordJuryActionRequestObject) (gen.RecordJuryActionResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) GetManifest(context.Context, gen.GetManifestRequestObject) (gen.GetManifestResponseObject, error) {
 	return nil, ErrNotImplemented
 }

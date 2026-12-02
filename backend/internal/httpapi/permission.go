@@ -48,6 +48,11 @@ var operationPermissions = map[string]auth.Permission{
 	// §18.2); reading it is viewing.
 	"StartBisect": auth.PermStartInvestigation,
 	"GetBisect":   auth.PermView,
+
+	// Human jury (Claude Code CB3, P2-05): a decision on a patch is "review candidate patch" (§18.2:
+	// developer and admin; viewers and guests cannot); reading the record is viewing.
+	"RecordJuryAction": auth.PermReviewPatch,
+	"GetJury":          auth.PermView,
 }
 
 // OperationPermissions returns a copy of the table (tests).

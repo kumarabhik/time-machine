@@ -26,6 +26,7 @@ import (
 	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
+	"timemachine/backend/internal/jury"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/repository"
 	"timemachine/backend/internal/storage"
@@ -141,6 +142,8 @@ func run(log *slog.Logger) error {
 		},
 		// Git bisect (P2-03): the range is computed from the same allowlisted repositories.
 		Bisects: &bisect.Service{Pool: pool, RepoRoot: root, Regs: regs},
+		// Human jury (P2-05): logged overrides; the Judge's verdict never changes.
+		Jury: &jury.Service{Pool: pool},
 	}
 	router, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {
