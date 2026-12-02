@@ -53,6 +53,17 @@ type Worker struct {
 	// sandbox reaper. Errors are logged, never fatal.
 	Housekeeping      []func(ctx context.Context) error
 	HousekeepingEvery time.Duration
+	// Concurrency is how many claim loops this process runs (P2-23), 1 to MaxConcurrency; each loop
+	// has its own worker ID (ID/1, ID/2, ...; just ID when there is one). Housekeeping runs once.
+	Concurrency int
+}
+
+// MaxConcurrency bounds Concurrency; more loops would only queue behind the sandbox admission limits.
+const MaxConcurrency = 8
+
+// EffectiveConcurrency is n clamped to 1..MaxConcurrency.
+func EffectiveConcurrency(n int) int {
+	return min(max(n, 1), MaxConcurrency)
 }
 
 func (w *Worker) defaults() {
@@ -82,18 +93,38 @@ func (w *Worker) Run(ctx context.Context) error {
 		defer wg.Done()
 		w.housekeeping(ctx)
 	}()
-	defer wg.Wait()
+	n := EffectiveConcurrency(w.Concurrency)
+	if n == 1 {
+		w.loop(ctx)
+		wg.Wait()
+		return nil
+	}
+	for i := range n {
+		loop := *w
+		loop.ID = fmt.Sprintf("%s/%d", w.ID, i+1)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			loop.loop(ctx)
+		}()
+	}
+	wg.Wait()
+	return nil
+}
+
+// loop claims and runs jobs until ctx is done.
+func (w *Worker) loop(ctx context.Context) {
 	for {
 		did, err := w.RunOnce(ctx)
 		if err != nil && ctx.Err() == nil {
-			w.Log.Error("worker step", "error", err)
+			w.Log.Error("worker step", "worker", w.ID, "error", err)
 		}
 		if did {
 			continue
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case <-time.After(w.Poll):
 		}
 	}

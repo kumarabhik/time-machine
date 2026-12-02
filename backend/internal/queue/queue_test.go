@@ -66,6 +66,11 @@ func TestEnqueue_IdempotencyKeyReturnsSameJob(t *testing.T) {
 
 func TestClaim_EachJobGoesToExactlyOneWorker(t *testing.T) {
 	q, pool := setup(t)
+	// This test is about exclusive claims, not the per-organization limit (P2-23, fair_test.go):
+	// 8 workers hold 20 jobs at once, so the organization may run all of them.
+	if _, err := pool.Exec(context.Background(), `UPDATE organizations SET max_running_jobs = 1000 WHERE id = 'org_default'`); err != nil {
+		t.Fatal(err)
+	}
 	for i := range 20 {
 		enqueue(t, pool, "job-"+string(rune('a'+i)), 3)
 	}

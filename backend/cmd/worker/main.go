@@ -161,11 +161,16 @@ func run(log *slog.Logger) error {
 	handlers[stages.JobTrial] = trialStages.Handler()
 
 	id := env("TM_WORKER_ID", hostname())
+	concurrency, err := workerConcurrency(os.Getenv("TM_WORKER_CONCURRENCY"))
+	if err != nil {
+		return err
+	}
 	w := &worker.Worker{
-		Queue:    q,
-		ID:       id,
-		Handlers: handlers,
-		Log:      log,
+		Queue:       q,
+		ID:          id,
+		Concurrency: concurrency,
+		Handlers:    handlers,
+		Log:         log,
 		Housekeeping: []func(context.Context) error{
 			func(ctx context.Context) error {
 				ids, err := q.SweepExhausted(ctx)
@@ -185,7 +190,7 @@ func run(log *slog.Logger) error {
 			},
 		},
 	}
-	log.Info("worker started", "id", id, "sandboxes_global", global, "sandboxes_per_investigation", perInv)
+	log.Info("worker started", "id", id, "concurrency", concurrency, "sandboxes_global", global, "sandboxes_per_investigation", perInv)
 	return w.Run(ctx)
 }
 

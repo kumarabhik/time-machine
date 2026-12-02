@@ -94,6 +94,8 @@ services:
       TM_MAX_SANDBOXES_PER_INVESTIGATION: ${TM_MAX_SANDBOXES_PER_INVESTIGATION:-2}
       TM_AGENTS_URL: http://agents:18090
       LLM_MODE: ${LLM_MODE:-replay}
+      # Claim loops in this worker, 1 to 8 (P2-23); jobs are shared fairly across organizations.
+      TM_WORKER_CONCURRENCY: ${TM_WORKER_CONCURRENCY:-1}
       # Optional per-role override of LLM_MODE (DEC-062); empty means LLM_MODE.
       LLM_MODE_DETECTIVE: ${LLM_MODE_DETECTIVE:-}
       LLM_MODE_DEFENSE: ${LLM_MODE_DEFENSE:-}

@@ -84,17 +84,42 @@ type Queue struct {
 	Pool *pgxpool.Pool
 }
 
-// Claim takes the next runnable job for workerID, or returns (nil, nil) if there is none.
+// claimLock serializes claims, so the per-organization limit holds when many workers claim at the
+// same moment (P2-23). A claim is one short statement, so the lock costs little.
+const claimLock int64 = 0x746d5f636c61696d // "tm_claim"
+
+// Claim takes the next runnable job for workerID, or returns (nil, nil) if there is none. It is fair
+// across organizations (design §14.3, P2-23): the job comes from the organization with the fewest
+// running jobs, then the oldest; an organization already running its max_running_jobs gets none.
+// A job whose lease expired is not running: it is counted as free and can be reclaimed.
 func (q *Queue) Claim(ctx context.Context, workerID string, lease time.Duration) (*Lease, error) {
 	var l Lease
-	err := q.Pool.QueryRow(ctx, `
-		WITH candidate AS (
-		    SELECT id FROM jobs
-		    WHERE (status = 'QUEUED' OR (status = 'RUNNING' AND lease_until < clock_timestamp()))
-		      AND next_run_at <= clock_timestamp()
-		      AND attempts < max_attempts
-		    ORDER BY next_run_at, id
-		    FOR UPDATE SKIP LOCKED
+	err := pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, claimLock); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+		WITH running AS (
+		    SELECT p.organization_id AS org, count(*) AS n
+		    FROM jobs j
+		    JOIN investigations i ON i.id = j.investigation_id
+		    JOIN incidents inc ON inc.id = i.incident_id
+		    JOIN projects p ON p.id = inc.project_id
+		    WHERE j.status = 'RUNNING' AND j.lease_until >= clock_timestamp()
+		    GROUP BY p.organization_id
+		), candidate AS (
+		    SELECT j.id FROM jobs j
+		    JOIN investigations i ON i.id = j.investigation_id
+		    JOIN incidents inc ON inc.id = i.incident_id
+		    JOIN projects p ON p.id = inc.project_id
+		    JOIN organizations o ON o.id = p.organization_id
+		    LEFT JOIN running r ON r.org = p.organization_id
+		    WHERE (j.status = 'QUEUED' OR (j.status = 'RUNNING' AND j.lease_until < clock_timestamp()))
+		      AND j.next_run_at <= clock_timestamp()
+		      AND j.attempts < j.max_attempts
+		      AND COALESCE(r.n, 0) < o.max_running_jobs
+		    ORDER BY COALESCE(r.n, 0), j.next_run_at, j.id
+		    FOR UPDATE OF j SKIP LOCKED
 		    LIMIT 1
 		)
 		UPDATE jobs SET status = 'RUNNING', worker_id = $1,
@@ -103,9 +128,10 @@ func (q *Queue) Claim(ctx context.Context, workerID string, lease time.Duration)
 		WHERE id IN (SELECT id FROM candidate)
 		RETURNING id, investigation_id, job_type, COALESCE(stage_id, ''), payload, attempts, max_attempts,
 		          fencing_token, worker_id, lease_until`,
-		workerID, interval(lease)).
-		Scan(&l.JobID, &l.InvestigationID, &l.Type, &l.StageID, &l.Payload, &l.Attempts, &l.MaxAttempts,
-			&l.Token, &l.WorkerID, &l.LeaseUntil)
+			workerID, interval(lease)).
+			Scan(&l.JobID, &l.InvestigationID, &l.Type, &l.StageID, &l.Payload, &l.Attempts, &l.MaxAttempts,
+				&l.Token, &l.WorkerID, &l.LeaseUntil)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
