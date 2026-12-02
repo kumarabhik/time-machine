@@ -279,6 +279,9 @@ export function VerdictPage() {
       <Link className="text-sm text-candle underline underline-offset-4" to={`/investigations/${id}/branches`}>
         Branching timelines: what if one thing were different?
       </Link>
+      <Link className="text-sm text-candle underline underline-offset-4" to={`/investigations/${id}/reproduction`}>
+        Reproduction trials: how often does it fail?
+      </Link>
     </section>
   )
 }

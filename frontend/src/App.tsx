@@ -11,9 +11,13 @@ import { VerdictPage } from './features/verdict/VerdictPage'
 import { CourtroomPage } from './features/courtroom/CourtroomPage'
 import { BranchesPage } from './features/branches/BranchesPage'
 import type { BranchApi } from './features/branches/branchApi'
+import { ReproductionPage } from './features/reproduction/ReproductionPage'
+import type { ReproductionApi } from './features/reproduction/reproductionApi'
 import { SplitTimelinePage } from './features/split-timeline/SplitTimelinePage'
 
-function makeRoutes(branchApi?: BranchApi): RouteObject[] {
+type Apis = { branchApi?: BranchApi; reproductionApi?: ReproductionApi }
+
+function makeRoutes({ branchApi, reproductionApi }: Apis): RouteObject[] {
   return [
   {
     path: '/',
@@ -27,13 +31,14 @@ function makeRoutes(branchApi?: BranchApi): RouteObject[] {
       { path: 'investigations/:id/counterfactual', element: <CounterfactualPage /> },
       { path: 'investigations/:id/verdict', element: <VerdictPage /> },
       { path: 'investigations/:id/branches', element: <BranchesPage api={branchApi} /> },
+      { path: 'investigations/:id/reproduction', element: <ReproductionPage api={reproductionApi} /> },
     ],
   },
   ]
 }
 
-export function App({ source, initialPath, branchApi }: { source: DataSource; initialPath?: string; branchApi?: BranchApi }) {
-  const routes = makeRoutes(branchApi)
+export function App({ source, initialPath, ...apis }: { source: DataSource; initialPath?: string } & Apis) {
+  const routes = makeRoutes(apis)
   const router = initialPath ? createMemoryRouter(routes, { initialEntries: [initialPath] }) : createBrowserRouter(routes)
   return (
     <DataSourceProvider source={source}>
