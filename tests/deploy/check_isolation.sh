@@ -35,8 +35,12 @@ out=$(x worker docker run --rm tm-runtime true 2>&1)
 out=$(x worker docker run -d --name tm-proxy-probe --read-only --cap-drop ALL --security-opt no-new-privileges --memory 64m --memory-swap 64m --pids-limit 16 --user 65534 --network none --label tm.run=probe --label tm.gen=1 --entrypoint /bin/true tm-runtime 2>&1) \
   && ok "proxy allows a hardened container" || bad "hardened container refused: $out"
 x worker docker rm -f tm-proxy-probe >/dev/null 2>&1
-out=$(x worker docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --memory 64m --memory-swap 64m --pids-limit 16 --user 65534 --network none --label tm.run=probe --label tm.gen=1 tm-runtime true 2>&1)
+out=$(x worker docker run --rm --name tm-proxy-attach-probe --read-only --cap-drop ALL --security-opt no-new-privileges --memory 64m --memory-swap 64m --pids-limit 16 --user 65534 --network none --label tm.run=probe --label tm.gen=1 tm-runtime true 2>&1)
 [[ "$out" == *"403"* ]] && ok "proxy refuses attach (not used by the engine)" || bad "attach: $out"
+# The refused attach leaves the created container behind (--rm never runs); remove it (ERR-064).
+x worker docker rm -f tm-proxy-attach-probe >/dev/null 2>&1
+left=$(docker ps -aq --filter name=tm-proxy-attach-probe | wc -l)
+[ "$left" -eq 0 ] && ok "the attach probe leaves no container" || bad "attach probe left $left container(s)"
 
 echo "----- $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

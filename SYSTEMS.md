@@ -2602,6 +2602,14 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Groq's documented limits** (console.groq.com/docs/rate-limits, read 2026-11-30): `openai/gpt-oss-120b` 30 requests per minute, 1K per day, **8K tokens per minute**, 200K per day; the page says these are base limits and the account's real limits are on its limits page. Our account's limits are not known to Kiro (it cannot log in). A Defense prompt with the editable files plus a Prosecutor prompt with the contract, both within a minute, plausibly pass 8K tokens, which would explain the 429s.
 - **Proposed fixes:** (1) Codex: send non-strict directly for a role whose schema strict mode refused (or always non-strict, as C12 originally specified), and log Groq's error `code`/`type` string and the `x-ratelimit-*` numbers (no message text); (2) raise the worker's agent deadline from 60 s to 120 s so one rate-limit wait fits (the trial's own default is already 120 s; the 12-minute cap and rule 5 still bound the investigation); (3) the user checks the account's limits page, and decides whether a higher Groq tier is worth paying for.
 
+### ERR-064 - Every isolation check left one created container behind (the refused-attach probe)
+- **Date / Day:** 2026-12-02 / calendar Day 8
+- **Area / Roadmap ID:** Deploy checks / L08, S06
+- **Status:** FIXED
+- **Symptom:** during the user-approved cleanup, 5 containers in state `Created` running `true` from image `tm-runtime` were found, created at the times `check_isolation.sh` ran (2026-12-01 19:37 to 2026-12-02 17:58).
+- **Root cause:** the check's last probe runs `docker run --rm ... tm-runtime true` through the restricted proxy to show attach is refused (403). The create succeeds, the attach is refused, so the container never starts and `--rm` never runs.
+- **Fix:** the probe is named `tm-proxy-attach-probe`, removed after the 403, and a new check asserts none is left: `check_isolation.sh` **16 passed, 0 failed**; created containers before and after the check: 9 and 9.
+- **Cleanup (user approved, "Yes do it"):** removed the 12 exit-42 build containers and the 4 G2 test containers (ERR-061), the 2 G2 networks (`tm-net-g2_b88add90-g1` first needed `time-machine-sandbox-db-1` disconnected; the sandbox database still accepts connections), and the 5 probe containers above. Left alone, not from this repo: 4 `Created` containers of untagged image `d586e05dd678` (2026-11-30), `sphinx-db-1`, `minikube`.
 ### ERR-063 - The first demo run after a rebuild, under load, was refused by the attempt estimate: one cold 60 s run made attempt 1 look like 32 minutes
 - **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
 - **Area / Roadmap ID:** S09 rule 5 (DEC-056) / G3, L05
@@ -2619,7 +2627,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Root cause:** since ERR-056 every `docker build` uses the classic builder, which keeps a failed step's container unless the build passes `--force-rm`. The compile-error test also passed without noticing.
 - **Fix:** `sandbox.Docker.build` passes `--force-rm`. The proxy's build check (`dockerproxy.checkBuild`) only restricts `networkmode` and `buildargs`, so the flag passes it.
 - **Verification:** the compile-error Docker test now counts stopped containers with exit code 42 before and after the build: red first ("the failed build left 1 stopped containers behind"), then green.
-- **Not removed yet:** the 12 exited-42 containers and the four G2 test containers with their two networks are this project's leftovers; removing them waits for the user's OK (AGENTS.md Rule 8.6). Four `Created` containers running `true` from an untagged image, `sphinx-db-1` and `minikube` are not from this repo and are left alone.
+- **Removed** on 2026-12-02 with the user's OK (ERR-064). Four `Created` containers running `true` from an untagged image, `sphinx-db-1` and `minikube` are not from this repo and are left alone.
 
 ### ERR-062 - `investigations.llm_mode` names the mode the API was started with, not what the agents ran
 - **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
