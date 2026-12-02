@@ -250,6 +250,9 @@ func (w *Worker) fail(ctx context.Context, l *queue.Lease, cause error) (string,
 		reason = "infra: " + reason
 	}
 	final, err := w.Queue.FailWith(ctx, l, cause, class, w.Backoff, func(tx pgx.Tx) error {
+		if l.Type == queue.JobBranch {
+			return nil // a side job never fails the investigation
+		}
 		_, err := tx.Exec(ctx, `UPDATE investigations SET status = 'FAILED', version = version + 1, completed_at = now(),
 			    failure_reason = COALESCE(failure_reason, $2)
 			WHERE id = $1 AND status NOT IN ('COMPLETED', 'INCONCLUSIVE', 'UNRESOLVED', 'FAILED', 'CANCELLED', 'CANCELLING')`,

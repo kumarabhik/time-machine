@@ -279,3 +279,30 @@ func TestSweepExhausted_LeavesTerminalInvestigationsAlone(t *testing.T) {
 		t.Fatalf("status = %s, want CANCELLED untouched", status)
 	}
 }
+
+// A side job (a branching timeline's replay) does not own the investigation: when its attempts are
+// spent after a lost worker, the job fails and the investigation carries on.
+func TestSweepExhausted_ASideJobLeavesTheInvestigationAlone(t *testing.T) {
+	q, pool := setup(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `UPDATE investigations SET status = 'ANALYZING' WHERE id = 'inv_1'`); err != nil {
+		t.Fatal(err)
+	}
+	id, err := queue.Enqueue(ctx, pool, queue.NewJob{InvestigationID: "inv_1", Type: queue.JobBranch, IdempotencyKey: "side", MaxAttempts: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := q.Claim(ctx, "w", time.Minute); l == nil {
+		t.Fatal("no claim")
+	}
+	expireLease(t, pool, id)
+	swept, err := q.SweepExhausted(ctx)
+	if err != nil || len(swept) != 1 || swept[0] != id {
+		t.Fatalf("sweep = %v, %v", swept, err)
+	}
+	var inv, job string
+	_ = pool.QueryRow(ctx, `SELECT i.status, j.status FROM investigations i, jobs j WHERE i.id = 'inv_1' AND j.id = $1`, id).Scan(&inv, &job)
+	if inv != "ANALYZING" || job != "FAILED" {
+		t.Fatalf("investigation %s, job %s: want ANALYZING and FAILED", inv, job)
+	}
+}

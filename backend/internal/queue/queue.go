@@ -21,6 +21,10 @@ import (
 	"timemachine/backend/internal/storage"
 )
 
+// JobBranch is the replay of one branching timeline (P2-01). It is a side job: it never owns the
+// investigation, so spending its attempts fails the job and leaves the investigation as it is.
+const JobBranch = "branch"
+
 // ErrLeaseLost means another worker owns the job now, or the lease expired.
 var ErrLeaseLost = errors.New("queue: lease lost; discard this work")
 
@@ -228,19 +232,21 @@ func (q *Queue) SweepExhausted(ctx context.Context) ([]string, error) {
 			    last_error = COALESCE(last_error, 'attempt budget exhausted after lease expiry'), lease_until = NULL,
 			    updated_at = clock_timestamp()
 			WHERE status = 'RUNNING' AND lease_until < clock_timestamp() AND attempts >= max_attempts
-			RETURNING id, investigation_id`)
+			RETURNING id, investigation_id, job_type`)
 		if err != nil {
 			return fmt.Errorf("sweep jobs: %w", err)
 		}
 		var invs []string
 		for rows.Next() {
-			var id, inv string
-			if err := rows.Scan(&id, &inv); err != nil {
+			var id, inv, jobType string
+			if err := rows.Scan(&id, &inv, &jobType); err != nil {
 				rows.Close()
 				return err
 			}
 			ids = append(ids, id)
-			invs = append(invs, inv)
+			if jobType != JobBranch {
+				invs = append(invs, inv)
+			}
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {

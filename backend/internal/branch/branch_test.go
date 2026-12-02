@@ -311,6 +311,35 @@ func TestListIsOldestFirst(t *testing.T) {
 	}
 }
 
+// The branch row keeps QUEUED until the replay's result is written (every write is fenced by the
+// job's lease), so what a caller sees is derived from the job: running while it runs, failed when
+// it ran out of attempts.
+func TestListShowsRunningAndFailedFromTheJob(t *testing.T) {
+	pool := seed(t, "ANALYZING", true)
+	svc := &branch.Service{Pool: pool}
+	ctx := context.Background()
+	b, _, err := svc.Create(ctx, "prj_1", "inv_1", commitReq("c", otherSHA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for job, want := range map[string]branch.Status{"QUEUED": branch.Queued, "RUNNING": branch.Running, "FAILED": branch.Failed, "CANCELLED": branch.Failed} {
+		if _, err := pool.Exec(ctx, `UPDATE jobs SET status = $1 WHERE job_type = 'branch'`, job); err != nil {
+			t.Fatal(err)
+		}
+		items, err := svc.List(ctx, "prj_1", "inv_1")
+		if err != nil || len(items) != 1 || items[0].ID != b.ID || items[0].Status != want {
+			t.Errorf("job %s: branch %+v, want status %s (err %v)", job, items, want, err)
+		}
+	}
+	// A recorded result is never overridden by the job's status.
+	if _, err := pool.Exec(ctx, `UPDATE branches SET status = 'COMPLETED', result = '{"comparison":"FAILURE_GONE","reason":"r"}' WHERE id = $1`, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := svc.List(ctx, "prj_1", "inv_1"); items[0].Status != branch.Completed || items[0].Result.Comparison != branch.FailureGone {
+		t.Errorf("completed branch shown as %+v", items[0])
+	}
+}
+
 // The database itself refuses a duplicate delta and an unknown status.
 func TestSchemaConstraints(t *testing.T) {
 	pool := seed(t, "COMPLETED", true)

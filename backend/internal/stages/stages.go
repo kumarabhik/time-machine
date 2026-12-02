@@ -42,6 +42,9 @@ type Deps struct {
 	Agents *AgentConfig
 	// TrialInstalled is set when Kiro's trial handler is registered under JobTrial.
 	TrialInstalled bool
+	// Replayer runs a scenario for the branch stage; nil uses Engine. Tests supply a fake, so the
+	// stage's own logic is checked without Docker.
+	Replayer Replayer
 	// CleanupRun overrides sandbox cleanup (tests); nil uses Engine.Docker.CleanupRun.
 	CleanupRun func(ctx context.Context, runID string, generation int) error
 }
@@ -56,7 +59,20 @@ func (d *Deps) Handlers() map[string]worker.Handler {
 		JobAnalyze:        d.Analyze,
 		JobExperiment:     d.Experiment,
 		JobCounterfactual: d.Counterfactual,
+		JobBranch:         d.Branch,
 	}
+}
+
+// Replayer replays a scenario on a commit in a sandbox. *replayengine.Engine is the real one.
+type Replayer interface {
+	ReplayScenario(ctx context.Context, reg project.Registration, commitSHA string, overlay map[string][]byte, runID string, generation int, sc replayengine.Scenario) (replayengine.ScenarioOutcome, error)
+}
+
+func (d *Deps) replayer() Replayer {
+	if d.Replayer != nil {
+		return d.Replayer
+	}
+	return d.Engine
 }
 
 // DefaultCollectorEnv describes this worker's build environment for the manifest. The compiler

@@ -26,7 +26,7 @@ import (
 )
 
 // JobType is the worker job that replays one branch.
-const JobType = "branch"
+const JobType = queue.JobBranch
 
 // MaxPerInvestigation bounds the replays one investigation can ask for.
 const MaxPerInvestigation = 5
@@ -326,7 +326,13 @@ type querier interface {
 }
 
 func scanRows(ctx context.Context, q querier, where string, args ...any) ([]Branch, error) {
-	rows, err := q.Query(ctx, `SELECT id, investigation_id, kind, label, delta, delta_hash, assumptions, status, result, fidelity, created_at, completed_at
+	// The row stays QUEUED until its result is written, because every write is fenced by the job's
+	// lease; the status shown follows the job: running while it runs, failed when it ran out.
+	rows, err := q.Query(ctx, `SELECT id, investigation_id, kind, label, delta, delta_hash, assumptions,
+		CASE WHEN status <> 'QUEUED' THEN status ELSE COALESCE((
+			SELECT CASE j.status WHEN 'RUNNING' THEN 'RUNNING' WHEN 'FAILED' THEN 'FAILED' WHEN 'CANCELLED' THEN 'FAILED' ELSE 'QUEUED' END
+			FROM jobs j WHERE j.job_type = '`+JobType+`' AND j.payload->>'branch_id' = branches.id ORDER BY j.created_at DESC LIMIT 1), 'QUEUED') END,
+		result, fidelity, created_at, completed_at
 		FROM branches `+where+` ORDER BY created_at, id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("branch: query: %w", err)
