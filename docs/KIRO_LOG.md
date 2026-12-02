@@ -142,3 +142,9 @@ Entry format:
 - **Drove:** DEC-061 to DEC-066; ERR-055 to ERR-060; RES-090 to RES-098; ROADMAP G3, L04, X06, D09, U07, D08, R07 `[x]`.
 - **Outcome:** live run 7 GUILTY on the fake fix then PROVEN (RES-095); `g3_demo.sh` 3 of 3 in replay with no key (RES-096); fresh install with the whole demo and 0 recording misses (RES-097); S11 across both processes (RES-098).
 - **Evidence:** commits `140747e` to the S11 commit on `main`; SYSTEMS.md entries above.
+
+### 2026-12-02 - MCP server used from Kiro: list_incidents (P2-02)
+- **What:** Kiro CLI session 12 followed the SessionStart hook (Rule 0), then called the registered `time-machine` MCP server's `list_incidents` tool from Kiro. The user had added the server to `.kiro/settings/mcp.json`; Kiro did not edit that file. Read only; no investigation was started through MCP.
+- **Drove:** RES-102; ROADMAP P2-02 `[x]`.
+- **Outcome:** the tool returned 5 OPEN incidents of `payment-service` (3, 66, 27, 29 and 62 occurrences), none with an active investigation.
+- **Evidence:** RES-102 in SYSTEMS.md.

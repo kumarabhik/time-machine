@@ -1372,6 +1372,13 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-102 - P2-02 done: the Time Machine MCP server answered from Kiro (read only)
+- **Date / Day:** 2026-12-02 / calendar Day 8. Kiro CLI session 12.
+- **What ran:** the `time-machine` MCP server (`node mcp/dist/src/index.js`, registered by the user in `.kiro/settings/mcp.json`, token from `${TM_API_TOKEN}`) was loaded in Kiro and the tool `list_incidents` was called with no arguments. Read only. No investigation was started through MCP.
+- **Result:** 5 incidents, all OPEN, none with an active investigation, all service `payment-service`: `inc_6fa14dacfea48e81` (development, HTTP N, 3 occurrences), `inc_37d97bcd55075ac3` (production, integer divide by zero, 66), `inc_71c3d0c27ad4e9f3` (staging, integer divide by zero, 27), `inc_c37841961fab2a5b` (production, nil pointer dereference, 29), `inc_ed6e712800c5e67c` (production, integer divide by zero, refund route, 62). Token and role checks passed (the API was reachable and authorized the call).
+- **Not verified:** the other MCP tools (investigation, replay, trial, verdict) were not called; they are covered by Codex's opt-in suite (RES-100, 5 passed, 0 failed).
+- **Ticked:** P2-02. KIRO_LOG entry added.
+
 ### RES-101 - P2-23 done: fair claims across organizations, per-organization running limits, several claim loops per worker
 - **Date / Day:** 2026-12-02 / calendar Day 8. Kiro. Commit `0772df2`.
 - **Built (design §14.3):** migration 0008 `organizations.max_running_jobs` (1 to 1000, default 4) and an index of running jobs. `queue.Claim` picks the organization with the fewest running jobs, then the oldest job, skips an organization at its limit, and counts an expired lease as free (stale recovery unchanged); claims are serialized by an advisory lock. `worker.Concurrency` runs 1 to 8 claim loops with distinct IDs (`ID/1`, `ID/2`) and one housekeeping loop; `TM_WORKER_CONCURRENCY` (default 1) refuses a bad value at startup.

@@ -185,7 +185,7 @@ Rules:
 Days 9–10 take items in this order, starting only after **G4**. Anything not finished by Day 10 stays here for after the hackathon.
 
 - [~] P2-01 Branching timelines: `POST /investigations/{id}/branches`, delta model, UI (§24.2) — **Day 9** (Kiro, DEC-068; contract on main)
-- [~] P2-02 Time Machine MCP server (Node/TS), used from Kiro (§12.3) — **Day 10** (Codex, merged RES-070; not yet registered or used from Kiro)
+- [x] P2-02 Time Machine MCP server (Node/TS), used from Kiro (§12.3) — **Day 10** (Codex, merged RES-070; registered by the user and used from Kiro, RES-102)
 - [ ] P2-03 Git bisect replay + bisect view (§24.1) — next if time remains (Claude Code CB2, DEC-068)
 - [x] P2-04 Human-approved GitHub PR (FR16) (Claude Code CB1, DEC-068) (RES-100; dry run by default, a real PR needs the user)
 - [ ] P2-05 Human jury with logged overrides (§28.1) (Claude Code CB3, DEC-068)
