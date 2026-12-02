@@ -1372,6 +1372,12 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-103 - P2-01 branching timelines built (everything but the Docker run and G3, which wait for Claude Code's CB2 demo)
+- **Date / Day:** 2026-12-02 / calendar Day 8. Kiro CLI session 12. Commits `1d3708b`, stage commit, `2695f89`, the `fix(branch)` commit, the UI commit. Design A24.2, DEC-070.
+- **Built, each step test first (red, then green):** migration `0010_branches` (unique investigation + delta hash, `sandbox_runs.run_type` allows `BRANCH`); `internal/branch` (`Prepare` validates one factor and hashes the canonical delta, label ignored; `Compare` gives SAME_FAILURE, FAILURE_GONE, DIFFERENT_FAILURE or NOT_RUN, and an incomplete scenario, a missing outcome or an ambiguous match is NOT_RUN; `Compatibility` refuses a commit with different migrations or one the repository lacks; `Service.Create` is idempotent, locks the investigation row, stops at 5, needs a manifest and a reproduced baseline; `List` shows RUNNING or FAILED from the job); stage `branch` (`stages.Branch`, run ID `<job>_br` so cleanup and the reaper find it, a `Replayer` seam so the stage is tested without Docker); `GET/POST /investigations/{id}/branches` (400 INVALID_BRANCH, 409 BRANCH_NOT_READY and BRANCH_LIMIT_REACHED, 404 across organizations, audited); UI `/investigations/:id/branches` with a link from the verdict page.
+- **Tests:** branch 11 (concurrent requests keep 5: 12 requests, without the row lock 12 branches), stage 6, httpapi 5 new plus the tenant test now covers `/branches`, queue and worker side-job tests, trial median test, frontend 130 passed (10 new), typecheck and lint clean. Full backend with the test database only (Docker-backed tests skip): 38 packages ok, vet clean. gen-contracts 111 passed.
+- **Not run yet:** the Docker integration of a real branch replay, `g3_demo.sh 3`, and the stack rebuild (migration 0010 is not applied to the main stack). Claude Code's CB2 demo is using Docker; nothing was started on the main stack. P2-01 stays `[~]` until these pass.
+
 ### RES-102 - P2-02 done: the Time Machine MCP server answered from Kiro (read only)
 - **Date / Day:** 2026-12-02 / calendar Day 8. Kiro CLI session 12.
 - **What ran:** the `time-machine` MCP server (`node mcp/dist/src/index.js`, registered by the user in `.kiro/settings/mcp.json`, token from `${TM_API_TOKEN}`) was loaded in Kiro and the tool `list_incidents` was called with no arguments. Read only. No investigation was started through MCP.
@@ -4080,6 +4086,13 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-070 - Branching timelines: who may ask, side jobs, and what branch runs are kept out of
+- **Date:** 2026-12-02. **Decided by:** Kiro (design A24.2, A18.2), recorded for the user's review. **Phase:** [P2].
+- **Contradiction found:** the contract summary of `POST /investigations/{id}/branches` said "Admin only"; the A18.2 table (and the existing permission table) lists "request an experiment" under the start-investigation permission. Followed A18.2 and the table: developers, admins and guests may ask, viewers may not. Contract summary corrected and clients regenerated. Guests spend nothing (no LLM) and the limit is 5 branches per investigation.
+- **Side job:** a branch replay never fails the investigation. `queue.JobBranch` is skipped by the worker's final-failure rule and by the sweep of exhausted jobs; the stage settles its own last failed attempt as a FAILED branch.
+- **Kept out:** BRANCH runs are not in `/results` (the contract's run types) and not in the trial's median attempt estimate, because quick branch runs would lower it and let an attempt start that cannot finish.
+- **Ask:** reverse any of these if you want branches admin-only or counted in the estimate.
+
 ### DEC-069 - The first attempt's estimate uses the median measured run, not the longest (amends DEC-056)
 - **Date / Day:** 2026-12-02 / calendar Day 8
 - **Category:** Budget / S09 rule 5 (§35.2)

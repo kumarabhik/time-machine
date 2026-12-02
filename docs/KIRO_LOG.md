@@ -148,3 +148,8 @@ Entry format:
 - **Drove:** RES-102; ROADMAP P2-02 `[x]`.
 - **Outcome:** the tool returned 5 OPEN incidents of `payment-service` (3, 66, 27, 29 and 62 occurrences), none with an active investigation.
 - **Evidence:** RES-102 in SYSTEMS.md.
+
+### 2026-12-02 - Spec-less feature work in Kiro CLI: branching timelines (P2-01)
+- **What:** after the MCP call, Kiro built P2-01 test first, in steps: migration, `internal/branch`, the branch job stage, the API handlers, the UI. Kiro did not read the whole design doc or every Markdown file this session (the tracking files, ROADMAP, PLAN and design A24.2 were read); no spec or hook was used, so no `Kiro-Spec` trailer.
+- **Drove:** RES-103, DEC-070.
+- **Outcome:** backend 38 packages ok with the test database, frontend 130 passed; the Docker run and G3 are still to do.
