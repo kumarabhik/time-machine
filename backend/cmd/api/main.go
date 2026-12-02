@@ -19,6 +19,7 @@ import (
 	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/bisect"
 	"timemachine/backend/internal/branch"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
@@ -138,6 +139,8 @@ func run(log *slog.Logger) error {
 			Pool: pool, RepoRoot: root, Regs: regs, Repository: ghCfg.Repository, Token: ghCfg.Token,
 			BaseBranch: ghCfg.BaseBranch, Client: &github.Client{}, Now: systemClock{}.Now,
 		},
+		// Git bisect (P2-03): the range is computed from the same allowlisted repositories.
+		Bisects: &bisect.Service{Pool: pool, RepoRoot: root, Regs: regs},
 	}
 	router, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {

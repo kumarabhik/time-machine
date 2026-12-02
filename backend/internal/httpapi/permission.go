@@ -43,6 +43,11 @@ var operationPermissions = map[string]auth.Permission{
 	// and served ahead of this router (cmd/api mountWebhook); "Create GitHub PR" needs the grant.
 	"ReceiveGithubWebhook": permNone,
 	"CreatePullRequest":    auth.PermCreatePR,
+
+	// Git bisect (Claude Code CB2, P2-03): starting one requests experiments ("request experiment",
+	// §18.2); reading it is viewing.
+	"StartBisect": auth.PermStartInvestigation,
+	"GetBisect":   auth.PermView,
 }
 
 // OperationPermissions returns a copy of the table (tests).

@@ -11,6 +11,7 @@ import (
 	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/api/gen"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/bisect"
 	"timemachine/backend/internal/branch"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
@@ -52,6 +53,8 @@ type Server struct {
 	PullRequests *github.PullRequests
 	// Branches creates and lists branching timelines (P2-01). Nil: the endpoints answer 501.
 	Branches *branch.Service
+	// Bisects starts and reads Git bisects (P2-03). Nil: the endpoints answer 501.
+	Bisects *bisect.Service
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

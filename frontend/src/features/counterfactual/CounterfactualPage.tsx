@@ -6,6 +6,7 @@ import { useAsync } from '../../api/useAsync'
 import { Empty, ErrorState, Loading } from '../../components/States'
 import { ProvenanceLegend } from '../../components/ProvenanceBadge'
 import { shortSha } from '../../lib/format'
+import { BisectPanel } from '../bisect/BisectPanel'
 import { HoldoutSummary, NonHoldoutExecutions, RunEvidence } from './RunEvidence'
 import { isHoldoutOnlyRun } from './runEvidenceUtils'
 import './courtroom.css'
@@ -108,6 +109,8 @@ export function CounterfactualPage() {
       </div>
 
       <HoldoutSummary runs={state.data.results.runs} />
+
+      <BisectPanel investigationId={id} sourceKind={source.kind} />
 
       <ProvenanceLegend />
       <p className="text-sm">

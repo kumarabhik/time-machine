@@ -25,6 +25,13 @@ import (
 // investigation, so spending its attempts fails the job and leaves the investigation as it is.
 const JobBranch = "branch"
 
+// JobBisect is one step of a Git bisect (P2-03). It is a side job like JobBranch.
+const JobBisect = "bisect"
+
+// IsSideJob reports whether a job type never owns the investigation: spending its attempts fails the
+// job only.
+func IsSideJob(jobType string) bool { return jobType == JobBranch || jobType == JobBisect }
+
 // ErrLeaseLost means another worker owns the job now, or the lease expired.
 var ErrLeaseLost = errors.New("queue: lease lost; discard this work")
 
@@ -244,7 +251,7 @@ func (q *Queue) SweepExhausted(ctx context.Context) ([]string, error) {
 				return err
 			}
 			ids = append(ids, id)
-			if jobType != JobBranch {
+			if !IsSideJob(jobType) {
 				invs = append(invs, inv)
 			}
 		}

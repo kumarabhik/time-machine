@@ -92,6 +92,38 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
   - Contracts: `bash scripts/gen-contracts.sh` **103 passed, 0 failed**.
 - **The demo 3 times on an isolated stack built from this branch:** **G3: 3 of 3 runs passed**, clean (`FRESH_RUNS=3 bash tests/deploy/fresh_install.sh`, project tm-fresh on new volumes, so migration 0007 and the new API ran from scratch; nothing else used that stack; exit 0, 20 min 57 s, 2026-12-02 03:09 to 03:31 UTC). Each run: zero_installments, missing_customer, fake_fix_refund COMPLETED MATCHED APPROXIMATE, missing_context WAITING_FOR_CONTEXT; refund trials `inv_a94c0458d2e5dbe4`, `inv_57160e80c85fee99`, `inv_ab33cc259d6ac113` each verdicts GUILTY then PROVEN, 4 agent messages, all REPLAY. Agent calls 12, recording misses 0, containers left 0, no tm-fresh volume or container left. Smoke test on an earlier tm-fresh stack of this branch: POST /webhooks/github 503 WEBHOOK_NOT_CONFIGURED (no secret set), POST /patches/pat_x/pull-request 403 FORBIDDEN for the dev admin (no grant), /healthz 200. **Correction:** commit `243a705` reported an earlier 3 of 3 whose run 3 was contaminated (CC-ERR-003); this clean pass replaces it.
 
+## Session 3 (2026-12-02): bonus CB2, Git bisect (P2-03, design §24.1)
+
+`feat/claude-bonus` fast-forwarded to main `e9dbdd3` (CB1 merged as `51ee330`, fair queue, access control). Read for this task: docs/CLAUDE_TASKS.md CB2, WHAT_AM_I_DOING_NOW, design §24.1 and §33.16, and the counterfactual stage (J07), replay engine, queue, worker, permission table and branches contract it builds on.
+
+### CC-RES-005 - CB2 Git bisect replay and bisect view (P2-03, §24.1)
+- **Date / Day:** 2026-12-02 / Day 8
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review (DEC-053, DEC-057). Replay only; no LLM call.
+- **Built (new files unless noted):**
+  - Contract (`contracts/openapi.yaml`, new path and schemas only): `POST /investigations/{id}/bisect` (202; 400/403/404/409/422), `GET` (200/404); `StartBisectRequest` (`good_commit` 40-hex, `repeats` 1 to 3, default 2, no other field), `Bisect`, `BisectStep`. Regenerated with `gen-contracts.sh`.
+  - Migration `0009_bisect.sql`: `bisects` (at most one non-FAILED per investigation) and `bisect_steps` (one row per commit, with the job ID and fencing token that wrote it).
+  - `backend/internal/bisect`: `search.go` (pure search), `range.go` (first-parent range, migration check), `service.go` (start and read), `runner.go` (the `bisect` job, one per step), `engine.go` (replay through the stages' pinned scenario).
+  - `backend/internal/httpapi/bisect.go`; `frontend/src/features/bisect/` (panel on the counterfactual page); `docs/BISECT.md`.
+- **Existing files changed (for your approval, request 13):** `httpapi/permission.go` (two rows), `httpapi/server.go` (one field), `cmd/worker/main.go` and `cmd/api/main.go` (one line each), Codex's `CounterfactualPage.tsx` (one import, one line), the regenerated clients; new test file `internal/stages/bisect_integration_test.go`.
+- **Tests, red first** (a compile failure before the code for the search, range, service, runner and panel; a real failing assertion for the permanent-failure and restart cases):
+  - `go test ./internal/bisect/` with PostgreSQL: **ok**.
+    - Search: the walk-through table (12 cases), a good commit that does not pass (4 outcomes), the step limit, 10 refused inputs, every boundary of a 256-commit range found within 9 steps, and 2,000 seeded random histories with skips (FOUND always names the true first failing commit; INCONCLUSIVE always lists it).
+    - Range: first-parent order, a merge (side commit excluded and refused as good), 7 refusals, the 256-commit limit and 257 refused (skipped with `-short`), the migration digest.
+    - Start: queues step 1; the J07 default; 12 refusals that write nothing (no good commit, unknown, other project, ANALYZING, CANCELLING, MISMATCHED, AMBIGUOUS, incident commit as good, unknown and malformed good, repeats -1 and 4); a good commit with other migrations; repeats 0, 1 and 3; **8 concurrent starts give exactly 1 bisect and 1 job**; reads scoped to the project.
+    - Step job (fake replayer, real git): FOUND with 2 runs per step, evidence hashes, 1 ledger entry, 1 event, investigation unchanged (status and version); a build failure plus a flaky commit leave 3 candidates; a commit with other migrations is never replayed; another failure is skipped; a failing good commit ends without a boundary; an incomplete replay is not a PASS; 3 infrastructure failures end FAILED and a restart works while a second running one is refused; a permanent failure ends FAILED on attempt 1; a stale duplicate job writes nothing; bad payloads refused; the step limit.
+  - **Demo history on real sandboxes** (`go test -run TestBisectFindsTheCommitThatIntroducedTheDefect ./internal/stages/`): zero-installments reproduced on c3, bisected from c0, 2 repeats: c0 PASS (HTTP_422 twice), c1 FAIL (MATCHED twice): **FOUND, first failing c1, last passing c0**, 56 s.
+  - `go test -run Bisect ./internal/httpapi/`: 4 passed (401 no token and ingest; 403 viewer start; 422 for repeats 0, -1, 4, 1.5, a short SHA and an unknown field; 400 malformed; 404 unknown; 409 INVESTIGATION_ACTIVE and BASELINE_NOT_MATCHED; 422 GOOD_COMMIT_REQUIRED and GOOD_COMMIT_NOT_ON_HISTORY twice; refusals write nothing; 202 with repeats 3; 409 BISECT_EXISTS; viewer reads 200; 501 when not wired; a guest refused NOT_YOUR_INVESTIGATION).
+  - **Mutation check, 4 of 4 caught:** an incomplete replay counted as a pass, disagreeing repeats not FLAKY, the migration check skipped, FOUND without adjacency. Restored.
+  - **Full backend suite** with both databases, `DOCKER_BUILDKIT=0`, `-timeout 60m`: **38 packages ok, 0 failed** (CC-ERR-001's replayengine timeout did not recur).
+  - `gofmt -l` clean; `go vet` clean on the changed packages. `staticcheck` and `-race` not run (ERR-004).
+  - Frontend: typecheck and lint clean; `npx vitest run` **15 files, 129 passed, 0 failed** (9 new). Contracts: **111 passed, 0 failed**.
+- **The demo 3 times on an isolated stack built from this branch:** **G3: 3 of 3 runs passed** (`KEEP=1 FRESH_RUNS=3 bash tests/deploy/fresh_install.sh`, tm-fresh on new volumes, so migration 0009 ran from scratch; nothing else used that stack; no earlier script running; exit 0; runs 15:50 to 16:06 UTC). Each run: zero_installments, missing_customer, fake_fix_refund COMPLETED MATCHED APPROXIMATE, missing_context WAITING_FOR_CONTEXT; refund trials `inv_4e3e6d2fb0db47a0`, `inv_97f2e63ad1face46`, `inv_3204c7a40ea30844` each GUILTY then PROVEN, all REPLAY. Agent calls 12, recording misses 0, containers left 0.
+- **Bisect through the stack's API and worker** (after the demo, on the same stack):
+  - zero_installments `inv_72e4a2a0923f0e28` (incident on c1), good c0: **FOUND in 1 step**, c0 PASS (HTTP_422 twice), first failing c1, 17 s.
+  - refund `inv_3204c7a40ea30844` (incident on c3), good c0: c0, c1, c2 PASS (HTTP_409 twice each): **FOUND in 3 steps, first failing c3 (`6416d3f25e8f`), last passing c2**, 80 s.
+  - Both: one `bisect` INFO ledger entry; the investigations stay COMPLETED with their verdicts (NOT_EVALUATED, PROVEN). Refused as expected: repeats 4 (422), the WAITING_FOR_CONTEXT investigation (409 BASELINE_NOT_MATCHED).
+  - Then `docker compose down -v` of tm-fresh: 0 containers, 0 volumes, 0 sandboxes left; the main stack's 7 containers untouched.
+
 ---
 
 ## Errors
@@ -148,6 +180,21 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 - **Fix:** the old task has exited; no tm-fresh volume or container was left. A third pass with nothing else running: **3 of 3**, recorded in CC-RES-004. The CB1 commit message's "3 of 3" is superseded by this entry (history not rewritten).
 - **Prevention:** before starting a stack-level script, check that no earlier task of the same script is still running and that the compose project has no containers or volumes.
 
+### CC-ERR-004 - The frontend suite failed to load under Git Bash ("Vitest failed to find the current suite")
+- **Date / Day:** 2026-12-02 / Day 8
+- **Area / Roadmap ID:** Tests / CB2 verification
+- **Status:** FIXED (environment, not code)
+- **Symptom:** `npx vitest run` from Git Bash: every file failed with no tests, including CB1's unchanged panel test. A subset passed once right after `npm ci`, then failed again.
+- **Error output:**
+  ```text
+  FAIL  src/lib/verdictCopy.test.ts
+  Error: Vitest failed to find the current suite.
+   > src/test/setup.ts:5:1   afterEach(() => cleanup())
+  ```
+- **Root cause (likely, not proven):** the shell's working directory carried a lowercase drive letter (from the editor), and vitest loaded two copies of itself under paths that differ only in drive-letter case. Clearing `node_modules/.vite` and `.vitest-cache` did not help; the package files had not changed.
+- **Fix / verification:** run from PowerShell after `Set-Location` to the `C:` path: **15 files, 129 passed, 0 failed**.
+- **Prevention:** run the frontend suite from PowerShell with an uppercase drive path.
+
 ---
 
 ## Decisions
@@ -176,6 +223,23 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
   7. **The UI only ever asks for a dry run**, and shows no action on fixture data (no fake plan, Rule 5.10).
 - **Affects:** contracts/openapi.yaml, migration 0007, `backend/internal/github`, `backend/cmd/api`, `backend/internal/httpapi/pullrequest.go`, `frontend/src/features/pull-request/`
 
+### CC-DEC-003 - CB2 design choices: finished investigations only, the good commit is replayed, skips are never guessed
+- **Date / Day:** 2026-12-02 / Day 8
+- **Category:** Replay / API (§24.1, §33.16, §18.2)
+- **Decided by:** agent (Claude Code), for Kiro and the user to confirm on review
+- **Status:** ACCEPTED (provisional)
+- **Decisions:**
+  1. **Only a finished investigation whose baseline MATCHED.** The worker's final-failure path fails the investigation unless it has already ended, so a bisect step's failure must never run while the investigation is live. A finished one is never touched (state, version, verdict, certificate).
+  2. **The same single factor as J07:** the stages' pinned scenario, fixture, seed, frozen time and mocks; only the commit changes. A commit whose migrations differ from the incident commit's is INCOMPATIBLE and not run.
+  3. **FAIL is the strict signature with only the commit swapped**, as in the counterfactual. Any other failure, an ambiguous match or an incomplete replay is OTHER_FAILURE and skipped. Disagreeing repeats are FLAKY; a commit that does not compile is INCOMPATIBLE.
+  4. **The good commit is replayed in step 1**, never assumed. If it is not given, the previous commit is used only when J07 observed it passing; otherwise the request is refused (`GOOD_COMMIT_REQUIRED`). The incident's commit is FAIL from its MATCHED baseline and not replayed.
+  5. **One job per step**, with idempotency key `bisect:<id>:<step>`. The step is written in the job's completion transaction, after the queue's owner, fencing-token and lease check, guarded by `step_count`. A stale or duplicate job writes nothing.
+  6. **Infrastructure:** retried as usual. On the last attempt, or when retrying cannot help, the bisect is recorded FAILED (never left RUNNING). One bisect per investigation, except that a FAILED one may be started again (unique partial index).
+  7. **First-parent history**, at most 256 commits and 16 steps; the assumptions are stored with every bisect and hashed into its result.
+  8. **Permissions:** starting needs `start_investigation` ("request experiment", §18.2); reading needs `view`. A guest may bisect only its own session's investigations, as for context and cancel.
+  9. **UI on the counterfactual page**, which already shows the previous-commit timeline; nothing is offered on fixture data.
+- **Affects:** contracts/openapi.yaml, migration 0009, `backend/internal/bisect`, `backend/internal/httpapi/bisect.go`, `backend/cmd/worker`, `backend/cmd/api`, `frontend/src/features/bisect/`
+
 ---
 
 ## Requests to Kiro
@@ -192,3 +256,7 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 10. **`feat/claude-v1` still has `73adc6c`** (the README names both runs behind the recordings) waiting for you. `feat/claude-bonus` was branched from main without it, as the user asked.
 11. **This file had lost its `## Errors` heading** in CC-RES-002 (my edit); restored here.
 12. **ROADMAP:** P2-15 and P2-04 can be ticked after your review (CC-RES-004).
+13. **CB2 changed existing files** (CC-RES-005): two rows in `httpapi/permission.go` (`StartBisect` start_investigation, `GetBisect` view; without them both are refused for everyone), one field in `httpapi/server.go`, one handler line in `cmd/worker/main.go`, one service line in `cmd/api/main.go`, one import and one `<BisectPanel>` line in Codex's `CounterfactualPage.tsx`, the regenerated clients, and a new test file `internal/stages/bisect_integration_test.go` (it reuses that package's demo-pipeline helpers). Please approve, or tell me another way.
+14. **Migration 0009 adds two tables and changes no existing one**, so it applies in any order with 0006, 0008 and 0010.
+15. **ROADMAP:** P2-03 can be ticked after your review (CC-RES-005).
+16. **Bisect runs use sandbox admission like the J07 counterfactual.** A guest can start at most one bisect per own investigation (up to 16 steps × 3 repeats). If that is too much for the public demo, the simplest limit is to refuse guests in `StartBisect`; tell me and I will add it test first.

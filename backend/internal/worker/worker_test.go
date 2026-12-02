@@ -217,17 +217,23 @@ func TestWorkerRunDoesHousekeepingAndStops(t *testing.T) {
 
 // A branch's replay is a side job: spending its attempts fails the job, never the investigation.
 func TestWorkerFinalFailureOfASideJobLeavesTheInvestigation(t *testing.T) {
+	for _, jobType := range []string{queue.JobBranch, queue.JobBisect} {
+		t.Run(jobType, func(t *testing.T) { finalSideFailure(t, jobType) })
+	}
+}
+
+func finalSideFailure(t *testing.T, jobType string) {
 	pool, stageJob := seed(t, "ANALYZING", 1)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `UPDATE jobs SET status = 'COMPLETED' WHERE id = $1`, stageJob); err != nil {
 		t.Fatal(err)
 	}
-	job, err := queue.Enqueue(ctx, pool, queue.NewJob{InvestigationID: "inv_1", Type: queue.JobBranch, IdempotencyKey: "side", MaxAttempts: 1})
+	job, err := queue.Enqueue(ctx, pool, queue.NewJob{InvestigationID: "inv_1", Type: jobType, IdempotencyKey: "side", MaxAttempts: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := newWorker(pool, nil)
-	w.Handlers = map[string]worker.Handler{queue.JobBranch: func(context.Context, *queue.Lease) (worker.Result, error) {
+	w.Handlers = map[string]worker.Handler{jobType: func(context.Context, *queue.Lease) (worker.Result, error) {
 		return worker.Result{}, errors.New("docker: daemon unavailable")
 	}}
 	if did, err := w.RunOnce(ctx); !did || err == nil {
