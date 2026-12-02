@@ -60,7 +60,7 @@ func (s *Server) GetResults(ctx context.Context, req gen.GetResultsRequestObject
 		r.outcome, r.resource_usage, m.content->'database'->>'fixture_digest', rr.outcome_class, rr.reproduction_status
 		FROM sandbox_runs r JOIN replay_manifests m ON m.id = r.manifest_id
 		LEFT JOIN LATERAL (SELECT outcome_class, reproduction_status FROM replay_results WHERE sandbox_run_id = r.id ORDER BY created_at DESC LIMIT 1) rr ON true
-		WHERE m.investigation_id = $1 ORDER BY r.created_at, r.id`, req.InvestigationId)
+		WHERE m.investigation_id = $1 AND r.run_type <> 'BRANCH' ORDER BY r.created_at, r.id`, req.InvestigationId)
 	if err != nil {
 		return nil, fmt.Errorf("results: %w", err)
 	}

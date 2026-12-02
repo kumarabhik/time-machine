@@ -191,3 +191,24 @@ func TestBranchesAccessAndAudit(t *testing.T) {
 		t.Errorf("audit rows for CreateBranch = %d, want 1", audit())
 	}
 }
+
+// Branch runs are served with the branch, not as one of the trial's timelines: /results keeps to
+// the run types of the contract.
+func TestResultsLeaveOutBranchRuns(t *testing.T) {
+	ts, inc := demoAPI(t, guestDefaults())
+	id := readyInvestigation(t, ts, inc)
+	pool := poolFor(t, ts)
+	for _, s := range []string{
+		`INSERT INTO sandbox_runs (id, manifest_id, run_type, status, outcome) VALUES ('run_base', 'man_b', 'BASELINE', 'COMPLETED', '{}')`,
+		`INSERT INTO sandbox_runs (id, manifest_id, run_type, status, outcome) VALUES ('run_branch', 'man_b', 'BRANCH', 'COMPLETED', '{}')`,
+	} {
+		if _, err := pool.Exec(context.Background(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := call(t, ts, http.MethodGet, "/api/v1/investigations/"+id+"/results", adminToken, nil)
+	runs, _ := r.body["runs"].([]any)
+	if r.status != 200 || len(runs) != 1 || runs[0].(map[string]any)["run_type"] != "BASELINE" {
+		t.Fatalf("results = %d %v", r.status, r.body)
+	}
+}

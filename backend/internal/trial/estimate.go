@@ -46,7 +46,7 @@ func (d *Deps) attemptEstimate(ctx context.Context, e *env) (est time.Duration, 
 
 	var medianMS *float64
 	if err := d.cfg.Pool.QueryRow(ctx, `SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY (sr.outcome->>'duration_ms')::float8) FROM sandbox_runs sr
-		JOIN replay_manifests rm ON rm.id = sr.manifest_id WHERE rm.investigation_id = $1 AND `+fmt.Sprintf(validMS, "sr.outcome->'duration_ms'"), e.id).Scan(&medianMS); err != nil {
+		JOIN replay_manifests rm ON rm.id = sr.manifest_id WHERE rm.investigation_id = $1 AND sr.run_type <> 'BRANCH' AND `+fmt.Sprintf(validMS, "sr.outcome->'duration_ms'"), e.id).Scan(&medianMS); err != nil {
 		return 0, "", false, fmt.Errorf("trial: median measured run: %w", err)
 	}
 	if medianMS == nil {

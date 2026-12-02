@@ -1,6 +1,9 @@
 package trial
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // ERR-063 (DEC-069): one cold run must not decide the first attempt's estimate. These are the five
 // runs of inv_d48bd958e321a9ef, a G3 run refused on a warm stack: a 29.9 s baseline (cold) and four
@@ -40,4 +43,21 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// A branching timeline's replay (P2-01) is not a measure of one attempt: five quick branches must
+// not pull the median down and let an attempt start that cannot finish.
+func TestEstimate_BranchRunsDoNotMoveTheMedian(t *testing.T) {
+	fx := newFixture(t)
+	for i, ms := range []int{20_000, 20_000, 20_000} {
+		fx.measuredRun("run_"+string(rune('a'+i)), ms)
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := fx.pool.Exec(context.Background(), `INSERT INTO sandbox_runs (id, manifest_id, generation, run_type, status, worker_id, fencing_token, outcome, completed_at)
+			VALUES ($1, 'man_1', 1, 'BRANCH', 'COMPLETED', 'w1', 1, jsonb_build_object('duration_ms', 1000), now())`, "run_branch_"+string(rune('a'+i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fx.mustStage(StageDefense)
+	fx.wantEstimateStop(t) // median 20 s: 21 x 20 s + 60 s > 470 s; with the branches it would be 1 s and start
 }
