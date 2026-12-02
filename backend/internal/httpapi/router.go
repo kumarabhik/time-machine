@@ -15,6 +15,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/jackc/pgx/v5/pgxpool"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 
 	"timemachine/backend/internal/api/gen"
@@ -64,7 +65,13 @@ func NewRouter(srv gen.StrictServerInterface, resolver *auth.Resolver, log *slog
 		Prefix:                BasePath,
 	})
 
-	strict := gen.NewStrictHandlerWithOptions(srv, []gen.StrictMiddlewareFunc{requirePermission}, gen.StrictHTTPServerOptions{
+	// Middlewares wrap outside-in in reverse order: the permission check runs first, so a refused
+	// call is never audited (P2-21).
+	var pool *pgxpool.Pool
+	if s, ok := srv.(*Server); ok && s.Investigations != nil {
+		pool = s.Investigations.Pool
+	}
+	strict := gen.NewStrictHandlerWithOptions(srv, []gen.StrictMiddlewareFunc{auditMiddleware(pool, log), requirePermission}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeDecodeError(w, r, err)
 		},

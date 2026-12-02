@@ -55,8 +55,8 @@
   1. **Permission check first (unblocks Claude Code):** done (`auth.Can`, see the commit after `b3020ce`). `auth.Permission` names from §18.2 (`view`, `start_investigation`, `review_patch`, `create_pr`, `configure`), `auth.Role` (viewer, developer, admin), `auth.Can(Principal, Permission)`; `create_pr` needs the explicit grant; guests keep DEC-063 (view, start in replay). The role comes from `users.role` until step 2.
   2. Migration 0006: done. `organizations`, `memberships (organization_id, user_id, role, can_create_pr)`, `projects.organization_id` (the demo project in a default organization); the principal's role comes from its membership in the project's organization.
   3. Every endpoint checked: done. `httpapi.operationPermissions` maps all 24 operations to a §18.2 permission (health and ingest need none); an unlisted operation is refused for everyone, and a test fails when a new operation has no entry. 403 `FORBIDDEN`.
-  4. Tenant isolation: a second organization's user gets 404 for the first one's incidents, investigations and artifacts (§18.1 cross-tenant access).
-  5. Audit events (§18.2): investigation starts, cancels, context, sensitive reads (manifest, certificate, export), PR approvals.
+  4. Tenant isolation: done (`TestAnotherOrganizationSeesNothing`): an admin of another organization gets an empty incident list and 404 for every read, the stream, cancel and start; project scoping already held, the test pins it. `/branches` joins the test when P2-01 builds it.
+  5. Audit events: done. One `audit_events` row per successful start, cancel, context, demo reset and sensitive read (manifest, report, certificate, export); refusals leave none; an unauditable sensitive read is refused. PR approvals are Claude Code's CB1 (audit through the same table).
   6. Contract: `GET /me` (role and permissions), admin-only membership management. Full suites, deploy checks, `g3_demo.sh 3`.
 - **Waiting on the user:** OK to remove this project's 16 leftover containers and 2 networks (ERR-061)? J10 golden case: keep as is?
 - [ ] **Claude Code follow-up:** reword the README line on which runs' recordings drive the demo (Detective from RES-085).
