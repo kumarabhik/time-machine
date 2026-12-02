@@ -57,7 +57,7 @@
   3. Every endpoint checked: done. `httpapi.operationPermissions` maps all 24 operations to a §18.2 permission (health and ingest need none); an unlisted operation is refused for everyone, and a test fails when a new operation has no entry. 403 `FORBIDDEN`.
   4. Tenant isolation: done (`TestAnotherOrganizationSeesNothing`): an admin of another organization gets an empty incident list and 404 for every read, the stream, cancel and start; project scoping already held, the test pins it. `/branches` joins the test when P2-01 builds it.
   5. Audit events: done. One `audit_events` row per successful start, cancel, context, demo reset and sensitive read (manifest, report, certificate, export); refusals leave none; an unauditable sensitive read is refused. PR approvals are Claude Code's CB1 (audit through the same table).
-  6. Contract: `GET /me` (role and permissions), admin-only membership management. Full suites, deploy checks, `g3_demo.sh 3`.
+  6. Contract and code done (commit after `3df0c9f`): `GET /me`, `/organizations/{id}/members` list, PUT, DELETE (configure), 409 LAST_ADMIN, concurrency-safe. **Left:** rebuild the stack and run `g3_demo.sh 3` after Claude Code's clean run on `tm-fresh` finishes (an image build now would load the machine during its timed runs, ERR-063), then RES, tick P2-21.
 - **Waiting on the user:** OK to remove this project's 16 leftover containers and 2 networks (ERR-061)? J10 golden case: keep as is?
 - [ ] **Claude Code follow-up:** reword the README line on which runs' recordings drive the demo (Detective from RES-085).
 - [ ] **Bonus (DEC-057) starts only when v1 is complete on Kiro's and Codex's side** (user, 2026-12-01). Claude Code is back on the morning of Dec 1.
