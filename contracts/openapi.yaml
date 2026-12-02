@@ -22,6 +22,7 @@ tags:
   - name: investigations
   - name: trial
   - name: demo
+  - name: access
 
 paths:
   /healthz:
@@ -458,6 +459,70 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /me:
+    get:
+      tags: [access]
+      operationId: getMe
+      summary: The caller's organization, role and permissions (§18.2, P2-21)
+      responses:
+        "200":
+          description: Who the caller is
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+
+  /organizations/{organizationId}/members:
+    get:
+      tags: [access]
+      operationId: listMembers
+      summary: Members of the caller's organization (needs configure)
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+      responses:
+        "200":
+          description: Every member, by user ID
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemberList" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /organizations/{organizationId}/members/{userId}:
+    put:
+      tags: [access]
+      operationId: setMember
+      summary: Add an existing user to the organization or change its role and PR grant (needs configure)
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberUpdate" }
+      responses:
+        "200":
+          description: The membership as stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Member" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [access]
+      operationId: removeMember
+      summary: Remove a member (needs configure). The last admin cannot be removed or demoted.
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Removed
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /demo/status:
     get:
       tags: [demo]
@@ -509,6 +574,16 @@ components:
       in: path
       required: true
       schema: { type: string }
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 64 }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 64 }
 
   responses:
     BadRequest:
@@ -562,6 +637,49 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    Me:
+      type: object
+      additionalProperties: false
+      required: [token_kind, project_id, organization_id, permissions, can_create_pr]
+      properties:
+        user_id: { type: string }
+        token_kind: { type: string, enum: [user, guest] }
+        project_id: { type: string }
+        organization_id: { type: string }
+        role: { type: string, enum: [viewer, developer, admin], description: "Absent for a guest or a user with no membership" }
+        can_create_pr: { type: boolean }
+        permissions:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [view, start_investigation, review_patch, create_pr, configure] }
+
+    MemberUpdate:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: { type: string, enum: [viewer, developer, admin] }
+        can_create_pr: { type: boolean, default: false }
+
+    Member:
+      type: object
+      additionalProperties: false
+      required: [user_id, email, name, role, can_create_pr]
+      properties:
+        user_id: { type: string }
+        email: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [viewer, developer, admin] }
+        can_create_pr: { type: boolean }
+
+    MemberList:
+      type: object
+      additionalProperties: false
+      required: [organization_id, items]
+      properties:
+        organization_id: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/Member" } }
+
     CreateBranchRequest:
       type: object
       additionalProperties: false

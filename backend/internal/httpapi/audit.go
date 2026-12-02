@@ -62,6 +62,14 @@ func auditOf(operationID string, request, response any) (auditEntry, bool) {
 		if _, ok := response.(resetDemoSession204); ok {
 			return auditEntry{"demo_session", "", ""}, true
 		}
+	case "SetMember":
+		if _, ok := response.(gen.SetMember200JSONResponse); ok {
+			return auditEntry{"membership", request.(gen.SetMemberRequestObject).UserId, ""}, true
+		}
+	case "RemoveMember":
+		if _, ok := response.(gen.RemoveMember204Response); ok {
+			return auditEntry{"membership", request.(gen.RemoveMemberRequestObject).UserId, ""}, true
+		}
 	}
 	return auditEntry{}, false
 }

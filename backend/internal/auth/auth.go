@@ -25,8 +25,10 @@ const (
 type Principal struct {
 	TokenID   string
 	ProjectID string
-	UserID    string // empty for ingest tokens
-	Kind      string
+	// OrganizationID owns ProjectID; it is the tenant boundary (P2-21).
+	OrganizationID string
+	UserID         string // empty for ingest tokens
+	Kind           string
 	// Role and CanCreatePR decide what the caller may do (Can, design §18.2, P2-21).
 	Role        Role
 	CanCreatePR bool
@@ -67,10 +69,10 @@ func (r *Resolver) Resolve(ctx context.Context, token string) (Principal, error)
 	var canPR *bool
 	// The role is the user's membership in the organization that owns the token's project
 	// (P2-21). No membership there: no role (fail closed).
-	err := r.Pool.QueryRow(ctx, `SELECT t.id, t.project_id, t.user_id, t.kind, m.role, m.can_create_pr FROM api_tokens t
+	err := r.Pool.QueryRow(ctx, `SELECT t.id, t.project_id, pr.organization_id, t.user_id, t.kind, m.role, m.can_create_pr FROM api_tokens t
 		JOIN projects pr ON pr.id = t.project_id
 		LEFT JOIN memberships m ON m.organization_id = pr.organization_id AND m.user_id = t.user_id
-		WHERE t.token_hash = $1 AND t.revoked_at IS NULL`, HashToken(token)).Scan(&p.TokenID, &p.ProjectID, &user, &p.Kind, &role, &canPR)
+		WHERE t.token_hash = $1 AND t.revoked_at IS NULL`, HashToken(token)).Scan(&p.TokenID, &p.ProjectID, &p.OrganizationID, &user, &p.Kind, &role, &canPR)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrUnknownToken
 	}

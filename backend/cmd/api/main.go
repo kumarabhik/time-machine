@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/demo"
@@ -123,6 +124,7 @@ func run(log *slog.Logger) error {
 		Regs:     regs,
 		// Guest demo policy (DEC-063); guests are refused unless TM_DEMO_GUEST_MODE=true.
 		Demo:         &demo.Service{Pool: pool, Config: demoCfg},
+		Access:       &access.Service{Pool: pool},
 		CookieSecure: cookieSecure,
 	}
 	handler, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)

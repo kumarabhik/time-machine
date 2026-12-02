@@ -33,6 +33,11 @@ var operationPermissions = map[string]auth.Permission{
 	// "Start investigation / request experiment" (§18.2): starting, steering and stopping one.
 	"StartInvestigation": auth.PermStartInvestigation, "SubmitContext": auth.PermStartInvestigation,
 	"CancelInvestigation": auth.PermStartInvestigation, "CreateBranch": auth.PermStartInvestigation,
+
+	// Who am I: any authenticated user or guest; the contract's security scheme keeps ingest out.
+	"GetMe": permNone,
+	// "Configure integration and retention" (§18.2): the organization's members.
+	"ListMembers": auth.PermConfigure, "SetMember": auth.PermConfigure, "RemoveMember": auth.PermConfigure,
 }
 
 // OperationPermissions returns a copy of the table (tests).

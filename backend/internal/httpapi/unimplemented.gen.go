@@ -100,6 +100,22 @@ func (unimplemented) GetTrial(context.Context, gen.GetTrialRequestObject) (gen.G
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetMe(context.Context, gen.GetMeRequestObject) (gen.GetMeResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) ListMembers(context.Context, gen.ListMembersRequestObject) (gen.ListMembersResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) RemoveMember(context.Context, gen.RemoveMemberRequestObject) (gen.RemoveMemberResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) SetMember(context.Context, gen.SetMemberRequestObject) (gen.SetMemberResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) ListIncidents(context.Context, gen.ListIncidentsRequestObject) (gen.ListIncidentsResponseObject, error) {
 	return nil, ErrNotImplemented
 }

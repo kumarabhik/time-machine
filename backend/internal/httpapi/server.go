@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/api/gen"
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/demo"
@@ -41,6 +42,8 @@ type Server struct {
 	AfterEventRead func()
 	// Demo applies the guest demo policy (DEC-063). Nil: no demo, and guest tokens are refused.
 	Demo *demo.Service
+	// Access manages organization memberships (P2-21).
+	Access *access.Service
 	// CookieSecure marks the demo session cookie Secure; set it when the API is served over TLS.
 	CookieSecure bool
 }

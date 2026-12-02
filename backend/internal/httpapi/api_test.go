@@ -18,6 +18,7 @@ import (
 
 	tmsdk "timemachine/sdk"
 
+	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/deployment"
@@ -76,6 +77,7 @@ func newAPIWith(t *testing.T, configure func(*httpapi.Server)) *httptest.Server 
 			Redactor: telemetry.PseudonymRedactor{Key: []byte("test-key")},
 		},
 		LLMMode:  "replay",
+		Access:   &access.Service{Pool: pool},
 		RepoRoot: root, Regs: regs,
 		EventPoll: 20 * time.Millisecond, Heartbeat: 150 * time.Millisecond, StreamMax: 5 * time.Second,
 	}

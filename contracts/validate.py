@@ -482,5 +482,20 @@ for name, doc in [
 ]:
     check(name, lambda doc=doc: assert_invalid(create_branch, doc))
 
+# ---------- Access control (P2-21): closed shapes ----------
+member_update = schemas["MemberUpdate"]
+check("MemberUpdate developer with the PR grant validates", lambda: assert_valid(member_update, {"role": "developer", "can_create_pr": True}))
+for name, doc in [
+    ("MemberUpdate with an unknown role is rejected", {"role": "owner"}),
+    ("MemberUpdate without a role is rejected", {"can_create_pr": True}),
+    ("MemberUpdate with a string PR grant is rejected", {"role": "viewer", "can_create_pr": "yes"}),
+    ("MemberUpdate with an unknown field is rejected", {"role": "viewer", "organization_id": "org_x"}),
+]:
+    check(name, lambda doc=doc: assert_invalid(member_update, doc))
+me = schemas["Me"]
+check("Me for a guest without a role validates", lambda: assert_valid(me, {"token_kind": "guest", "project_id": "p", "organization_id": "o", "permissions": ["view", "start_investigation"], "can_create_pr": False}))
+check("Me with an unknown permission is rejected", lambda: assert_invalid(me, {"token_kind": "user", "project_id": "p", "organization_id": "o", "permissions": ["delete_everything"], "can_create_pr": False}))
+check("Me with a repeated permission is rejected", lambda: assert_invalid(me, {"token_kind": "user", "project_id": "p", "organization_id": "o", "permissions": ["view", "view"], "can_create_pr": False}))
+
 print(f"\n{passes} passed, {len(failures)} failed")
 sys.exit(1 if failures else 0)
