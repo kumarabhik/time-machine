@@ -18,6 +18,7 @@ import (
 	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/reprotrial"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/timeline"
 )
@@ -55,6 +56,8 @@ type Server struct {
 	Branches *branch.Service
 	// Bisects starts and reads Git bisects (P2-03). Nil: the endpoints answer 501.
 	Bisects *bisect.Service
+	// ReproductionTrials repeats the baseline replay (P2-08). Nil: the endpoints answer 501.
+	ReproductionTrials *reprotrial.Service
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

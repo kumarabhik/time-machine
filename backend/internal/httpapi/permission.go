@@ -48,6 +48,10 @@ var operationPermissions = map[string]auth.Permission{
 	// §18.2); reading it is viewing.
 	"StartBisect": auth.PermStartInvestigation,
 	"GetBisect":   auth.PermView,
+
+	// Reproduction trials (P2-08): repeating the baseline is requesting experiments (§18.2).
+	"StartReproductionTrial": auth.PermStartInvestigation,
+	"ListReproductionTrials": auth.PermView,
 }
 
 // OperationPermissions returns a copy of the table (tests).

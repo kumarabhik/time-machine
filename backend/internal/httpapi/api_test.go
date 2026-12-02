@@ -26,6 +26,7 @@ import (
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/reprotrial"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/testdb"
 	"timemachine/backend/internal/timeline"
@@ -77,10 +78,11 @@ func newAPIWith(t *testing.T, configure func(*httpapi.Server)) *httptest.Server 
 			Now: func() time.Time { return now }, PolicyVersion: "v3.1", LLMMode: "replay",
 			Redactor: telemetry.PseudonymRedactor{Key: []byte("test-key")},
 		},
-		LLMMode:  "replay",
-		Access:   &access.Service{Pool: pool},
-		Branches: &branch.Service{Pool: pool},
-		RepoRoot: root, Regs: regs,
+		LLMMode:            "replay",
+		Access:             &access.Service{Pool: pool},
+		Branches:           &branch.Service{Pool: pool},
+		ReproductionTrials: &reprotrial.Service{Pool: pool},
+		RepoRoot:           root, Regs: regs,
 		EventPoll: 20 * time.Millisecond, Heartbeat: 150 * time.Millisecond, StreamMax: 5 * time.Second,
 	}
 	if configure != nil {

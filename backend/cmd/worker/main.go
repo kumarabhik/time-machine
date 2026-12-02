@@ -25,6 +25,7 @@ import (
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/queue"
 	"timemachine/backend/internal/replayengine"
+	"timemachine/backend/internal/reprotrial"
 	"timemachine/backend/internal/sandbox"
 	"timemachine/backend/internal/stages"
 	"timemachine/backend/internal/trial"
@@ -162,6 +163,9 @@ func run(log *slog.Logger) error {
 	handlers[stages.JobTrial] = trialStages.Handler()
 	// Git bisect (Claude Code CB2, P2-03): one job per step, replayed as the J07 counterfactual is.
 	handlers[bisect.JobBisect] = (&bisect.Runner{Pool: pool, RepoRoot: root, Regs: regs, Replayer: bisect.EngineReplayer{Stages: deps}}).Handle
+	// Flaky-failure reproduction trials (P2-08): one job per run, replayed as the baseline is.
+	handlers[queue.JobReproTrial] = (&reprotrial.Runner{Pool: pool, Regs: regs,
+		Replayer: reprotrial.EngineReplay{Scenario: deps.Scenario, Engine: deps.Engine}}).Handle
 
 	id := env("TM_WORKER_ID", hostname())
 	concurrency, err := workerConcurrency(os.Getenv("TM_WORKER_CONCURRENCY"))

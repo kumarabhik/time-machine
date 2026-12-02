@@ -2627,6 +2627,16 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Groq's documented limits** (console.groq.com/docs/rate-limits, read 2026-11-30): `openai/gpt-oss-120b` 30 requests per minute, 1K per day, **8K tokens per minute**, 200K per day; the page says these are base limits and the account's real limits are on its limits page. Our account's limits are not known to Kiro (it cannot log in). A Defense prompt with the editable files plus a Prosecutor prompt with the contract, both within a minute, plausibly pass 8K tokens, which would explain the 429s.
 - **Proposed fixes:** (1) Codex: send non-strict directly for a role whose schema strict mode refused (or always non-strict, as C12 originally specified), and log Groq's error `code`/`type` string and the `x-ratelimit-*` numbers (no message text); (2) raise the worker's agent deadline from 60 s to 120 s so one rate-limit wait fits (the trial's own default is already 120 s; the 12-minute cap and rule 5 still bound the investigation); (3) the user checks the account's limits page, and decides whether a higher Groq tier is worth paying for.
 
+### ERR-065 - A guest could add branches to an investigation its session did not start (P2-01)
+- **Date / Day:** 2026-12-02 / calendar Day 8
+- **Area / Roadmap ID:** API / P2-01, L02 (DEC-063)
+- **Status:** FIXED
+- **Symptom:** while writing P2-08's guest test, `POST /investigations/{id}/branches` from a guest browser on an admin's investigation answered 202 and stored the branch (`reproduction_trials_test.go:182`: `guest POST /branches on the admin's investigation = 202`; `stored 0 trials and 1 branches`).
+- **Root cause:** `CreateBranch` checked the permission table (guests hold start_investigation) but not the guest demo's own-session rule, which `StartBisect` and cancel already apply (`guestMayAct`).
+- **Fix:** `CreateBranch` and the new `StartReproductionTrial` call `guestMayAct` first: 403 `NOT_YOUR_INVESTIGATION`, nothing stored. Reading stays allowed.
+- **Verification:** `TestGuestsActOnlyOnTheirOwnInvestigations` passes; with the guard removed it fails as above.
+- **Prevention:** every new write on an investigation goes through `guestMayAct`; the test covers both side-job endpoints.
+
 ### ERR-064 - Every isolation check left one created container behind (the refused-attach probe)
 - **Date / Day:** 2026-12-02 / calendar Day 8
 - **Area / Roadmap ID:** Deploy checks / L08, S06
