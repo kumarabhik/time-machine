@@ -482,6 +482,26 @@ for name, doc in [
 ]:
     check(name, lambda doc=doc: assert_invalid(create_branch, doc))
 
+# ---------- Reproduction trials (P2-08): bounded run count, closed shapes, k of n ----------
+start_trial = schemas["StartReproductionTrialRequest"]
+check("StartReproductionTrialRequest with 2 and with 10 runs validates", lambda: (assert_valid(start_trial, {"runs": 2}), assert_valid(start_trial, {"runs": 10})))
+check("StartReproductionTrialRequest without runs validates (default 5)", lambda: assert_valid(start_trial, {}))
+for name, doc in [
+    ("StartReproductionTrialRequest with 1 run is rejected", {"runs": 1}),
+    ("StartReproductionTrialRequest with 11 runs is rejected", {"runs": 11}),
+    ("StartReproductionTrialRequest with an unknown field is rejected", {"runs": 3, "commit_sha": "a" * 40}),
+]:
+    check(name, lambda doc=doc: assert_invalid(start_trial, doc))
+rate = schemas["ReproductionRate"]
+good_rate = {"reproduced": 0, "observed": 7, "lower": 0, "upper": 0.41, "confidence": 0.95, "method": "clopper-pearson"}
+check("ReproductionRate 0 of 7 validates", lambda: assert_valid(rate, good_rate))
+for name, doc in [
+    ("ReproductionRate with 0 observed runs is rejected (no rate without an observation)", {**good_rate, "observed": 0}),
+    ("ReproductionRate with an upper bound above 1 is rejected", {**good_rate, "upper": 1.2}),
+    ("ReproductionRate at 90% confidence is rejected", {**good_rate, "confidence": 0.9}),
+    ("ReproductionRate without its method is rejected", {k: v for k, v in good_rate.items() if k != "method"}),
+]:
+    check(name, lambda doc=doc: assert_invalid(rate, doc))
 # ---------- Access control (P2-21): closed shapes ----------
 member_update = schemas["MemberUpdate"]
 check("MemberUpdate developer with the PR grant validates", lambda: assert_valid(member_update, {"role": "developer", "can_create_pr": True}))
