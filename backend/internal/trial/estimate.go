@@ -17,7 +17,9 @@ import (
 // nothing has been measured yet or the investigation has no start time; the time cap still applies.
 //   - After a verify stage has run: its measured duration (the verdict event's verify_ms), which
 //     includes the image build, the slot starts and the quiet periods.
-//   - Before any: the longest run measured so far × the runs the attempt needs ÷ the sandboxes.
+//   - Before any: the median run measured so far × the runs the attempt needs ÷ the sandboxes.
+//     The median, not the longest, so one cold run (a first image build, a loaded daemon) does not
+//     decide it (ERR-063, DEC-069). An attempt that still runs long is stopped by the time cap.
 //
 // Both add the agent deadline. A stored value is a measurement only if it is a non-negative
 // integer number of milliseconds; anything else (a string, a fraction, a negative number from a
@@ -42,12 +44,12 @@ func (d *Deps) attemptEstimate(ctx context.Context, e *env) (est time.Duration, 
 		return 0, "", false, fmt.Errorf("trial: previous verify duration: %w", err)
 	}
 
-	var maxMS *float64
-	if err := d.cfg.Pool.QueryRow(ctx, `SELECT max((sr.outcome->>'duration_ms')::float8) FROM sandbox_runs sr
-		JOIN replay_manifests rm ON rm.id = sr.manifest_id WHERE rm.investigation_id = $1 AND `+fmt.Sprintf(validMS, "sr.outcome->'duration_ms'"), e.id).Scan(&maxMS); err != nil {
-		return 0, "", false, fmt.Errorf("trial: longest measured run: %w", err)
+	var medianMS *float64
+	if err := d.cfg.Pool.QueryRow(ctx, `SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY (sr.outcome->>'duration_ms')::float8) FROM sandbox_runs sr
+		JOIN replay_manifests rm ON rm.id = sr.manifest_id WHERE rm.investigation_id = $1 AND `+fmt.Sprintf(validMS, "sr.outcome->'duration_ms'"), e.id).Scan(&medianMS); err != nil {
+		return 0, "", false, fmt.Errorf("trial: median measured run: %w", err)
 	}
-	if maxMS == nil {
+	if medianMS == nil {
 		return 0, "", false, nil
 	}
 	in := d.loadInputs(e)
@@ -61,10 +63,10 @@ func (d *Deps) attemptEstimate(ctx context.Context, e *env) (est time.Duration, 
 	}
 	runs := (1 + in.protected.Len() + adversarial + in.holdout.Len()) * judge.RepeatsPerCase
 	perSandbox := (runs + d.cfg.Caps.Sandboxes - 1) / d.cfg.Caps.Sandboxes
-	longest := saturatingMS(*maxMS)
-	est = saturatingAdd(saturatingMS(float64(perSandbox)**maxMS), deadline)
-	return est, fmt.Sprintf("%d runs on %d sandboxes at the longest measured run of %s, plus the %s agent deadline",
-		runs, d.cfg.Caps.Sandboxes, longest, deadline), true, nil
+	median := saturatingMS(*medianMS)
+	est = saturatingAdd(saturatingMS(float64(perSandbox)**medianMS), deadline)
+	return est, fmt.Sprintf("%d runs on %d sandboxes at the median measured run of %s, plus the %s agent deadline",
+		runs, d.cfg.Caps.Sandboxes, median, deadline), true, nil
 }
 
 // saturatingMS turns milliseconds into a Duration, capped at the largest Duration.

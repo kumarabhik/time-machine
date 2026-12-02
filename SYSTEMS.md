@@ -2597,7 +2597,7 @@ These are the important decisions already made in design doc v3.0. They are the 
 ### ERR-063 - The first demo run after a rebuild, under load, was refused by the attempt estimate: one cold 60 s run made attempt 1 look like 32 minutes
 - **Date / Day:** 2026-12-01 / calendar Day 7 (session 11)
 - **Area / Roadmap ID:** S09 rule 5 (DEC-056) / G3, L05
-- **Status:** OPEN (workaround; changing the estimate rule needs a decision)
+- **Status:** FIXED (DEC-069: the median measured run; it recurred on a warm stack in the counted pass after the 2026-12-02 merges)
 - **Symptom:** right after the full backend suite (36 packages) and `docker compose up -d --build api worker`, `g3_demo.sh 1` failed: `inv_45bf211714312c2e` UNRESOLVED, `attempt 1 is estimated at 32m11s (60 runs on 2 sandboxes at the longest measured run of 1m0.37s, plus the 2m0s agent deadline), more than the 7m20s remaining`. Its reproduction took 77 s (about 6 s warm) and the experiments 3 min 23 s (about 45 s warm). The next run, minutes later, passed (`G3: 1 of 1`).
 - **Root cause:** DEC-056 estimates attempt 1 from the **longest** run this investigation measured. A cold Docker build cache and a loaded daemon make one run slow, and the estimate multiplies it by 30 (60 runs on 2 slots). This fails closed, as designed, but one outlier decides it.
 - **Not caused by P2-21:** the run never reached code that reads roles; access control is not enforced yet.
@@ -4052,6 +4052,15 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-069 - The first attempt's estimate uses the median measured run, not the longest (amends DEC-056)
+- **Date / Day:** 2026-12-02 / calendar Day 8
+- **Category:** Budget / S09 rule 5 (§35.2)
+- **Decided by:** Kiro (rule 5 is Kiro's call, DEC-056), because ERR-063 recurred on a warm stack
+- **Status:** ACCEPTED
+- **Context:** in the counted G3 pass after the P2-21, C38 and CB1 merges, run 1 was refused (`inv_d48bd958e321a9ef`): `attempt 1 is estimated at 16m56s (60 runs on 2 sandboxes at the longest measured run of 29.855s ...)`. Its runs: baseline 29.9 s, experiments 10.2, 10.6, 15.2 s, counterfactual 10.8 s; the other trials of the same pass had runs of 4 to 10 s. One slow run, multiplied by 30, decided the attempt.
+- **Decision:** before any verify stage, the estimate is the **median** of the investigation's valid measured runs × the runs the attempt needs ÷ the sandboxes, plus the agent deadline. Later attempts still use the previous verify stage's measured duration. The time cap still stops an attempt that runs long (UNRESOLVED, never a partial verdict), so the estimate stays an early refusal, not the guard.
+- **Tests:** `TestEstimate_TheFirstAttemptUsesTheMedianRunNotTheSlowest` (the five runs of the refused investigation now start) and `TestEstimate_TheMedianStillRefusesAnAttemptThatCannotFit`, both red first. `TestEstimate_ANegativeVerifyDurationIsNotUsed` now leaves 50 s instead of 70 s, because the fallback is lower with the median; it still fails if the negative value is used (checked by changing the code and back).
+- **Affects:** `backend/internal/trial/estimate.go`, ERR-063, DEC-056, G3, L05
 ### DEC-068 - Bonus work by whole feature areas, most important first: Kiro owns access control, Claude Code owns the GitHub integration (supersedes DEC-067's order)
 - **Date / Day:** 2026-12-01 / calendar Day 7
 - **Category:** Scope / process (DEC-054, DEC-057, DEC-067)

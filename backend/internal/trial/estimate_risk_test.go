@@ -74,8 +74,10 @@ func TestEstimate_ANegativeVerifyDurationIsNotUsed(t *testing.T) {
 		WHERE investigation_id = 'inv_1' AND event_type = 'verdict'`); err != nil {
 		t.Fatal(err)
 	}
-	// the fallback: 18 runs per sandbox × the longest run (1 s) + 60 s = 78 s, which must not fit
-	fx.setElapsed(480*time.Second - 70*time.Second)
+	// The fallback is at least the 60 s agent deadline (DEC-069: the median measured run, here 0 s
+	// from the fake runner, times the runs, plus the deadline), so 50 s left must not fit. If the
+	// negative value were used, the estimate would be negative and the attempt would start.
+	fx.setElapsed(480*time.Second - 50*time.Second)
 	fx.mustStage(StageDefense)
 	fx.wantEstimateStop(t)
 }
