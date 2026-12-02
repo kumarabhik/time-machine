@@ -4,12 +4,19 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-11-30 (session 11, after a laptop restart) · calendar Day 6 of 10 · Phase: v1 · Design **v3.2** (§35)
+**Last updated:** 2026-12-02 (end of session 11, handoff to session 12) · calendar Day 8 of 10 · Phase: bonus (P2), v1 complete · Design **v3.2** (§35)
 **Updated by:** Kiro (owns this file since DEC-050)
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
 ---
 
+## HANDOFF to session 12 (written 2026-12-02, end of session 11)
+
+Read this first, then Rule 0. State on `main` (all committed, nothing pushed):
+- **v1 complete** (user). Bonus split DEC-068: Kiro P2-21 done, P2-23 done, **P2-01 in progress** (contract `78fe41b` only; next: migration 0010, `internal/branch`, `branch` job stage, handlers, UI, test first). Claude Code: CB1 merged; **CB2 (P2-03 bisect) in progress on `feat/claude-bonus`, not committed yet**, it will report with its full suite and a 3-run demo on its own `tm-fresh` stack (do not load Docker on the main stack while that runs, ERR-063). Then CB3 (P2-05 jury). Codex: idle by the user's choice.
+- **First task of session 12: P2-02.** The user copied the MCP entry into `.kiro/settings/mcp.json` (server `time-machine`, `node mcp/dist/src/index.js`, token from `${TM_API_TOKEN}`). Kiro may not write `.kiro/settings/` (permission rule): never work around it. Steps: call the `time-machine` MCP tool `list_incidents` (read only) from Kiro; if it answers, add a dated KIRO_LOG entry ("MCP server used from Kiro", tool, result), a RES in SYSTEMS.md, tick P2-02 in ROADMAP. If the server is not loaded or the token is missing, say exactly what is missing and stop; do not start investigations through MCP without the user asking.
+- **Open questions for the user:** J10 golden case (design says GUILTY, the test asserts UNPROVEN for its second subtest): keep as is?
+- **Run rules learned this session:** warm the stack before timed demos; never run two test scripts against one stack (CC-ERR-003); `g3_demo.sh 3` after every merge; check `docker ps` and running `bash` processes before starting a stack.
 ## Now
 
 **Session 10 (2026-11-28, after a compaction), Kiro on main:**

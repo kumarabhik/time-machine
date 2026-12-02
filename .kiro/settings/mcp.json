@@ -3,6 +3,15 @@
     "context7": {
       "command": "npx",
       "args": ["-y", "@upstash/context7-mcp"]
+    },
+    "time-machine": {
+      "command": "node",
+      "args": ["mcp/dist/src/index.js"],
+      "env": {
+        "TM_API_BASE_URL": "http://127.0.0.1:18080/api/v1",
+        "TM_PROJECT_ID": "prj_demo",
+        "TM_API_TOKEN": "${TM_API_TOKEN}"
+      }
     }
   }
 }
