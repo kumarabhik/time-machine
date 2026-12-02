@@ -460,6 +460,47 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /investigations/{investigationId}/bisect:
+    get:
+      tags: [investigations]
+      operationId: getBisect
+      summary: The investigation's newest Git bisect, its steps so far and its result (§24.1, P2-03)
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: The bisect, RUNNING or finished
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bisect" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [investigations]
+      operationId: startBisect
+      summary: >-
+        Find the first commit where the incident fails (§24.1, P2-03): replay the pinned scenario on
+        first-parent commits between a good commit and the failing one, by binary search. Only for a
+        finished investigation whose baseline MATCHED. One bisect per investigation; only a FAILED one
+        (infrastructure) may be started again.
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartBisectRequest" }
+      responses:
+        "202":
+          description: Bisect queued; its first step verifies the good commit
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bisect" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
   /me:
     get:
       tags: [access]
@@ -830,6 +871,75 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Branch" } }
+
+    StartBisectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        good_commit:
+          type: string
+          pattern: "^[0-9a-f]{40}$"
+          description: "A commit on the failing commit's first-parent history, older than it. Default: the previous commit when the J07 counterfactual found that it passes"
+        repeats:
+          type: integer
+          minimum: 1
+          maximum: 3
+          default: 2
+          description: "Replays per tested commit, each on a fresh sandbox and database clone; outcomes that disagree make the commit FLAKY"
+
+    Bisect:
+      type: object
+      additionalProperties: false
+      required: [bisect_id, investigation_id, status, good_commit, bad_commit, range_size, repeats, steps, candidates, assumptions, created_at]
+      properties:
+        bisect_id: { type: string }
+        investigation_id: { type: string }
+        status:
+          type: string
+          enum: [RUNNING, FOUND, INCONCLUSIVE, FAILED]
+          description: "FOUND names the boundary pair; INCONCLUSIVE lists the commits that may be the first failing one; FAILED is an infrastructure failure"
+        good_commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+        bad_commit: { type: string, pattern: "^[0-9a-f]{40}$", description: "The incident's commit, whose baseline MATCHED" }
+        range_size: { type: integer, minimum: 2, maximum: 256, description: "First-parent commits from good to bad, both included" }
+        repeats: { type: integer, minimum: 1, maximum: 3 }
+        last_good_commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+        first_bad_commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+        candidates:
+          type: array
+          items: { type: string, pattern: "^[0-9a-f]{40}$" }
+          description: "When INCONCLUSIVE: every commit that may be the first failing one, oldest first. Empty otherwise"
+        reason: { type: string }
+        steps: { type: array, items: { $ref: "#/components/schemas/BisectStep" } }
+        assumptions: { type: array, items: { type: string } }
+        evidence_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$", description: "Digest of the finished result (steps, boundary, assumptions)" }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+
+    BisectStep:
+      type: object
+      additionalProperties: false
+      required: [step, commit_sha, position, outcome, reason, runs]
+      properties:
+        step: { type: integer, minimum: 1 }
+        commit_sha: { type: string, pattern: "^[0-9a-f]{40}$" }
+        position: { type: integer, minimum: 0, description: "Index in the range: 0 is the good commit" }
+        outcome:
+          type: string
+          enum: [PASS, FAIL, OTHER_FAILURE, INCOMPATIBLE, FLAKY]
+          description: "FAIL: the incident's strict signature with only the commit swapped. OTHER_FAILURE, INCOMPATIBLE (does not build, or its migrations differ) and FLAKY (repeats disagree) are skipped, never guessed"
+        reason: { type: string }
+        runs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [outcome_class, reproduction_status, signature_hash]
+            properties:
+              outcome_class: { type: string }
+              reproduction_status: { type: string, enum: [MATCHED, MISMATCHED, AMBIGUOUS, NOT_ATTEMPTED] }
+              signature_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        evidence_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        created_at: { type: string, format: date-time }
 
     DemoStatus:
       type: object

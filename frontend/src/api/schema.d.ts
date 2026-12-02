@@ -348,6 +348,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/investigations/{investigationId}/bisect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The investigation's newest Git bisect, its steps so far and its result (§24.1, P2-03) */
+        get: operations["getBisect"];
+        put?: never;
+        /** Find the first commit where the incident fails (§24.1, P2-03): replay the pinned scenario on first-parent commits between a good commit and the failing one, by binary search. Only for a finished investigation whose baseline MATCHED. One bisect per investigation; only a FAILED one (infrastructure) may be started again. */
+        post: operations["startBisect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -559,6 +577,64 @@ export interface components {
         };
         BranchList: {
             items: components["schemas"]["Branch"][];
+        };
+        StartBisectRequest: {
+            /** @description A commit on the failing commit's first-parent history, older than it. Default: the previous commit when the J07 counterfactual found that it passes */
+            good_commit?: string;
+            /**
+             * @description Replays per tested commit, each on a fresh sandbox and database clone; outcomes that disagree make the commit FLAKY
+             * @default 2
+             */
+            repeats: number;
+        };
+        Bisect: {
+            bisect_id: string;
+            investigation_id: string;
+            /**
+             * @description FOUND names the boundary pair; INCONCLUSIVE lists the commits that may be the first failing one; FAILED is an infrastructure failure
+             * @enum {string}
+             */
+            status: "RUNNING" | "FOUND" | "INCONCLUSIVE" | "FAILED";
+            good_commit: string;
+            /** @description The incident's commit, whose baseline MATCHED */
+            bad_commit: string;
+            /** @description First-parent commits from good to bad, both included */
+            range_size: number;
+            repeats: number;
+            last_good_commit?: string;
+            first_bad_commit?: string;
+            /** @description When INCONCLUSIVE: every commit that may be the first failing one, oldest first. Empty otherwise */
+            candidates: string[];
+            reason?: string;
+            steps: components["schemas"]["BisectStep"][];
+            assumptions: string[];
+            /** @description Digest of the finished result (steps, boundary, assumptions) */
+            evidence_hash?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+        };
+        BisectStep: {
+            step: number;
+            commit_sha: string;
+            /** @description Index in the range: 0 is the good commit */
+            position: number;
+            /**
+             * @description FAIL: the incident's strict signature with only the commit swapped. OTHER_FAILURE, INCOMPATIBLE (does not build, or its migrations differ) and FLAKY (repeats disagree) are skipped, never guessed
+             * @enum {string}
+             */
+            outcome: "PASS" | "FAIL" | "OTHER_FAILURE" | "INCOMPATIBLE" | "FLAKY";
+            reason: string;
+            runs: {
+                outcome_class: string;
+                /** @enum {string} */
+                reproduction_status: "MATCHED" | "MISMATCHED" | "AMBIGUOUS" | "NOT_ATTEMPTED";
+                signature_hash: string;
+            }[];
+            evidence_hash?: string;
+            /** Format: date-time */
+            created_at?: string;
         };
         DemoStatus: {
             /** @enum {string} */
@@ -1771,6 +1847,60 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getBisect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bisect, RUNNING or finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bisect"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startBisect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartBisectRequest"];
+            };
+        };
+        responses: {
+            /** @description Bisect queued; its first step verifies the good commit */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bisect"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     getMe: {

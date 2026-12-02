@@ -48,6 +48,14 @@ func (unimplemented) GetInvestigation(context.Context, gen.GetInvestigationReque
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetBisect(context.Context, gen.GetBisectRequestObject) (gen.GetBisectResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) StartBisect(context.Context, gen.StartBisectRequestObject) (gen.StartBisectResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) ListBranches(context.Context, gen.ListBranchesRequestObject) (gen.ListBranchesResponseObject, error) {
 	return nil, ErrNotImplemented
 }

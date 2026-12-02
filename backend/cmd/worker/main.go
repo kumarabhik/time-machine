@@ -19,6 +19,7 @@ import (
 	"timemachine/backend/internal/agentclient"
 	"timemachine/backend/internal/agentkey"
 	"timemachine/backend/internal/artifact"
+	"timemachine/backend/internal/bisect"
 	"timemachine/backend/internal/caserun"
 	"timemachine/backend/internal/inspector"
 	"timemachine/backend/internal/project"
@@ -159,6 +160,8 @@ func run(log *slog.Logger) error {
 	deps.TrialInstalled = true
 	handlers := deps.Handlers()
 	handlers[stages.JobTrial] = trialStages.Handler()
+	// Git bisect (Claude Code CB2, P2-03): one job per step, replayed as the J07 counterfactual is.
+	handlers[bisect.JobBisect] = (&bisect.Runner{Pool: pool, RepoRoot: root, Regs: regs, Replayer: bisect.EngineReplayer{Stages: deps}}).Handle
 
 	id := env("TM_WORKER_ID", hostname())
 	concurrency, err := workerConcurrency(os.Getenv("TM_WORKER_CONCURRENCY"))

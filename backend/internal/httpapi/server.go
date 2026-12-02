@@ -11,6 +11,7 @@ import (
 	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/api/gen"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/bisect"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/github"
@@ -49,6 +50,8 @@ type Server struct {
 	CookieSecure bool
 	// PullRequests builds human-approved pull requests (P2-04). Nil: the endpoint answers 501.
 	PullRequests *github.PullRequests
+	// Bisects starts and reads Git bisects (P2-03). Nil: the endpoints answer 501.
+	Bisects *bisect.Service
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)
