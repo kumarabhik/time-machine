@@ -419,6 +419,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/investigations/{investigationId}/ledger/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recompute the hash chain of the investigation's evidence ledger and compare it with the external anchor (A33.17, P2-28). Fails closed: a gap, a reorder, an edited row or an anchor that does not match is BROKEN. Rows written before the chain existed are reported as legacy, never rewritten. */
+        get: operations["verifyLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/investigations/{investigationId}/ledger/anchor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write the ledger's current head hash to an append-only file outside the database (A33.17, P2-28), so a later rewrite of the whole chain in the database is detected. Needs configure. Refused when the chain does not verify. */
+        post: operations["anchorLedger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -1307,6 +1341,56 @@ export interface components {
             result: "PASS" | "FAIL" | "MISSING" | "ERROR" | "INFO";
             /** Format: date-time */
             created_at: string;
+        };
+        LedgerAnchor: {
+            investigation_id: string;
+            /**
+             * @description The last chained entry the anchor covers
+             * @example E021
+             */
+            head_key: string;
+            /** @example sha256:0000000000000000000000000000000000000000000000000000000000000000 */
+            head_hash: string;
+            /** @description Entries in the ledger when the anchor was written */
+            entries: number;
+            /** Format: date-time */
+            anchored_at: string;
+            /** @description The anchor file, relative to the anchor folder; it lives outside the database */
+            location: string;
+        };
+        LedgerVerification: {
+            investigation_id: string;
+            /**
+             * @description VALID: every entry is chained and the chain recomputes. VALID_WITH_LEGACY_PREFIX: the first entries were written before the chain existed (not hashed, never rewritten); the chain starts at the first hashed entry and is bound to them. LEGACY_UNCHAINED: all entries predate the chain (nothing can be proven). EMPTY: no entries. BROKEN: a gap, reorder, edit or anchor mismatch.
+             * @enum {string}
+             */
+            status: "VALID" | "VALID_WITH_LEGACY_PREFIX" | "LEGACY_UNCHAINED" | "EMPTY" | "BROKEN";
+            entries: number;
+            chained: number;
+            /** @description Entries written before the chain existed */
+            legacy: number;
+            /** @description The last entry; absent when empty */
+            head_key?: string;
+            /** @description The last chained entry's hash; absent when nothing is chained */
+            head_hash?: string;
+            /** @description The first entry that does not verify; present only when BROKEN */
+            failure?: {
+                entry_key: string;
+                reason: string;
+            };
+            anchor: {
+                /**
+                 * @description ERROR (an unreadable or malformed anchor file) is never treated as anchored
+                 * @enum {string}
+                 */
+                status: "NOT_ANCHORED" | "ANCHORED" | "MISMATCH" | "ERROR";
+                head_key?: string;
+                head_hash?: string;
+                /** Format: date-time */
+                anchored_at?: string;
+                detail?: string;
+            };
+            assumptions: string[];
         };
         ExportBundle: {
             /** @enum {string} */
@@ -2238,6 +2322,54 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    verifyLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The verification result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerVerification"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    anchorLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The anchor that was written */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerAnchor"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getMe: {
