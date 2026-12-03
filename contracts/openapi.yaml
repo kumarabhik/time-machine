@@ -165,6 +165,90 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /projects/{projectId}/dependency-graph:
+    get:
+      tags: [incidents]
+      operationId: getDependencyGraph
+      summary: >-
+        The project's services, their routes and declared dependencies, with the outbound calls the
+        trusted mock recorder counted in stored sandbox runs (FR17, P2-12). Production traffic is not
+        observed; an operation that was called but is not declared is shown, never hidden.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: The dependency graph
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DependencyGraph" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{projectId}/traces:
+    get:
+      tags: [incidents]
+      operationId: listTraces
+      summary: >-
+        The project's most recent traces: stored events grouped by W3C trace ID, with the services
+        and incidents each trace touches (P2-16, §6.1). Newest last event first.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Recent traces
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TraceList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /projects/{projectId}/traces/{traceId}:
+    get:
+      tags: [incidents]
+      operationId: getTrace
+      summary: >-
+        Every stored event of one trace, across the project's services, with the incidents they
+        belong to (P2-16). Ordered by the producers' reported time; span links are not stored, so
+        the order is not a call tree.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - name: traceId
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+      responses:
+        "200":
+          description: The trace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trace" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{projectId}/auto-investigation:
+    get:
+      tags: [incidents]
+      operationId: getAutoInvestigation
+      summary: >-
+        Whether automatic investigation of fresh incidents is on, its mode and quota, and how many it
+        started in the organization in the last hour (FR19, P2-14). Read-only; it is switched on and
+        configured on the server (TM_AUTO_INVESTIGATE), never through the API.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: The automatic investigation status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutoInvestigationStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /incidents/{incidentId}:
     get:
       tags: [incidents]
@@ -1242,6 +1326,104 @@ components:
         max: { type: number, minimum: 0 }
         p95: { type: number, minimum: 0, description: "Nearest-rank p95, only when n is at least 20" }
         statement: { type: string }
+
+    DependencyGraph:
+      type: object
+      additionalProperties: false
+      required: [project_id, observed_runs, services, notes]
+      properties:
+        project_id: { type: string }
+        observed_runs: { type: integer, minimum: 0, description: "Stored sandbox runs of the project whose mock calls were recorded" }
+        services:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [service, routes, dependencies]
+            properties:
+              service: { type: string }
+              routes: { type: array, items: { type: string } }
+              dependencies:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [name, observed_calls, operations]
+                  properties:
+                    name: { type: string }
+                    observed_calls: { type: integer, minimum: 0 }
+                    operations:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [operation, declared, observed_calls]
+                        properties:
+                          operation: { type: string }
+                          endpoint: { type: string, description: "METHOD /path as declared; absent for an undeclared operation" }
+                          declared: { type: boolean }
+                          observed_calls: { type: integer, minimum: 0 }
+        notes: { type: array, items: { type: string } }
+
+    TraceSummary:
+      type: object
+      additionalProperties: false
+      required: [trace_id, events, failures, services, incident_ids, first_seen, last_seen]
+      properties:
+        trace_id: { type: string }
+        events: { type: integer, minimum: 1 }
+        failures: { type: integer, minimum: 0, description: "Events of type http_request_failed or business_assertion_failed" }
+        services: { type: array, items: { type: string } }
+        incident_ids: { type: array, items: { type: string } }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+
+    TraceList:
+      type: object
+      additionalProperties: false
+      required: [project_id, items, notes]
+      properties:
+        project_id: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/TraceSummary" } }
+        notes: { type: array, items: { type: string } }
+
+    Trace:
+      type: object
+      additionalProperties: false
+      required: [project_id, trace_id, services, events, notes]
+      properties:
+        project_id: { type: string }
+        trace_id: { type: string }
+        services: { type: array, items: { type: string }, description: "In order of first appearance" }
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [event_id, service, event_type, environment, occurred_at, clock_skew, incident_ids]
+            properties:
+              event_id: { type: string }
+              service: { type: string }
+              event_type: { type: string }
+              environment: { type: string }
+              occurred_at: { type: string, format: date-time }
+              clock_skew: { type: boolean, description: "The producer's clock disagreed with ingestion; the order may be off" }
+              route_template: { type: string }
+              error_type: { type: string }
+              incident_ids: { type: array, items: { type: string } }
+        notes: { type: array, items: { type: string } }
+
+    AutoInvestigationStatus:
+      type: object
+      additionalProperties: false
+      required: [project_id, enabled, mode, max_per_hour, lookback_hours, started_last_hour]
+      properties:
+        project_id: { type: string }
+        enabled: { type: boolean }
+        mode: { type: string, enum: [reproduce_only, reproduce_and_repair] }
+        max_per_hour: { type: integer, minimum: 1, maximum: 100, description: "Per organization" }
+        lookback_hours: { type: integer, minimum: 1, maximum: 168, description: "Only incidents seen this recently start" }
+        started_last_hour: { type: integer, minimum: 0, description: "Automatic starts in the project's organization in the last hour" }
 
     DemoStatus:
       type: object

@@ -197,6 +197,42 @@ Chosen with the user: Kiro is merging CB3 and owns P2-28 and P2-09, so Claude Co
   - `go build ./...`, `go vet` on the changed packages, `gofmt -l` clean.
 - **Not run:** the full backend suite (to avoid running against the test database at the same time as Kiro's suite, as agreed); it is in Kiro's merge check, with `g3_demo.sh 3`.
 
+
+## Session 7 (2026-12-04): bonus CB6 to CB8 (P2-12, P2-16, P2-14), split agreed with the user
+
+Split (note to Kiro through the user): Claude Code CB6 P2-12, CB7 P2-16, CB8 P2-14, then the README and docs/SUBMISSION.md; Kiro P2-24 (Kiro specs), P2-29 (experiment kinds), the merges and the freeze, P2-28 and P2-09 only if time remains. `feat/claude-bonus` fast-forwarded to main `8698911` (CB3 to CB5 merged, RES-106, RES-107).
+
+### CC-RES-009 - CB6 dependency graph (P2-12, FR17) and CB7 trace correlation (P2-16, §6.1)
+- **Date / Day:** 2026-12-04 / Day 10
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review. Read-only; no migration, no job type, no ingest change.
+- **Built:**
+  - Contract (additions only): `GET /projects/{projectId}/dependency-graph` (200, 401, 404), `GET /projects/{projectId}/traces` (`limit` 1 to 100, default 20; 200, 401, 404, 422), `GET /projects/{projectId}/traces/{traceId}` (`^[0-9a-f]{32}$`; 200, 400, 401, 404); schemas `DependencyGraph`, `TraceList`, `TraceSummary`, `Trace`. Regenerated (gen-contracts 121 passed).
+  - `backend/internal/explorer` (new): `Graph` (registrations plus the trusted mock recorder's counts in the project's stored sandbox runs; undeclared operations shown, never hidden), `Traces` and `Trace` (stored events grouped by W3C trace ID; distinct counts; other projects never read).
+  - `backend/internal/httpapi/explorer.go` (new): three handlers, 404 for another project; the explorer types carry the contract's JSON names and are converted into the generated types.
+  - `frontend/src/features/explorer/` (new): the Explorer page. `docs/EXPLORER.md`.
+- **Existing files changed (request 29):** `httpapi/permission.go` (one line, three `view` rows), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (route `/explorer`), `frontend/src/components/Layout.tsx` (one nav link), the regenerated clients.
+- **Tests:** the graph tests and the HTTP test ran red first (vet failed on the missing types); the trace tests were written with their code. A review found a double count (an event in two incidents counted twice); fixed with `DISTINCT`, the test extended, and the old query fails it.
+  - `go test ./internal/explorer/`: **5 passed**. `go test -run "Explorer|TestEveryOperation|TestTheRouterEnforces" ./internal/httpapi/`: **4 passed** (events ingested through the real API with a shared trace ID; viewer 200; another organization 404 on all three; unknown trace 404; malformed 400; limit 0, -1, 101 refused with 400 by the router's parameter check, 1 and 100 accepted; no token and ingest 401; 501 when not wired).
+  - **Mutation check, 4 of 4 caught** (one mutation redone after my first version did not actually hide anything): a trace showing another project's events; an undeclared dependency hidden; the trace handler skipping the project check; the limit bound removed.
+  - Frontend (PowerShell): typecheck and lint clean (a lint error, setState inside an effect, fixed); `npx vitest run` **20 files, 167 passed, 0 failed** (5 new).
+  - `go build ./...`, `go vet`, `gofmt -l` clean.
+- **Not run:** the full backend suite and g3 (left to Kiro's merge check, as agreed).
+
+
+### CC-RES-010 - CB8 automatic incident investigation within quota (P2-14, FR19)
+- **Date / Day:** 2026-12-04 / Day 10
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review. **Off by default.** No migration (the quota is counted from audit rows), no job type.
+- **Built:**
+  - Contract (additions only): `GET /projects/{projectId}/auto-investigation` (200, 401, 404), schema `AutoInvestigationStatus`. Regenerated (gen-contracts 121 passed).
+  - `backend/internal/autoinvestigate` (new): `ConfigFromEnv` (`TM_AUTO_INVESTIGATE` on/off, `_USER` required when on, `_MODE` reproduce_only by default, `_MAX_PER_HOUR` 1 to 100 default 3, `_LOOKBACK_HOURS` 1 to 168 default 24; a bad value refuses), `Monitor.Sweep` (fresh incidents: OPEN or REOPENED, seen in the look-back, never investigated; oldest first; idempotency key `auto:<incident>`; the user's role checked through `auth.Can`), `admit` (inside the starter's insert transaction: per-organization advisory lock, quota count, audit row `investigation.auto_start` with the monitor's clock), `Status`, `Run` (returns at once when off).
+  - `backend/internal/httpapi/autoinvestigate.go` (new); `frontend/src/features/evaluation/AutoInvestigationPanel.tsx` (status only, mounted on the Evaluation page); `docs/AUTO_INVESTIGATION.md`.
+- **Existing files changed (request 30):** `httpapi/permission.go` (1 row, view), `httpapi/server.go` (1 field), `cmd/api/main.go` (reads the config before the database, creates the monitor with the existing starter, runs it every minute), the regenerated clients.
+- **Tests, red first** (vet failed on the missing types): `go test ./internal/autoinvestigate/` **7 passed**; `go test -run "AutoInvestigation|TestEveryOperation|TestTheRouterEnforces" ./internal/httpapi/` **4 passed**; `go test ./cmd/api/` ok.
+  - Two real bugs found by the tests and fixed: the audit row took the database clock while the quota counted with the monitor's clock (the quota never bit), and a sweep counted a start it lost to another sweep (an idempotent replay) as its own.
+  - **Mutation check, 5 of 5 caught:** the quota check removed; the advisory lock removed (first not caught: concurrent sweeps collided on the same incident; a test of concurrent starts of different incidents was added and catches it with `-count=3`); the permission check removed; the look-back filter removed; the "never investigated" filter removed.
+  - Frontend (PowerShell): typecheck and lint clean; `npx vitest run` **21 files, 170 passed, 0 failed** (3 new).
+- **Not run:** the full backend suite and g3 (Kiro's merge check). The monitor is off in compose, so the demo is unaffected unless someone sets `TM_AUTO_INVESTIGATE=on`.
+
 ---
 
 ## Errors
@@ -406,3 +442,5 @@ Chosen with the user: Kiro is merging CB3 and owns P2-28 and P2-09, so Claude Co
 26. **ROADMAP:** P2-07 can be ticked after your review (CC-RES-007).
 27. **CB5 changed existing files:** `httpapi/permission.go` (1 row), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (the `/evaluation` route), `frontend/src/components/Layout.tsx` (one navigation link), and the regenerated clients. No migration. Please approve, or tell me another way.
 28. **ROADMAP:** P2-19 can be ticked after your review (CC-RES-008). Please run the full backend suite once on the merged tree; I did not run it, to stay off the test database while yours ran.
+29. **CB6 and CB7 changed existing files:** `httpapi/permission.go` (one line with the three `view` rows), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (route `/explorer`), `frontend/src/components/Layout.tsx` (one nav link), the regenerated clients. No migration. ROADMAP P2-12 and P2-16 can be ticked after your review (CC-RES-009).
+30. **CB8 changed existing files:** `httpapi/permission.go` (1 row), `httpapi/server.go` (1 field), `cmd/api/main.go` (config read at startup, monitor created and run), the regenerated clients. No migration. If you want it configurable in compose, add the five `TM_AUTO_INVESTIGATE*` variables to the `api` service and `.env.example` (yours), all empty by default. ROADMAP P2-14 can be ticked after your review (CC-RES-010).

@@ -11,11 +11,13 @@ import (
 	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/api/gen"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/autoinvestigate"
 	"timemachine/backend/internal/bisect"
 	"timemachine/backend/internal/branch"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/evaluation"
+	"timemachine/backend/internal/explorer"
 	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/jury"
@@ -66,6 +68,10 @@ type Server struct {
 	Anchors *ledger.Anchors
 	// Evaluation computes the §23.2 metrics from stored data (P2-19). Nil: the endpoint answers 501.
 	Evaluation *evaluation.Service
+	// Explorer serves the dependency graph and trace correlation (P2-12, P2-16). Nil: 501.
+	Explorer *explorer.Service
+	// AutoInvestigation reports the automatic investigation monitor (P2-14). Nil: 501.
+	AutoInvestigation *autoinvestigate.Monitor
 
 	// ReproductionTrials repeats the baseline replay (P2-08). Nil: the endpoints answer 501.
 	ReproductionTrials *reprotrial.Service

@@ -103,6 +103,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/dependency-graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The project's services, their routes and declared dependencies, with the outbound calls the trusted mock recorder counted in stored sandbox runs (FR17, P2-12). Production traffic is not observed; an operation that was called but is not declared is shown, never hidden. */
+        get: operations["getDependencyGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The project's most recent traces: stored events grouped by W3C trace ID, with the services and incidents each trace touches (P2-16, §6.1). Newest last event first. */
+        get: operations["listTraces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/traces/{traceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every stored event of one trace, across the project's services, with the incidents they belong to (P2-16). Ordered by the producers' reported time; span links are not stored, so the order is not a call tree. */
+        get: operations["getTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/auto-investigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether automatic investigation of fresh incidents is on, its mode and quota, and how many it started in the organization in the last hour (FR19, P2-14). Read-only; it is switched on and configured on the server (TM_AUTO_INVESTIGATE), never through the API. */
+        get: operations["getAutoInvestigation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/incidents/{incidentId}": {
         parameters: {
             query?: never;
@@ -875,6 +943,76 @@ export interface components {
             /** @description Nearest-rank p95, only when n is at least 20 */
             p95?: number;
             statement: string;
+        };
+        DependencyGraph: {
+            project_id: string;
+            /** @description Stored sandbox runs of the project whose mock calls were recorded */
+            observed_runs: number;
+            services: {
+                service: string;
+                routes: string[];
+                dependencies: {
+                    name: string;
+                    observed_calls: number;
+                    operations: {
+                        operation: string;
+                        /** @description METHOD /path as declared; absent for an undeclared operation */
+                        endpoint?: string;
+                        declared: boolean;
+                        observed_calls: number;
+                    }[];
+                }[];
+            }[];
+            notes: string[];
+        };
+        TraceSummary: {
+            trace_id: string;
+            events: number;
+            /** @description Events of type http_request_failed or business_assertion_failed */
+            failures: number;
+            services: string[];
+            incident_ids: string[];
+            /** Format: date-time */
+            first_seen: string;
+            /** Format: date-time */
+            last_seen: string;
+        };
+        TraceList: {
+            project_id: string;
+            items: components["schemas"]["TraceSummary"][];
+            notes: string[];
+        };
+        Trace: {
+            project_id: string;
+            trace_id: string;
+            /** @description In order of first appearance */
+            services: string[];
+            events: {
+                event_id: string;
+                service: string;
+                event_type: string;
+                environment: string;
+                /** Format: date-time */
+                occurred_at: string;
+                /** @description The producer's clock disagreed with ingestion; the order may be off */
+                clock_skew: boolean;
+                route_template?: string;
+                error_type?: string;
+                incident_ids: string[];
+            }[];
+            notes: string[];
+        };
+        AutoInvestigationStatus: {
+            project_id: string;
+            enabled: boolean;
+            /** @enum {string} */
+            mode: "reproduce_only" | "reproduce_and_repair";
+            /** @description Per organization */
+            max_per_hour: number;
+            /** @description Only incidents seen this recently start */
+            lookback_hours: number;
+            /** @description Automatic starts in the project's organization in the last hour */
+            started_last_hour: number;
         };
         DemoStatus: {
             /** @enum {string} */
@@ -1711,6 +1849,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluationSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDependencyGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dependency graph */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DependencyGraph"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTraces: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent traces */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                traceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trace"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAutoInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automatic investigation status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoInvestigationStatus"];
                 };
             };
             401: components["responses"]["Unauthorized"];

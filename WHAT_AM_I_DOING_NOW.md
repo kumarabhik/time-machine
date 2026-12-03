@@ -24,7 +24,8 @@ Read this first, then Rule 0. State on `main` (all committed, nothing pushed):
 - [x] **CB3 (P2-05) merged and verified (RES-106):** backend 41 ok, frontend 157 passed, G3 3 of 3. Not pushed.
 - [x] **CB4 + CB5 (P2-07, P2-19) merged and verified (RES-107):** backend 42 ok, frontend 162 passed, G3 3 of 3. Not pushed.
 - [x] **P2-28 done (RES-108, DEC-073):** ledger hash chain + anchor, backend 42 ok, frontend 169, G3 3 of 3; committed on main, not pushed.
-- [~] **P2-09 mutation testing of Prosecutor tests (Kiro):** next, test first. Claude Code has CB6 (P2-33, tests only, docs/CLAUDE_TASKS.md); do not touch internal/ledger, jury, 	rial, patch from there.
+- [x] **CB6 to CB8 (P2-12, P2-14, P2-16) merged and verified (RES-109):** backend 44 ok, frontend 177, G3 3 of 3.
+- [ ] **P2-09 mutation testing (Kiro):** not started; waits for the user's OK on scope (see the session 14 report). P2-33 still open (Claude Code chose CB6 to CB8).
 - Next: CC-ERR-005 (ingest 500 under concurrent identical events), then P2-28 (migration 0013). Claude Code next: decided by the user (P2-07 vs README/submission update).
 
 **Session 12 (2026-12-02), Kiro CLI on main:**
