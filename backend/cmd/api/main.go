@@ -24,6 +24,7 @@ import (
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
 	"timemachine/backend/internal/evaluation"
+	"timemachine/backend/internal/explorer"
 	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
@@ -150,6 +151,8 @@ func run(log *slog.Logger) error {
 		Jury: &jury.Service{Pool: pool},
 		// Evaluation dashboard (P2-19): metrics from stored data, never estimated.
 		Evaluation: &evaluation.Service{Pool: pool, Now: systemClock{}.Now},
+		// Explorer (P2-12, P2-16): dependency graph and trace correlation, read-only.
+		Explorer: &explorer.Service{Pool: pool, Regs: regs},
 	}
 	router, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {

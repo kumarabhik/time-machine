@@ -144,6 +144,10 @@ func (unimplemented) CreatePullRequest(context.Context, gen.CreatePullRequestReq
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetDependencyGraph(context.Context, gen.GetDependencyGraphRequestObject) (gen.GetDependencyGraphResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) GetEvaluation(context.Context, gen.GetEvaluationRequestObject) (gen.GetEvaluationResponseObject, error) {
 	return nil, ErrNotImplemented
 }
@@ -153,6 +157,14 @@ func (unimplemented) ListIncidents(context.Context, gen.ListIncidentsRequestObje
 }
 
 func (unimplemented) GetTimeline(context.Context, gen.GetTimelineRequestObject) (gen.GetTimelineResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) ListTraces(context.Context, gen.ListTracesRequestObject) (gen.ListTracesResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) GetTrace(context.Context, gen.GetTraceRequestObject) (gen.GetTraceResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 

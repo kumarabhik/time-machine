@@ -57,6 +57,9 @@ var operationPermissions = map[string]auth.Permission{
 	// Evaluation dashboard (Claude Code CB5, P2-19): read-only metrics of the caller's project.
 	"GetEvaluation": auth.PermView,
 
+	// Explorer (Claude Code CB6 P2-12, CB7 P2-16): read-only views of the caller's project.
+	"GetDependencyGraph": auth.PermView, "ListTraces": auth.PermView, "GetTrace": auth.PermView,
+
 	// Reproduction trials (P2-08): repeating the baseline is requesting experiments (§18.2).
 	"StartReproductionTrial": auth.PermStartInvestigation,
 	"ListReproductionTrials": auth.PermView,

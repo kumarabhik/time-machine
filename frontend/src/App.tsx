@@ -16,10 +16,12 @@ import type { ReproductionApi } from './features/reproduction/reproductionApi'
 import { SplitTimelinePage } from './features/split-timeline/SplitTimelinePage'
 import { EvaluationPage } from './features/evaluation/EvaluationPage'
 import type { EvaluationApi } from './features/evaluation/evaluationApi'
+import { ExplorerPage } from './features/explorer/ExplorerPage'
+import type { ExplorerApi } from './features/explorer/explorerApi'
 
-type Apis = { branchApi?: BranchApi; reproductionApi?: ReproductionApi; evaluationApi?: EvaluationApi }
+type Apis = { branchApi?: BranchApi; reproductionApi?: ReproductionApi; evaluationApi?: EvaluationApi; explorerApi?: ExplorerApi }
 
-function makeRoutes({ branchApi, reproductionApi, evaluationApi }: Apis): RouteObject[] {
+function makeRoutes({ branchApi, reproductionApi, evaluationApi, explorerApi }: Apis): RouteObject[] {
   return [
   {
     path: '/',
@@ -28,6 +30,7 @@ function makeRoutes({ branchApi, reproductionApi, evaluationApi }: Apis): RouteO
       { index: true, element: <DocketPage /> },
       { path: 'timeline', element: <TimelinePage /> },
       { path: 'evaluation', element: <EvaluationPage api={evaluationApi} /> },
+      { path: 'explorer', element: <ExplorerPage api={explorerApi} /> },
       { path: 'investigations/:id/feasibility', element: <FeasibilityPage /> },
       { path: 'investigations/:id/courtroom', element: <CourtroomPage /> },
       { path: 'investigations/:id/split-timeline', element: <SplitTimelinePage /> },

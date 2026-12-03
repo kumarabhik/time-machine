@@ -7,6 +7,7 @@ const links = [
   { to: '/', label: 'Docket' },
   { to: '/timeline', label: 'Timeline' },
   { to: '/evaluation', label: 'Evaluation' },
+  { to: '/explorer', label: 'Explorer' },
 ]
 
 export function Layout() {
