@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/manifest"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/queue"
@@ -154,6 +155,10 @@ func TestRunnerFindsTheFirstFailingCommit(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT count(*) FROM evidence_ledger WHERE investigation_id = 'inv_1' AND source = 'bisect' AND result = 'INFO'`); n != 1 {
 		t.Fatalf("%d ledger entries", n)
+	}
+	// The bisect entry joins the hash chain (P2-28).
+	if cv, err := ledger.Verify(context.Background(), f.pool, nil, "prj_1", "inv_1"); err != nil || cv.Status != ledger.StatusValid || cv.Legacy != 0 || cv.Chained < 1 {
+		t.Fatalf("the bisect entry does not chain: %+v, %v", cv, err)
 	}
 	if n := f.count(t, `SELECT count(*) FROM investigation_events WHERE investigation_id = 'inv_1' AND payload->>'run_type' = 'BISECT' AND payload->>'status' = 'FOUND'`); n != 1 {
 		t.Fatalf("%d events", n)
