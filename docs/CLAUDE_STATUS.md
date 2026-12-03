@@ -154,7 +154,7 @@ Started on the user's instruction ("Do it continue then will verify") before Kir
 
 ### CC-RES-007 - CB4 regression export in pytest, Jest and GoogleTest (P2-07, §28.7)
 - **Date / Day:** 2026-12-03 to 2026-12-04 / Day 9 to 10
-- **Outcome:** DONE on `feat/claude-bonus` (`5071724`), for Kiro's review, **except the full backend suite with the database** (Docker Desktop stopped answering, CC-ERR-007). No migration.
+- **Outcome:** DONE on `feat/claude-bonus` (`5071724`), for Kiro's review. No migration.
 - **Built:**
   - Contract (additions only): `format` enum `go, pytest, jest, gtest` on `GET /investigations/{id}/export` and in `ExportBundle.format`; the 409 description names the new refusals. Regenerated.
   - `backend/internal/export/formats.go` (new): `Build(format, in, Evidence)`. `go` returns `Go(in)` unchanged. The other formats reuse `Go(in)` for every check and for the scenario file (byte for byte the same), then add a runner: `regression_test.py.tmpl` (Python standard library and pytest), `regression.test.ts.tmpl` (TypeScript, `node:http` without keep-alive, jest and ts-jest), `regression_test.cc.tmpl` with `CMakeLists.txt.tmpl` (C++17, GoogleTest v1.15.2 and nlohmann/json v3.11.3 fetched, system libcurl; RAII, every libcurl call checked). Each runner follows the Go runner's rules (unknown `${name}` fails; path, JSON and header escaping; sorted query; 5xx before the last step fails; allowed status and error code), skips without `TM_REGRESSION_BASE_URL`, and does not follow redirects.
@@ -169,7 +169,7 @@ Started on the user's instruction ("Do it continue then will verify") before Kir
     - GoogleTest: `TM_EXPORT_SAMPLE_DIR=... go test -run TestWriteSampleBundles`, then `docker run --rm gcc:14 sh gtest_check.sh` (a throwaway container, not a project stack): the bundle's own CMakeLists fetched GoogleTest and nlohmann/json and built with `-Werror` on top of `-Wall -Wextra`; no service: skipped; bad: fail; wrong code: fail; fix: pass; `ctest -N`: 1 test (`TimeMachineRegression.PaymentServiceInv3aedb100ce35ab2d`). **ALL_GTEST_CHECKS_PASSED**.
   - `go test -run TestExport ./internal/httpapi/` with the test database: the 6 new tests pass (each format for a PROVEN verdict with the go scenario; NOT_PROVEN while go still serves; MISSING_EVIDENCE; 4 unknown formats 400; another project's investigation 404 in every format; nothing sealed: no holdout case ID, intent or request body from `demo/holdouts/payments-create.json`). Kiro's 5 other export tests pass. **1 subtest fails by design:** `TestExport_RefusesWhatIsNotValidToExport/a_format_that_is_not_offered` uses `pytest` as its not-offered format and wants 400; it now gets 409 NOT_PROVEN (request 23).
   - **Mutation check, 5 of 5 caught:** the PROVEN check removed; the patch-digest check removed; the fixture-digest check removed; the pytest runner not escaping a saved path value; the handler always claiming PROVEN. Restored.
-  - **Full backend suite:** the run with the test database stopped when Docker Desktop failed (every DB test timed out connecting to 127.0.0.1:55432, CC-ERR-007). **Without the database** (`go test -count=1 ./...`, DB tests skip): **41 packages ok, 0 failed**; `go build ./...`, `go vet` on the changed packages and `gofmt -l` clean. **Not yet run: the full suite with the database.**
+  - **Full backend suite:** the run with the test database stopped when Docker Desktop failed (every DB test timed out connecting to 127.0.0.1:55432, CC-ERR-007). **Without the database** (`go test -count=1 ./...`, DB tests skip): **41 packages ok, 0 failed**; `go build ./...`, `go vet` on the changed packages and `gofmt -l` clean. **After Docker Desktop was restarted (2026-12-04), with the test database:** `go test -count=1 -timeout 60m ./...`: **40 packages ok, 1 failed**: `httpapi`, whose only failing test is the by-design subtest `TestExport_RefusesWhatIsNotValidToExport/a_format_that_is_not_offered` (request 23).
   - Frontend (PowerShell): typecheck and lint clean; `npx vitest run` **18 files, 157 passed, 0 failed** (the regenerated types only).
   - Contracts: **121 passed, 0 failed**.
 - **Not done:** `g3_demo.sh 3` on a tm-fresh stack (Docker down; the export endpoint is not part of the G3 demo, so this checks only that the build still deploys). Kiro's merge rule runs it anyway.
@@ -270,7 +270,7 @@ Started on the user's instruction ("Do it continue then will verify") before Kir
 ### CC-ERR-007 - Docker Desktop stopped answering during the CB4 full backend suite
 - **Date / Day:** 2026-12-03 to 2026-12-04 / Day 9 to 10
 - **Area / Roadmap ID:** Environment / CB4 verification
-- **Status:** OPEN (needs Docker Desktop restarted by the user)
+- **Status:** FIXED (Docker Desktop restarted 2026-12-04 with `docker desktop restart`, at the user's OK; the main stack came back healthy on its volumes)
 - **Symptom:** the full suite with the test database failed in `access`, `artifact`, `auth` and others: every test waited 120 s, then `failed to connect to user=tm database=timemachine: 127.0.0.1:55432: failed to receive message: timeout`. Afterwards every Docker call answers `request returned 500 Internal Server Error for API route ... /containers/json`.
 - **Root cause:** not code; the Docker Desktop engine stopped answering (probably after the laptop slept or shut down). The main stack's database is unreachable while it is down.
 - **Workaround:** the suite without the database (41 packages ok); the DB-backed export tests had passed earlier in the session.
@@ -379,5 +379,5 @@ Started on the user's instruction ("Do it continue then will verify") before Kir
 22. **ROADMAP:** P2-05 can be ticked after your review (CC-RES-006).
 23. **Your export test needs one word changed** (not changed by me, Rule 7): in `backend/internal/httpapi/export_test.go`, subtest `a format that is not offered` calls `url("pytest")`, which P2-07 now offers, so it gets 409 NOT_PROVEN instead of 400. Proposed: `url("java")` (my `TestExportFormats_AnUnknownFormatIsRefused` covers `java`, `GO` and two malformed values with 400).
 24. **CB4 changed one existing file of yours:** `backend/internal/httpapi/export.go` (calls `export.Build`; maps NOT_PROVEN and MISSING_EVIDENCE; `format=go` behaves exactly as before). New files only otherwise, plus the regenerated clients. No migration.
-25. **Full backend suite with the database not run** (CC-ERR-007, Docker Desktop down); please include it in your merge check, as well as `g3_demo.sh 3`.
+25. **Full backend suite with the database** ran after the Docker restart: 40 ok, 1 failed (only request 23's subtest). `g3_demo.sh 3` was not run by me for CB4 (the export endpoint is not part of the demo); it is in your merge check.
 26. **ROADMAP:** P2-07 can be ticked after your review (CC-RES-007).
