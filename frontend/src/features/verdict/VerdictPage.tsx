@@ -7,6 +7,7 @@ import { ProvenanceLegend } from '../../components/ProvenanceBadge'
 import { ErrorState, Loading } from '../../components/States'
 import { plainEnglishReason, verdictCopy } from '../../lib/verdictCopy'
 import { JuryPanel } from '../jury/JuryPanel'
+import { LedgerIntegrity } from '../ledger/LedgerIntegrity'
 import { PullRequestPanel } from '../pull-request/PullRequestPanel'
 import './courtroom.css'
 
@@ -264,6 +265,7 @@ export function VerdictPage() {
 
       <PullRequestPanel verdict={verdict} trial={trial} sourceKind={source.kind} />
       <JuryPanel investigationId={id} sourceKind={source.kind} checks={trial ? Object.keys(latestAttemptChecks(trial) ?? {}) : []} />
+      <LedgerIntegrity investigationId={id} sourceKind={source.kind} />
 
       {report.limitations && report.limitations.length > 0 && (
         <section className="courtroom-panel p-4" aria-labelledby="limitations-title">
