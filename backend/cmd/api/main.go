@@ -23,6 +23,7 @@ import (
 	"timemachine/backend/internal/branch"
 	"timemachine/backend/internal/demo"
 	"timemachine/backend/internal/deployment"
+	"timemachine/backend/internal/evaluation"
 	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
@@ -147,6 +148,8 @@ func run(log *slog.Logger) error {
 		Bisects: &bisect.Service{Pool: pool, RepoRoot: root, Regs: regs},
 		// Human jury (P2-05): logged overrides; the Judge's verdict never changes.
 		Jury: &jury.Service{Pool: pool},
+		// Evaluation dashboard (P2-19): metrics from stored data, never estimated.
+		Evaluation: &evaluation.Service{Pool: pool, Now: systemClock{}.Now},
 	}
 	router, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {

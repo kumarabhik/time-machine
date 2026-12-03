@@ -144,7 +144,7 @@ func TestExport_RefusesWhatIsNotValidToExport(t *testing.T) {
 	t.Run("a format that is not offered", func(t *testing.T) {
 		srv, url, execs := exportable(t, realContractHash(t))
 		execs("PASS")
-		if r := call(t, srv, http.MethodGet, url("pytest"), adminToken, nil); r.status != 400 {
+		if r := call(t, srv, http.MethodGet, url("java"), adminToken, nil); r.status != 400 {
 			t.Errorf("export = %d, want 400", r.status)
 		}
 	})

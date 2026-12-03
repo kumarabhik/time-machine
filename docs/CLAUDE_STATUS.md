@@ -147,6 +147,56 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 - **The demo 3 times on my own tm-fresh stack built from this branch:** **G3: 3 of 3 runs passed** (`KEEP=1 FRESH_RUNS=3 bash tests/deploy/fresh_install.sh`, new volumes, so migration 0011 ran from scratch; nothing else used it; exit 0; runs 19:47 to 20:03 UTC). Refund trials `inv_f209d323974c304e`, `inv_9eacb51bd571696b`, `inv_04686da474ae0166` each GUILTY then PROVEN, all REPLAY; agent calls 12, recording misses 0, containers left 0.
 - **Jury on that stack's API:** REJECT with check `holdout_suite` on `inv_04686da474ae0166` (PROVEN): 201, `overrides_judge` true, ledger E022 `OVERRIDE: usr_admin REJECTED on check holdout_suite the Judge's PROVEN (attempt 2) ...`, audit `jury.override`. The `verdicts` rows' hash and the report's certificate and scope hash identical before and after; `candidate_verdict` PROVEN, `human_decision` PENDING to REJECTED; the certificate PDF still 200. The zero-installments investigation (no verdict): 409 NO_VERDICT. Then `docker compose down -v` of tm-fresh: 0 containers, 0 volumes, 0 sandboxes; the main stack's 7 containers untouched.
 
+
+## Session 5 (2026-12-03 to 2026-12-04): bonus CB4, pytest / Jest / GoogleTest regression export (P2-07, design §28.7)
+
+Started on the user's instruction ("Do it continue then will verify") before Kiro confirmed the CB3 merge, which its task message asked me to wait for (logged as CC-DEC-005). `main` (`8e789d8`, P2-08) merged into `feat/claude-bonus` as `d8f9eee` (conflicts in `server.go` and `permission.go`: both sides kept; clients regenerated, gen-contracts 121 passed; httpapi jury, reproduction, permission and tenant tests and the jury package ok). Read for this task: Kiro's CB4 message, SYSTEMS.md RES-105 and DEC-071, design §28.7, and the L01 export code and tests.
+
+### CC-RES-007 - CB4 regression export in pytest, Jest and GoogleTest (P2-07, §28.7)
+- **Date / Day:** 2026-12-03 to 2026-12-04 / Day 9 to 10
+- **Outcome:** DONE on `feat/claude-bonus` (`5071724`), for Kiro's review. No migration.
+- **Built:**
+  - Contract (additions only): `format` enum `go, pytest, jest, gtest` on `GET /investigations/{id}/export` and in `ExportBundle.format`; the 409 description names the new refusals. Regenerated.
+  - `backend/internal/export/formats.go` (new): `Build(format, in, Evidence)`. `go` returns `Go(in)` unchanged. The other formats reuse `Go(in)` for every check and for the scenario file (byte for byte the same), then add a runner: `regression_test.py.tmpl` (Python standard library and pytest), `regression.test.ts.tmpl` (TypeScript, `node:http` without keep-alive, jest and ts-jest), `regression_test.cc.tmpl` with `CMakeLists.txt.tmpl` (C++17, GoogleTest v1.15.2 and nlohmann/json v3.11.3 fetched, system libcurl; RAII, every libcurl call checked). Each runner follows the Go runner's rules (unknown `${name}` fails; path, JSON and header escaping; sorted query; 5xx before the last step fails; allowed status and error code), skips without `TM_REGRESSION_BASE_URL`, and does not follow redirects.
+  - Refusals (fail closed): a verdict other than PROVEN is 409 `NOT_PROVEN`; a missing or malformed patch, contract or (when a fixture is named) fixture digest is 409 `MISSING_EVIDENCE`; an unknown format is 400 (contract) and `ErrUnknownFormat` in `Build`.
+  - `backend/internal/httpapi/export.go` (existing, Kiro's): calls `export.Build` with the attempt's verdict and patch hash and maps the two new errors (10 lines added, 3 changed).
+  - `docs/REGRESSION_EXPORT.md`.
+- **Tests, red first** (`go vet` failed on the missing `Evidence` type; the six HTTP tests failed against the old handler, which served the Go bundle for every format):
+  - `go test ./internal/export/`: `TestBuild_GoIsExactlyTheL01Bundle`, `TestBuild_EachFormatCarriesTheSameScenarioAsData` (no captured value outside the scenario file), `TestBuild_TheSameInputGivesTheSameBundle`, `TestBuild_Refusals` (10 refusals per format: UNPROVEN, GUILTY, MITIGATED, no verdict, lowercase `proven`, no patch digest, a digest without its algorithm, no contract digest, an empty contract digest, a fixture without its digest; plus an input the Go export refuses and 5 unknown formats): ok.
+  - **Real runs** against fake services: each generated test fails on a 500 and on the wrong error code, passes on the fix, skips without a base URL; a two-step scenario sends `/api/payments/pay%2F9%20x/refund?a=1&b=2` with body `{"payment":"pay/9 x"}`.
+    - pytest: `go test -run TestPytest ./internal/export/` (pytest 8.3.3, Python 3.11): **ok**.
+    - Jest: `TM_JEST_DIR=<scratch with jest 29.7.0, ts-jest 29, typescript 5.9.3, @types/node> go test -run TestJest ./internal/export/`: `tsc --noEmit --strict --skipLibCheck` clean, then jest: **ok** (528 s on the loaded laptop).
+    - GoogleTest: `TM_EXPORT_SAMPLE_DIR=... go test -run TestWriteSampleBundles`, then `docker run --rm gcc:14 sh gtest_check.sh` (a throwaway container, not a project stack): the bundle's own CMakeLists fetched GoogleTest and nlohmann/json and built with `-Werror` on top of `-Wall -Wextra`; no service: skipped; bad: fail; wrong code: fail; fix: pass; `ctest -N`: 1 test (`TimeMachineRegression.PaymentServiceInv3aedb100ce35ab2d`). **ALL_GTEST_CHECKS_PASSED**.
+  - `go test -run TestExport ./internal/httpapi/` with the test database: the 6 new tests pass (each format for a PROVEN verdict with the go scenario; NOT_PROVEN while go still serves; MISSING_EVIDENCE; 4 unknown formats 400; another project's investigation 404 in every format; nothing sealed: no holdout case ID, intent or request body from `demo/holdouts/payments-create.json`). Kiro's 5 other export tests pass. **1 subtest fails by design:** `TestExport_RefusesWhatIsNotValidToExport/a_format_that_is_not_offered` uses `pytest` as its not-offered format and wants 400; it now gets 409 NOT_PROVEN (request 23).
+  - **Mutation check, 5 of 5 caught:** the PROVEN check removed; the patch-digest check removed; the fixture-digest check removed; the pytest runner not escaping a saved path value; the handler always claiming PROVEN. Restored.
+  - **Full backend suite:** the run with the test database stopped when Docker Desktop failed (every DB test timed out connecting to 127.0.0.1:55432, CC-ERR-007). **Without the database** (`go test -count=1 ./...`, DB tests skip): **41 packages ok, 0 failed**; `go build ./...`, `go vet` on the changed packages and `gofmt -l` clean. **After Docker Desktop was restarted (2026-12-04), with the test database:** `go test -count=1 -timeout 60m ./...`: **40 packages ok, 1 failed**: `httpapi`, whose only failing test is the by-design subtest `TestExport_RefusesWhatIsNotValidToExport/a_format_that_is_not_offered` (request 23).
+  - Frontend (PowerShell): typecheck and lint clean; `npx vitest run` **18 files, 157 passed, 0 failed** (the regenerated types only).
+  - Contracts: **121 passed, 0 failed**.
+- **Not done:** `g3_demo.sh 3` on a tm-fresh stack (Docker down; the export endpoint is not part of the G3 demo, so this checks only that the build still deploys). Kiro's merge rule runs it anyway.
+
+
+## Session 6 (2026-12-04): bonus CB5, evaluation metrics dashboard (P2-19, design §23.2)
+
+Chosen with the user: Kiro is merging CB3 and owns P2-28 and P2-09, so Claude Code took P2-19 (not Kiro's). Message to Kiro sent through the user (coordination: no Docker-backed runs or full suite while Kiro's suite or g3 runs). Read for this task: design §23.2, docs/EVALUATION.md and `scripts/eval/stats.py` (CC1), `reprotrial.ClopperPearson`, the docket and layout code.
+
+### CC-RES-008 - CB5 evaluation metrics dashboard (P2-19, §23.2)
+- **Date / Day:** 2026-12-04 / Day 10
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review. Read-only; no migration, no job type.
+- **Built:**
+  - Contract (additions only): `GET /projects/{projectId}/evaluation` (200, 401, 404); schemas `EvaluationSummary`, `EvaluationRate`, `EvaluationDistribution`. Regenerated (gen-contracts 121 passed).
+  - `backend/internal/evaluation` (new): `RateOf` (k of n, exact interval through Kiro's `reprotrial.ClopperPearson`, no number at n = 0), `DistributionOf` (n, median, min, max, nearest-rank p95 only from 20 values), `Service.Summary`: reproduction rate (all), repair success rate (replay, live), investigation duration (replay, live), provider requests per investigation (replay, live), six metrics listed as not measured with the reason, three caveats. Statements match `scripts/eval/stats.py` character for character.
+  - `backend/internal/httpapi/evaluation.go` (new): 404 for any project that is not the caller's (`sameProject`); 501 when not wired.
+  - `frontend/src/features/evaluation/` (new): the Evaluation page (no API call on fixture data).
+  - `docs/EVALUATION.md` section 5.
+- **Existing files changed (for your approval, request 27):** `httpapi/permission.go` (1 row: `GetEvaluation` view), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (route `/evaluation`, the api prop), `frontend/src/components/Layout.tsx` (one "Evaluation" link in the main navigation), the regenerated clients.
+- **Tests, red first** (vet failed on the missing `RateOf` and `s.Evaluation` before the code):
+  - `go test ./internal/evaluation/`: **5 passed**: the six reference statements of CC1 (22 of 23, 0 of 23, 0 of 4, 12 of 12, 81 of 83, 1 of 2); no data gives no number; distributions (odd, even, 19 values give no p95, 20 give the nearest rank); a seeded project (reproduction 5 of 7; repair replay 2 of 3, live 1 of 2, never pooled; a verdict without a patch is not a repair; durations by mode; a released reservation never counts; another project's investigation never counts; six not-measured metrics); an empty project.
+  - `go test -run "Evaluation|TestEveryOperation|TestTheRouterEnforces" ./internal/httpapi/`: **4 passed** (admin and viewer 200; another organization's admin 404 for this project and 200 for its own; unknown project 404; no token and ingest 401; an empty project's rates carry no number; 501 when not wired).
+  - **Mutation check, 5 of 5 caught:** replay and live repairs pooled; released reservations counted; a verdict without a patch counted as a repair; a p95 from 19 values; the handler skipping the project check. Restored.
+  - Frontend (PowerShell): typecheck and lint clean; `npx vitest run` **19 files, 162 passed, 0 failed** (5 new).
+  - `go build ./...`, `go vet` on the changed packages, `gofmt -l` clean.
+- **Not run:** the full backend suite (to avoid running against the test database at the same time as Kiro's suite, as agreed); it is in Kiro's merge check, with `g3_demo.sh 3`.
+
 ---
 
 ## Errors
@@ -240,6 +290,15 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 - **Found while checking:** four `Created` containers of image `tm-runtime`, label `tm.run=probe`, from 2026-11-30 (`focused_bhaskara`, `zealous_morse`, `suspicious_mahavira`, `trusting_gates`): not mine, left alone (likely the isolation-check probes of ERR-064).
 - **Prevention:** in a session where the main stack is off limits, never set `TM_SANDBOX_DATABASE_URL`; use the tm-fresh stack for Docker checks.
 
+### CC-ERR-007 - Docker Desktop stopped answering during the CB4 full backend suite
+- **Date / Day:** 2026-12-03 to 2026-12-04 / Day 9 to 10
+- **Area / Roadmap ID:** Environment / CB4 verification
+- **Status:** FIXED (Docker Desktop restarted 2026-12-04 with `docker desktop restart`, at the user's OK; the main stack came back healthy on its volumes)
+- **Symptom:** the full suite with the test database failed in `access`, `artifact`, `auth` and others: every test waited 120 s, then `failed to connect to user=tm database=timemachine: 127.0.0.1:55432: failed to receive message: timeout`. Afterwards every Docker call answers `request returned 500 Internal Server Error for API route ... /containers/json`.
+- **Root cause:** not code; the Docker Desktop engine stopped answering (probably after the laptop slept or shut down). The main stack's database is unreachable while it is down.
+- **Workaround:** the suite without the database (41 packages ok); the DB-backed export tests had passed earlier in the session.
+- **Next:** restart Docker Desktop, then `go test -count=1 -timeout 60m ./...` with `TM_TEST_DATABASE_URL`.
+
 ---
 
 ## Decisions
@@ -301,6 +360,20 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
   8. **The reason is shown as plain text** (React escapes it) and is never sent to an agent; the ledger line keeps the first 300 characters, and its digest covers the full action.
 - **Affects:** contracts/openapi.yaml, migration 0011, `backend/internal/jury`, `backend/internal/httpapi/jury.go`, `backend/cmd/api`, `frontend/src/features/jury/`
 
+### CC-DEC-005 - CB4 choices: started before the CB3 merge, PROVEN on top of L01, the Go scenario reused as data
+- **Date / Day:** 2026-12-03 / Day 9
+- **Category:** Scope / export (§28.7, AGENTS.md Rule 5.5, §33.14)
+- **Decided by:** the user for item 1; agent (Claude Code) for the rest, for Kiro and the user to confirm on review
+- **Status:** ACCEPTED (provisional)
+- **Decisions:**
+  1. **Started before Kiro merged CB3**, on the user's direct instruction, although Kiro's task message said to wait (AGENTS.md: the user wins; logged here). The branch already holds CB3, so CB4 sits on top of it.
+  2. **A contradiction in the task:** "only PROVEN verdicts export" and "any other verdict returns the same refusal as the Go export", while the Go export (L01) exports any validated scenario (its own test exports an UNPROVEN verdict). Chosen: `go` is unchanged; the new formats need everything L01 needs **plus** PROVEN, and refuse with 409 `NOT_PROVEN`. The stricter reading fails closed.
+  3. **"Evidence digest"** means the patch hash, the contract hash and, when a fixture is named, its digest; any missing or without the `sha256:` form refuses with 409 `MISSING_EVIDENCE`.
+  4. **The Go bundle's scenario file is reused byte for byte**; each language adds only a runner that reads it, so the rules (and the §33.14 guarantee that captured bytes never become code) are inherited, not re-implemented.
+  5. **C++ uses libcurl and nlohmann/json** (GoogleTest has no HTTP client or JSON parser); the CMakeLists pins GoogleTest v1.15.2 and nlohmann/json v3.11.3 and was built for real. The Jest runner uses `node:http` without keep-alive (with `fetch`, Jest did not exit) and no redirects.
+  6. **Kiro's subtest using `pytest` as an unoffered format** is left untouched (AGENTS.md Rule 7); a one-word change is proposed (request 23).
+- **Affects:** contracts/openapi.yaml, `backend/internal/export/formats.go` and its templates, `backend/internal/httpapi/export.go`
+
 ---
 
 ## Requests to Kiro
@@ -327,3 +400,9 @@ Branch `feat/claude-bonus` from `main` at `2d3a347` (`auth.Can` on main). Read f
 20. **CC-ERR-006:** clone databases from about a minute of Docker tests may remain in the main stack's `sandbox-db`; and four 2026-11-30 probe containers exist (not mine).
 21. **Your tenant test** (`TestAnotherOrganizationSeesNothing`) could add `/jury` to its path list; my own test covers it, so this is optional.
 22. **ROADMAP:** P2-05 can be ticked after your review (CC-RES-006).
+23. **Your export test needs one word changed** (not changed by me, Rule 7): in `backend/internal/httpapi/export_test.go`, subtest `a format that is not offered` calls `url("pytest")`, which P2-07 now offers, so it gets 409 NOT_PROVEN instead of 400. Proposed: `url("java")` (my `TestExportFormats_AnUnknownFormatIsRefused` covers `java`, `GO` and two malformed values with 400).
+24. **CB4 changed one existing file of yours:** `backend/internal/httpapi/export.go` (calls `export.Build`; maps NOT_PROVEN and MISSING_EVIDENCE; `format=go` behaves exactly as before). New files only otherwise, plus the regenerated clients. No migration.
+25. **Full backend suite with the database** ran after the Docker restart: 40 ok, 1 failed (only request 23's subtest). `g3_demo.sh 3` was not run by me for CB4 (the export endpoint is not part of the demo); it is in your merge check.
+26. **ROADMAP:** P2-07 can be ticked after your review (CC-RES-007).
+27. **CB5 changed existing files:** `httpapi/permission.go` (1 row), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (the `/evaluation` route), `frontend/src/components/Layout.tsx` (one navigation link), and the regenerated clients. No migration. Please approve, or tell me another way.
+28. **ROADMAP:** P2-19 can be ticked after your review (CC-RES-008). Please run the full backend suite once on the merged tree; I did not run it, to stay off the test database while yours ran.

@@ -1372,6 +1372,13 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-107 - CB4 regression export (P2-07) and CB5 evaluation dashboard (P2-19) reviewed and merged; G3 3 of 3
+- **Date / Day:** 2026-12-04 / calendar Day 10. Kiro CLI. Source: Claude Code `feat/claude-bonus` up to `c8270d1` (CB4 `5071724`, CC-RES-007, requests 23 to 26; CB5 `c8270d1`, CC-RES-008, requests 27 and 28). No migration.
+- **Merge:** no conflicts. `gen-contracts` regenerated with no diff. One change of mine, made as Claude Code asked: in `httpapi/export_test.go`, subtest "a format that is not offered" now requests `java` instead of `pytest`, because `pytest` became a valid format with CB4. It still asserts 400 for an unsupported format; no assertion was weakened.
+- **Checks on the merged tree:** full backend with both databases: 42 packages ok, 0 failed. gofmt and vet clean. Frontend typecheck and lint clean, vitest 162 passed (19 files). api, worker and frontend rebuilt. `g3_demo.sh 3`: 3 of 3 runs passed.
+- **Not run by me:** the generated export projects were not executed here (pytest, Jest, GoogleTest); only the Go tests of the export package and its HTTP handler ran. Claude Code's mutation check (5 of 5 faults caught) is its own result, not repeated.
+- **Ticked:** P2-07, P2-19.
+
 ### RES-106 - CB3 human jury with logged overrides (P2-05) reviewed and merged; G3 3 of 3 on the merged main
 - **Date / Day:** 2026-12-04 / calendar Day 10. Kiro CLI, sessions 13 and 14 (the first merge attempt was cut off by a laptop shutdown). Source: Claude Code `2f716ea` plus its merge of main (`d8f9eee`), CC-RES-006, CC-DEC-004, requests 17 to 22. Migration 0011 next to our 0012.
 - **Merge:** no textual conflicts. `gen-contracts` 121 passed, regenerated clients identical. Nothing in Claude Code's work was changed.

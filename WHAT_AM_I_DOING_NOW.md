@@ -22,6 +22,7 @@ Read this first, then Rule 0. State on `main` (all committed, nothing pushed):
 - [x] State: main `8e789d8`, clean, origin/main `6374303` (nothing pushed). Stack restarted by the user at 21:12 IST, 7 containers up. api/worker images built 2026-12-02 20:06 UTC, after the last backend commit; `schema_migrations` has 0001 to 0010 and 0012. Frontend image (2026-12-02 04:13 UTC) predates the P2-01/P2-08 UI: rebuild after the merge.
 - Leftovers seen, not removed: 4 Created `tm.run=probe` containers (image d586e05dd678, 2026-11-30); `tm-chaos-net`; sandbox-db clones from CC-ERR-006 to check. No bash processes running; 3 node processes (2 from 21:08 today, 1 from 2026-11-30).
 - [x] **CB3 (P2-05) merged and verified (RES-106):** backend 41 ok, frontend 157 passed, G3 3 of 3. Not pushed.
+- [x] **CB4 + CB5 (P2-07, P2-19) merged and verified (RES-107):** backend 42 ok, frontend 162 passed, G3 3 of 3. Not pushed.
 - **Checkpoint 2026-12-04 ~02:00 IST (Day 10):** CB3 committed. Next: CC-ERR-005 stress test, then P2-28 (migration 0013) only if it can be finished and verified today; otherwise leave main green.
 - Next: CC-ERR-005 (ingest 500 under concurrent identical events), then P2-28 (migration 0013). Claude Code next: decided by the user (P2-07 vs README/submission update).
 

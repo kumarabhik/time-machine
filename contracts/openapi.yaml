@@ -145,6 +145,26 @@ paths:
                     items: { $ref: "#/components/schemas/Incident" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /projects/{projectId}/evaluation:
+    get:
+      tags: [incidents]
+      operationId: getEvaluation
+      summary: >-
+        Evaluation metrics computed from the project's stored investigations (§23.2, P2-19). Rates are
+        k of n with an exact 95% Clopper-Pearson interval; durations give n, median, min and max (p95
+        only from 20 values); replay and live are never pooled; a metric the stored data cannot
+        support is listed as not measured, with the reason, never estimated.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: The project's evaluation summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EvaluationSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /incidents/{incidentId}:
     get:
       tags: [incidents]
@@ -392,7 +412,8 @@ paths:
           required: true
           schema:
             type: string
-            enum: [go]
+            enum: [go, pytest, jest, gtest]
+          description: "go (L01) exports any validated scenario; pytest, jest and gtest (P2-07) export only a PROVEN verdict's scenario and refuse a missing evidence digest"
       responses:
         "200":
           description: Regression test bundle
@@ -401,7 +422,7 @@ paths:
               schema: { $ref: "#/components/schemas/ExportBundle" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: No reproduced baseline, so there is nothing valid to export
+          description: "Nothing valid to export: no reproduced baseline or validated scenario, or (pytest, jest, gtest) the verdict is not PROVEN or an evidence digest is missing"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1134,6 +1155,56 @@ components:
         human_decision: { type: string, enum: [PENDING, ACCEPTED, REJECTED], description: "The latest ACCEPT or REJECT; PENDING when none" }
         actions: { type: array, items: { $ref: "#/components/schemas/JuryAction" }, description: "Oldest first" }
 
+    EvaluationSummary:
+      type: object
+      additionalProperties: false
+      required: [project_id, generated_at, investigations, rates, distributions, not_measured, caveats]
+      properties:
+        project_id: { type: string }
+        generated_at: { type: string, format: date-time }
+        investigations: { type: integer, minimum: 0, description: "Investigations in the project, every state" }
+        rates: { type: array, items: { $ref: "#/components/schemas/EvaluationRate" } }
+        distributions: { type: array, items: { $ref: "#/components/schemas/EvaluationDistribution" } }
+        not_measured:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [metric, reason]
+            properties:
+              metric: { type: string }
+              reason: { type: string }
+        caveats: { type: array, items: { type: string } }
+
+    EvaluationRate:
+      type: object
+      additionalProperties: false
+      required: [metric, mode, k, n, statement]
+      properties:
+        metric: { type: string, enum: [reproduction_rate, repair_success_rate] }
+        mode: { type: string, enum: [all, replay, live], description: "replay and live are never pooled; all is used only where the LLM mode does not apply" }
+        k: { type: integer, minimum: 0 }
+        n: { type: integer, minimum: 0 }
+        rate: { type: number, minimum: 0, maximum: 1, description: "k / n; absent when n is 0" }
+        ci_low: { type: number, minimum: 0, maximum: 1, description: "Exact 95% Clopper-Pearson lower bound; absent when n is 0" }
+        ci_high: { type: number, minimum: 0, maximum: 1 }
+        statement: { type: string, description: "For example: 12 of 12 (100%, 95% CI 73.5% to 100%)" }
+
+    EvaluationDistribution:
+      type: object
+      additionalProperties: false
+      required: [metric, mode, unit, n, statement]
+      properties:
+        metric: { type: string, enum: [investigation_duration, provider_requests_per_investigation] }
+        mode: { type: string, enum: [all, replay, live] }
+        unit: { type: string, enum: [seconds, requests] }
+        n: { type: integer, minimum: 0 }
+        median: { type: number, minimum: 0 }
+        min: { type: number, minimum: 0 }
+        max: { type: number, minimum: 0 }
+        p95: { type: number, minimum: 0, description: "Nearest-rank p95, only when n is at least 20" }
+        statement: { type: string }
+
     DemoStatus:
       type: object
       additionalProperties: false
@@ -1764,7 +1835,7 @@ components:
       type: object
       required: [format, files]
       properties:
-        format: { type: string, enum: [go] }
+        format: { type: string, enum: [go, pytest, jest, gtest] }
         files:
           type: array
           items:
