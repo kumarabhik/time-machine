@@ -29,6 +29,7 @@ import (
 	"timemachine/backend/internal/jury"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/repository"
+	"timemachine/backend/internal/reprotrial"
 	"timemachine/backend/internal/storage"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/timeline"
@@ -131,10 +132,12 @@ func run(log *slog.Logger) error {
 		RepoRoot: root,
 		Regs:     regs,
 		// Guest demo policy (DEC-063); guests are refused unless TM_DEMO_GUEST_MODE=true.
-		Demo:         &demo.Service{Pool: pool, Config: demoCfg},
-		Access:       &access.Service{Pool: pool},
-		Branches:     &branch.Service{Pool: pool},
-		CookieSecure: cookieSecure,
+		Demo:     &demo.Service{Pool: pool, Config: demoCfg},
+		Access:   &access.Service{Pool: pool},
+		Branches: &branch.Service{Pool: pool},
+		// Flaky-failure reproduction trials (P2-08).
+		ReproductionTrials: &reprotrial.Service{Pool: pool},
+		CookieSecure:       cookieSecure,
 		// Human-approved pull requests (P2-04): dry runs only unless GITHUB_REPOSITORY and GITHUB_TOKEN are set.
 		PullRequests: &github.PullRequests{
 			Pool: pool, RepoRoot: root, Regs: regs, Repository: ghCfg.Repository, Token: ghCfg.Token,

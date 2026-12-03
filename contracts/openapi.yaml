@@ -460,6 +460,45 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /investigations/{investigationId}/reproduction-trials:
+    get:
+      tags: [investigations]
+      operationId: listReproductionTrials
+      summary: Repeated baseline replays of an investigation and their reproduction rate, oldest first (FR32, §35.4, P2-08)
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Every reproduction trial of the investigation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReproductionTrialList" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [investigations]
+      operationId: startReproductionTrial
+      summary: >-
+        Replay the pinned baseline scenario n times, each on a fresh sandbox and database clone, and
+        report how often the incident's strict failure signature occurs (FR32, P2-08). Only after the
+        baseline was attempted. It never changes the investigation's state, reproduction status or
+        verdict. One running trial per investigation, at most 3 in total.
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartReproductionTrialRequest" }
+      responses:
+        "202":
+          description: Trial queued, one job per run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReproductionTrial" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /investigations/{investigationId}/bisect:
     get:
       tags: [investigations]
@@ -905,6 +944,67 @@ components:
         run_id: { type: string }
         signature_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
         commit_sha: { type: string, pattern: "^[0-9a-f]{40}$" }
+
+    StartReproductionTrialRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        runs: { type: integer, minimum: 2, maximum: 10, default: 5, description: "How many baseline replays to run" }
+
+    ReproductionTrialRun:
+      type: object
+      additionalProperties: false
+      required: [run_no, status]
+      properties:
+        run_no: { type: integer, minimum: 1, maximum: 10 }
+        status:
+          type: string
+          enum: [QUEUED, MATCHED, MISMATCHED, AMBIGUOUS, ERROR]
+          description: "ERROR is an infrastructure failure: the run produced no observation and is not counted"
+        reason: { type: string }
+        outcome_class: { type: string }
+        signature_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        duration_ms: { type: integer, minimum: 0 }
+
+    ReproductionRate:
+      type: object
+      additionalProperties: false
+      required: [reproduced, observed, lower, upper, confidence, method]
+      description: "k of n with a two-sided exact interval (§35.4); n counts runs with an observation only"
+      properties:
+        reproduced: { type: integer, minimum: 0 }
+        observed: { type: integer, minimum: 1 }
+        lower: { type: number, minimum: 0, maximum: 1 }
+        upper: { type: number, minimum: 0, maximum: 1 }
+        confidence: { type: number, enum: [0.95] }
+        method: { type: string, enum: [clopper-pearson] }
+
+    ReproductionTrial:
+      type: object
+      additionalProperties: false
+      required: [trial_id, investigation_id, status, runs_requested, runs, created_at]
+      properties:
+        trial_id: { type: string }
+        investigation_id: { type: string }
+        status: { type: string, enum: [RUNNING, COMPLETED] }
+        runs_requested: { type: integer, minimum: 2, maximum: 10 }
+        runs: { type: array, items: { $ref: "#/components/schemas/ReproductionTrialRun" } }
+        classification:
+          type: string
+          enum: [REPRODUCED_EVERY_RUN, INTERMITTENT, NOT_REPRODUCED, UNDETERMINED]
+          description: "Set when COMPLETED. UNDETERMINED: no run produced an observation"
+        rate: { $ref: "#/components/schemas/ReproductionRate" }
+        infrastructure_errors: { type: integer, minimum: 0 }
+        statement: { type: string }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+
+    ReproductionTrialList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ReproductionTrial" } }
 
     BranchList:
       type: object

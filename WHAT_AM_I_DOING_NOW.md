@@ -21,6 +21,7 @@ Read this first, then Rule 0. State on `main` (all committed, nothing pushed):
 **Session 12 (2026-12-02), Kiro CLI on main:**
 - [x] P2-02 done (RES-102): MCP `list_incidents` answered (5 OPEN incidents), KIRO_LOG + ROADMAP ticked (`31c9491`). No investigation was started through MCP.
 - [x] P2-01 and P2-03 done and verified on the main stack (RES-104): branch Docker test, check_isolation 16/0, G3 3 of 3. CB2 merged. **Next (DEC-067):** P2-08 flaky-failure trials, P2-28 hash-linked ledger, P2-09 mutation testing. Claude Code next: CB3 (P2-05 jury) when the user says go. Open for the user: DEC-070 (who may ask for a branch), J10 golden case.
+- [x] P2-08 done (RES-105, DEC-071). **Next (DEC-067):** P2-28 hash-linked evidence ledger with an external anchor, then P2-09 mutation testing of Prosecutor tests. Claude Code: CB3 (P2-05 jury) on `feat/claude-bonus`, migration 0011; review and merge it when it reports. Open for the user: DEC-070, DEC-071, J10 golden case.
 
 **Session 10 (2026-11-28, after a compaction), Kiro on main:**
 - [x] Rule 0 re-read: AGENTS, WHAT_AM_I_DOING_NOW, ROADMAP, PLAN_10_DAYS, docs/WORK_SPLIT, the spec's tasks.md, design §35 in full. SYSTEMS.md and the rest of the design doc were read earlier this session and only checked for the latest entries.

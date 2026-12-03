@@ -53,6 +53,10 @@ var operationPermissions = map[string]auth.Permission{
 	// developer and admin; viewers and guests cannot); reading the record is viewing.
 	"RecordJuryAction": auth.PermReviewPatch,
 	"GetJury":          auth.PermView,
+
+	// Reproduction trials (P2-08): repeating the baseline is requesting experiments (§18.2).
+	"StartReproductionTrial": auth.PermStartInvestigation,
+	"ListReproductionTrials": auth.PermView,
 }
 
 // OperationPermissions returns a copy of the table (tests).

@@ -348,6 +348,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/investigations/{investigationId}/reproduction-trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repeated baseline replays of an investigation and their reproduction rate, oldest first (FR32, §35.4, P2-08) */
+        get: operations["listReproductionTrials"];
+        put?: never;
+        /** Replay the pinned baseline scenario n times, each on a fresh sandbox and database clone, and report how often the incident's strict failure signature occurs (FR32, P2-08). Only after the baseline was attempted. It never changes the investigation's state, reproduction status or verdict. One running trial per investigation, at most 3 in total. */
+        post: operations["startReproductionTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/investigations/{investigationId}/bisect": {
         parameters: {
             query?: never;
@@ -592,6 +610,59 @@ export interface components {
             run_id?: string;
             signature_hash?: string;
             commit_sha?: string;
+        };
+        StartReproductionTrialRequest: {
+            /**
+             * @description How many baseline replays to run
+             * @default 5
+             */
+            runs: number;
+        };
+        ReproductionTrialRun: {
+            run_no: number;
+            /**
+             * @description ERROR is an infrastructure failure: the run produced no observation and is not counted
+             * @enum {string}
+             */
+            status: "QUEUED" | "MATCHED" | "MISMATCHED" | "AMBIGUOUS" | "ERROR";
+            reason?: string;
+            outcome_class?: string;
+            signature_hash?: string;
+            duration_ms?: number;
+        };
+        /** @description k of n with a two-sided exact interval (§35.4); n counts runs with an observation only */
+        ReproductionRate: {
+            reproduced: number;
+            observed: number;
+            lower: number;
+            upper: number;
+            /** @enum {number} */
+            confidence: 0.95;
+            /** @enum {string} */
+            method: "clopper-pearson";
+        };
+        ReproductionTrial: {
+            trial_id: string;
+            investigation_id: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED";
+            runs_requested: number;
+            runs: components["schemas"]["ReproductionTrialRun"][];
+            /**
+             * @description Set when COMPLETED. UNDETERMINED: no run produced an observation
+             * @enum {string}
+             */
+            classification?: "REPRODUCED_EVERY_RUN" | "INTERMITTENT" | "NOT_REPRODUCED" | "UNDETERMINED";
+            rate?: components["schemas"]["ReproductionRate"];
+            infrastructure_errors?: number;
+            statement?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+        };
+        ReproductionTrialList: {
+            items: components["schemas"]["ReproductionTrial"][];
         };
         BranchList: {
             items: components["schemas"]["Branch"][];
@@ -1915,6 +1986,58 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listReproductionTrials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every reproduction trial of the investigation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReproductionTrialList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startReproductionTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartReproductionTrialRequest"];
+            };
+        };
+        responses: {
+            /** @description Trial queued, one job per run */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReproductionTrial"];
+                };
+            };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];

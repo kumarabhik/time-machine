@@ -40,6 +40,12 @@ func (s *Server) CreateBranch(ctx context.Context, req gen.CreateBranchRequestOb
 	if s.Branches == nil {
 		return nil, ErrNotImplemented
 	}
+	if denied, err := s.guestMayAct(ctx, req.InvestigationId); err != nil || denied != nil {
+		if err != nil {
+			return nil, err
+		}
+		return gen.CreateBranch403JSONResponse{ForbiddenJSONResponse: gen.ForbiddenJSONResponse(*denied)}, nil
+	}
 	if req.Body == nil {
 		return gen.CreateBranch400JSONResponse{BadRequestJSONResponse: gen.BadRequestJSONResponse(errBody(ctx, "INVALID_BRANCH", "a request body is required"))}, nil
 	}

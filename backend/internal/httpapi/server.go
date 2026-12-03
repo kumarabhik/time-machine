@@ -19,6 +19,7 @@ import (
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/jury"
 	"timemachine/backend/internal/project"
+	"timemachine/backend/internal/reprotrial"
 	"timemachine/backend/internal/telemetry"
 	"timemachine/backend/internal/timeline"
 )
@@ -58,6 +59,9 @@ type Server struct {
 	Bisects *bisect.Service
 	// Jury records human jury actions (P2-05). Nil: the endpoints answer 501.
 	Jury *jury.Service
+
+	// ReproductionTrials repeats the baseline replay (P2-08). Nil: the endpoints answer 501.
+	ReproductionTrials *reprotrial.Service
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

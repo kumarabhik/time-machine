@@ -43,6 +43,11 @@ func auditOf(operationID string, request, response any) (auditEntry, bool) {
 			id := request.(gen.CreateBranchRequestObject).InvestigationId
 			return auditEntry{"investigation", id, id}, true
 		}
+	case "StartReproductionTrial":
+		if _, ok := response.(gen.StartReproductionTrial202JSONResponse); ok {
+			id := request.(gen.StartReproductionTrialRequestObject).InvestigationId
+			return auditEntry{"investigation", id, id}, true
+		}
 	case "GetManifest":
 		if _, ok := response.(gen.GetManifest200JSONResponse); ok {
 			id := request.(gen.GetManifestRequestObject).InvestigationId

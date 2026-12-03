@@ -108,6 +108,14 @@ func (unimplemented) GetReport(context.Context, gen.GetReportRequestObject) (gen
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) ListReproductionTrials(context.Context, gen.ListReproductionTrialsRequestObject) (gen.ListReproductionTrialsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) StartReproductionTrial(context.Context, gen.StartReproductionTrialRequestObject) (gen.StartReproductionTrialResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) GetResults(context.Context, gen.GetResultsRequestObject) (gen.GetResultsResponseObject, error) {
 	return nil, ErrNotImplemented
 }
