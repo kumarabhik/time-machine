@@ -54,6 +54,9 @@ var operationPermissions = map[string]auth.Permission{
 	"RecordJuryAction": auth.PermReviewPatch,
 	"GetJury":          auth.PermView,
 
+	// Evaluation dashboard (Claude Code CB5, P2-19): read-only metrics of the caller's project.
+	"GetEvaluation": auth.PermView,
+
 	// Reproduction trials (P2-08): repeating the baseline is requesting experiments (§18.2).
 	"StartReproductionTrial": auth.PermStartInvestigation,
 	"ListReproductionTrials": auth.PermView,

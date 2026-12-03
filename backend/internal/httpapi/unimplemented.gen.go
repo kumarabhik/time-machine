@@ -144,6 +144,10 @@ func (unimplemented) CreatePullRequest(context.Context, gen.CreatePullRequestReq
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetEvaluation(context.Context, gen.GetEvaluationRequestObject) (gen.GetEvaluationResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) ListIncidents(context.Context, gen.ListIncidentsRequestObject) (gen.ListIncidentsResponseObject, error) {
 	return nil, ErrNotImplemented
 }

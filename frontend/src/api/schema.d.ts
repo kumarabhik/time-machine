@@ -86,6 +86,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluation metrics computed from the project's stored investigations (§23.2, P2-19). Rates are k of n with an exact 95% Clopper-Pearson interval; durations give n, median, min and max (p95 only from 20 values); replay and live are never pooled; a metric the stored data cannot support is listed as not measured, with the reason, never estimated. */
+        get: operations["getEvaluation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/incidents/{incidentId}": {
         parameters: {
             query?: never;
@@ -777,6 +794,53 @@ export interface components {
             human_decision: "PENDING" | "ACCEPTED" | "REJECTED";
             /** @description Oldest first */
             actions: components["schemas"]["JuryAction"][];
+        };
+        EvaluationSummary: {
+            project_id: string;
+            /** Format: date-time */
+            generated_at: string;
+            /** @description Investigations in the project, every state */
+            investigations: number;
+            rates: components["schemas"]["EvaluationRate"][];
+            distributions: components["schemas"]["EvaluationDistribution"][];
+            not_measured: {
+                metric: string;
+                reason: string;
+            }[];
+            caveats: string[];
+        };
+        EvaluationRate: {
+            /** @enum {string} */
+            metric: "reproduction_rate" | "repair_success_rate";
+            /**
+             * @description replay and live are never pooled; all is used only where the LLM mode does not apply
+             * @enum {string}
+             */
+            mode: "all" | "replay" | "live";
+            k: number;
+            n: number;
+            /** @description k / n; absent when n is 0 */
+            rate?: number;
+            /** @description Exact 95% Clopper-Pearson lower bound; absent when n is 0 */
+            ci_low?: number;
+            ci_high?: number;
+            /** @description For example: 12 of 12 (100%, 95% CI 73.5% to 100%) */
+            statement: string;
+        };
+        EvaluationDistribution: {
+            /** @enum {string} */
+            metric: "investigation_duration" | "provider_requests_per_investigation";
+            /** @enum {string} */
+            mode: "all" | "replay" | "live";
+            /** @enum {string} */
+            unit: "seconds" | "requests";
+            n: number;
+            median?: number;
+            min?: number;
+            max?: number;
+            /** @description Nearest-rank p95, only when n is at least 20 */
+            p95?: number;
+            statement: string;
         };
         DemoStatus: {
             /** @enum {string} */
@@ -1543,6 +1607,30 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getEvaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project's evaluation summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getIncident: {

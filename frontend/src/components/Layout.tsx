@@ -6,6 +6,7 @@ import { DataSourceBadge } from './DataSourceBadge'
 const links = [
   { to: '/', label: 'Docket' },
   { to: '/timeline', label: 'Timeline' },
+  { to: '/evaluation', label: 'Evaluation' },
 ]
 
 export function Layout() {

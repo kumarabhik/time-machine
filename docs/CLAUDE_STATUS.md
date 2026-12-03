@@ -174,6 +174,29 @@ Started on the user's instruction ("Do it continue then will verify") before Kir
   - Contracts: **121 passed, 0 failed**.
 - **Not done:** `g3_demo.sh 3` on a tm-fresh stack (Docker down; the export endpoint is not part of the G3 demo, so this checks only that the build still deploys). Kiro's merge rule runs it anyway.
 
+
+## Session 6 (2026-12-04): bonus CB5, evaluation metrics dashboard (P2-19, design §23.2)
+
+Chosen with the user: Kiro is merging CB3 and owns P2-28 and P2-09, so Claude Code took P2-19 (not Kiro's). Message to Kiro sent through the user (coordination: no Docker-backed runs or full suite while Kiro's suite or g3 runs). Read for this task: design §23.2, docs/EVALUATION.md and `scripts/eval/stats.py` (CC1), `reprotrial.ClopperPearson`, the docket and layout code.
+
+### CC-RES-008 - CB5 evaluation metrics dashboard (P2-19, §23.2)
+- **Date / Day:** 2026-12-04 / Day 10
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review. Read-only; no migration, no job type.
+- **Built:**
+  - Contract (additions only): `GET /projects/{projectId}/evaluation` (200, 401, 404); schemas `EvaluationSummary`, `EvaluationRate`, `EvaluationDistribution`. Regenerated (gen-contracts 121 passed).
+  - `backend/internal/evaluation` (new): `RateOf` (k of n, exact interval through Kiro's `reprotrial.ClopperPearson`, no number at n = 0), `DistributionOf` (n, median, min, max, nearest-rank p95 only from 20 values), `Service.Summary`: reproduction rate (all), repair success rate (replay, live), investigation duration (replay, live), provider requests per investigation (replay, live), six metrics listed as not measured with the reason, three caveats. Statements match `scripts/eval/stats.py` character for character.
+  - `backend/internal/httpapi/evaluation.go` (new): 404 for any project that is not the caller's (`sameProject`); 501 when not wired.
+  - `frontend/src/features/evaluation/` (new): the Evaluation page (no API call on fixture data).
+  - `docs/EVALUATION.md` section 5.
+- **Existing files changed (for your approval, request 27):** `httpapi/permission.go` (1 row: `GetEvaluation` view), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (route `/evaluation`, the api prop), `frontend/src/components/Layout.tsx` (one "Evaluation" link in the main navigation), the regenerated clients.
+- **Tests, red first** (vet failed on the missing `RateOf` and `s.Evaluation` before the code):
+  - `go test ./internal/evaluation/`: **5 passed**: the six reference statements of CC1 (22 of 23, 0 of 23, 0 of 4, 12 of 12, 81 of 83, 1 of 2); no data gives no number; distributions (odd, even, 19 values give no p95, 20 give the nearest rank); a seeded project (reproduction 5 of 7; repair replay 2 of 3, live 1 of 2, never pooled; a verdict without a patch is not a repair; durations by mode; a released reservation never counts; another project's investigation never counts; six not-measured metrics); an empty project.
+  - `go test -run "Evaluation|TestEveryOperation|TestTheRouterEnforces" ./internal/httpapi/`: **4 passed** (admin and viewer 200; another organization's admin 404 for this project and 200 for its own; unknown project 404; no token and ingest 401; an empty project's rates carry no number; 501 when not wired).
+  - **Mutation check, 5 of 5 caught:** replay and live repairs pooled; released reservations counted; a verdict without a patch counted as a repair; a p95 from 19 values; the handler skipping the project check. Restored.
+  - Frontend (PowerShell): typecheck and lint clean; `npx vitest run` **19 files, 162 passed, 0 failed** (5 new).
+  - `go build ./...`, `go vet` on the changed packages, `gofmt -l` clean.
+- **Not run:** the full backend suite (to avoid running against the test database at the same time as Kiro's suite, as agreed); it is in Kiro's merge check, with `g3_demo.sh 3`.
+
 ---
 
 ## Errors
@@ -381,3 +404,5 @@ Started on the user's instruction ("Do it continue then will verify") before Kir
 24. **CB4 changed one existing file of yours:** `backend/internal/httpapi/export.go` (calls `export.Build`; maps NOT_PROVEN and MISSING_EVIDENCE; `format=go` behaves exactly as before). New files only otherwise, plus the regenerated clients. No migration.
 25. **Full backend suite with the database** ran after the Docker restart: 40 ok, 1 failed (only request 23's subtest). `g3_demo.sh 3` was not run by me for CB4 (the export endpoint is not part of the demo); it is in your merge check.
 26. **ROADMAP:** P2-07 can be ticked after your review (CC-RES-007).
+27. **CB5 changed existing files:** `httpapi/permission.go` (1 row), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (the `/evaluation` route), `frontend/src/components/Layout.tsx` (one navigation link), and the regenerated clients. No migration. Please approve, or tell me another way.
+28. **ROADMAP:** P2-19 can be ticked after your review (CC-RES-008). Please run the full backend suite once on the merged tree; I did not run it, to stay off the test database while yours ran.

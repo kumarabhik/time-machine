@@ -157,6 +157,26 @@ The live attempts are slower mostly because of model latency and Groq rate-limit
 
 ---
 
+## 5. The live dashboard (P2-19)
+
+The courtroom's **Evaluation** page (`/evaluation`, API `GET /projects/{projectId}/evaluation`) computes the §23.2 metrics from the project's stored investigations whenever it is opened, with the same statements as `scripts/eval/stats.py`.
+
+| Metric | How | Mode |
+|---|---|---|
+| Reproduction rate | MATCHED baselines of every attempted baseline (MISMATCHED and AMBIGUOUS count; NOT_ATTEMPTED does not) | all (no LLM involved) |
+| Repair success rate | Investigations whose latest patch-backed verdict is PROVEN, of those with any patch-backed verdict | replay and live, never pooled |
+| Investigation duration | Start to completion of finished investigations: n, median, min, max (p95 only from 20) | replay and live |
+| Provider requests per investigation | Spent (used or uncertain) provider requests, per investigation that spent any | replay and live |
+
+**Not measured, and why.** The dashboard lists these with the reason, never a number:
+- false validation rate and root-cause accuracy: need ground truth. Section 1 measures the Judge's false validation on the golden suite.
+- sandbox start-up time: not stored per run.
+- cost in dollars: not tracked.
+- cleanup reliability: cleanup outcomes are not stored.
+- capture overhead: needs a benchmark.
+
+**These are a record of what ran, not a benchmark.** Every stored investigation counts, demo runs included. The mode is the API's recorded `llm_mode`, so live agents set per role on the worker are counted under that recorded mode (the caveat in section 2). Built by Claude Code (CB5). Tests: `backend/internal/evaluation`, `backend/internal/httpapi/evaluation_test.go`, `frontend/src/features/evaluation/`.
+
 ## Limitations
 
 - **Synthetic data, one service.** Every incident is from the demo payment service with synthetic customers. Nothing here was measured on production traffic.
