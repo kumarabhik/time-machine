@@ -540,6 +540,47 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
 
+  /investigations/{investigationId}/jury:
+    get:
+      tags: [investigations]
+      operationId: getJury
+      summary: The Judge's latest verdict, unchanged, beside the human decision and every jury action (§28.1, P2-05)
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: The jury record; judge is absent when no verdict was issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JuryRecord" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [investigations]
+      operationId: recordJuryAction
+      summary: >-
+        A human reviewer comments on the verdict or one of its checks, or accepts or rejects the patch
+        with a reason (§28.1, P2-05). Accepting a verdict other than PROVEN, or rejecting a PROVEN one,
+        is an override: it is logged in the audit events and the evidence ledger and never changes the
+        Judge's verdict, checks or certificate. Needs review_patch.
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JuryActionRequest" }
+      responses:
+        "201":
+          description: The recorded action
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JuryAction" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
   /me:
     get:
       tags: [access]
@@ -1040,6 +1081,58 @@ components:
               signature_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
         evidence_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
         created_at: { type: string, format: date-time }
+
+    JuryActionRequest:
+      type: object
+      additionalProperties: false
+      required: [action, reason]
+      properties:
+        action:
+          type: string
+          enum: [COMMENT, ACCEPT, REJECT]
+          description: "ACCEPT or REJECT records the human decision on the patch; COMMENT records a remark only"
+        reason: { type: string, minLength: 1, maxLength: 2000, description: "Required, also for a comment; not only whitespace" }
+        check:
+          type: string
+          pattern: "^[a-z_]{1,64}$"
+          description: "One of the verdict's checks (for example holdout_suite) the action refers to"
+
+    JuryAction:
+      type: object
+      additionalProperties: false
+      required: [jury_action_id, investigation_id, verdict_id, judge_verdict, action, reason, overrides_judge, actor_id, ledger_entry, audit_event_id, occurred_at]
+      properties:
+        jury_action_id: { type: string }
+        investigation_id: { type: string }
+        verdict_id: { type: string, description: "The Judge's verdict the action was recorded against" }
+        judge_verdict: { type: string, enum: [PROVEN, MITIGATED, GUILTY, UNPROVEN], description: "The Judge's verdict at that time; it never changes" }
+        action: { type: string, enum: [COMMENT, ACCEPT, REJECT] }
+        reason: { type: string }
+        check: { type: string }
+        overrides_judge: { type: boolean, description: "True for ACCEPT of a verdict other than PROVEN and for REJECT of a PROVEN verdict" }
+        actor_id: { type: string }
+        ledger_entry: { type: string, description: "The evidence ledger key, for example E021" }
+        audit_event_id: { type: string }
+        occurred_at: { type: string, format: date-time }
+
+    JuryRecord:
+      type: object
+      additionalProperties: false
+      required: [investigation_id, human_decision, actions]
+      properties:
+        investigation_id: { type: string }
+        judge:
+          type: object
+          additionalProperties: false
+          required: [verdict_id, verdict, attempt_number, issued_at]
+          description: "The Judge's latest verdict, as stored; the jury never changes it"
+          properties:
+            verdict_id: { type: string }
+            verdict: { type: string, enum: [PROVEN, MITIGATED, GUILTY, UNPROVEN, NOT_EVALUATED] }
+            attempt_number: { type: integer, minimum: 0, maximum: 3 }
+            issued_at: { type: string, format: date-time }
+        human_decision: { type: string, enum: [PENDING, ACCEPTED, REJECTED], description: "The latest ACCEPT or REJECT; PENDING when none" }
+        actions: { type: array, items: { $ref: "#/components/schemas/JuryAction" }, description: "Oldest first" }
 
     DemoStatus:
       type: object

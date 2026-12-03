@@ -384,6 +384,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/investigations/{investigationId}/jury": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Judge's latest verdict, unchanged, beside the human decision and every jury action (§28.1, P2-05) */
+        get: operations["getJury"];
+        put?: never;
+        /** A human reviewer comments on the verdict or one of its checks, or accepts or rejects the patch with a reason (§28.1, P2-05). Accepting a verdict other than PROVEN, or rejecting a PROVEN one, is an override: it is logged in the audit events and the evidence ledger and never changes the Judge's verdict, checks or certificate. Needs review_patch. */
+        post: operations["recordJuryAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -706,6 +724,59 @@ export interface components {
             evidence_hash?: string;
             /** Format: date-time */
             created_at?: string;
+        };
+        JuryActionRequest: {
+            /**
+             * @description ACCEPT or REJECT records the human decision on the patch; COMMENT records a remark only
+             * @enum {string}
+             */
+            action: "COMMENT" | "ACCEPT" | "REJECT";
+            /** @description Required, also for a comment; not only whitespace */
+            reason: string;
+            /** @description One of the verdict's checks (for example holdout_suite) the action refers to */
+            check?: string;
+        };
+        JuryAction: {
+            jury_action_id: string;
+            investigation_id: string;
+            /** @description The Judge's verdict the action was recorded against */
+            verdict_id: string;
+            /**
+             * @description The Judge's verdict at that time; it never changes
+             * @enum {string}
+             */
+            judge_verdict: "PROVEN" | "MITIGATED" | "GUILTY" | "UNPROVEN";
+            /** @enum {string} */
+            action: "COMMENT" | "ACCEPT" | "REJECT";
+            reason: string;
+            check?: string;
+            /** @description True for ACCEPT of a verdict other than PROVEN and for REJECT of a PROVEN verdict */
+            overrides_judge: boolean;
+            actor_id: string;
+            /** @description The evidence ledger key, for example E021 */
+            ledger_entry: string;
+            audit_event_id: string;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        JuryRecord: {
+            investigation_id: string;
+            /** @description The Judge's latest verdict, as stored; the jury never changes it */
+            judge?: {
+                verdict_id: string;
+                /** @enum {string} */
+                verdict: "PROVEN" | "MITIGATED" | "GUILTY" | "UNPROVEN" | "NOT_EVALUATED";
+                attempt_number: number;
+                /** Format: date-time */
+                issued_at: string;
+            };
+            /**
+             * @description The latest ACCEPT or REJECT; PENDING when none
+             * @enum {string}
+             */
+            human_decision: "PENDING" | "ACCEPTED" | "REJECTED";
+            /** @description Oldest first */
+            actions: components["schemas"]["JuryAction"][];
         };
         DemoStatus: {
             /** @enum {string} */
@@ -2017,6 +2088,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bisect"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getJury: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The jury record; judge is absent when no verdict was issued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JuryRecord"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    recordJuryAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JuryActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The recorded action */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JuryAction"];
                 };
             };
             400: components["responses"]["BadRequest"];

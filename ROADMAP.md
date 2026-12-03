@@ -188,7 +188,7 @@ Days 9–10 take items in this order, starting only after **G4**. Anything not f
 - [x] P2-02 Time Machine MCP server (Node/TS), used from Kiro (§12.3) — **Day 10** (Codex, merged RES-070; registered by the user and used from Kiro, RES-102)
 - [x] P2-03 Git bisect replay + bisect view (§24.1) (Claude Code CB2, DEC-068; reviewed and merged, RES-104)
 - [x] P2-04 Human-approved GitHub PR (FR16) (Claude Code CB1, DEC-068) (RES-100; dry run by default, a real PR needs the user)
-- [ ] P2-05 Human jury with logged overrides (§28.1) (Claude Code CB3, DEC-068)
+- [x] P2-05 Human jury with logged overrides (§28.1) (Claude Code CB3, DEC-068)
 - [ ] P2-06 Runtime adapters + demo services: Python orders (rounding), Node inventory (unhandled rejection), C++ pricing (overflow) (FR34)
 - [ ] P2-07 pytest / Jest / GoogleTest export (§28.7)
 - [x] P2-08 Flaky-failure repeated trials, reproduction rate (FR32) (Kiro, RES-105)

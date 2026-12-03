@@ -4,7 +4,7 @@
 > If a chat is compacted or a new window starts, this file is the handoff: read it right after [AGENTS.md](AGENTS.md).
 > When a roadmap item turns `[x]` in [ROADMAP.md](ROADMAP.md), **remove it from this file** (its result goes to [SYSTEMS.md](SYSTEMS.md)).
 
-**Last updated:** 2026-12-02 (session 12, P2-02 done, P2-01 built except the Docker run and G3) · calendar Day 8 of 10 · Phase: bonus (P2), v1 complete · Design **v3.2** (§35)
+**Last updated:** 2026-12-03 21:40 IST (session 13, after an unexpected laptop shutdown) · calendar Day 9 of 10 · Phase: bonus (P2), v1 complete · Design **v3.2** (§35)
 **Updated by:** Kiro (owns this file since DEC-050)
 **Gates:** **G1 PASSED** (RES-020) · **G2 PASSED** (RES-022) · next is **G3**: full demo end to end 3× in a row
 
@@ -18,6 +18,13 @@ Read this first, then Rule 0. State on `main` (all committed, nothing pushed):
 - **Open questions for the user:** J10 golden case (design says GUILTY, the test asserts UNPROVEN for its second subtest): keep as is?
 - **Run rules learned this session:** warm the stack before timed demos; never run two test scripts against one stack (CC-ERR-003); `g3_demo.sh 3` after every merge; check `docker ps` and running `bash` processes before starting a stack.
 ## Now
+**Session 13 (2026-12-03, Day 9), Kiro CLI on main, after an unexpected shutdown:**
+- [x] State: main `8e789d8`, clean, origin/main `6374303` (nothing pushed). Stack restarted by the user at 21:12 IST, 7 containers up. api/worker images built 2026-12-02 20:06 UTC, after the last backend commit; `schema_migrations` has 0001 to 0010 and 0012. Frontend image (2026-12-02 04:13 UTC) predates the P2-01/P2-08 UI: rebuild after the merge.
+- Leftovers seen, not removed: 4 Created `tm.run=probe` containers (image d586e05dd678, 2026-11-30); `tm-chaos-net`; sandbox-db clones from CC-ERR-006 to check. No bash processes running; 3 node processes (2 from 21:08 today, 1 from 2026-11-30).
+- [x] **CB3 (P2-05) merged and verified (RES-106):** backend 41 ok, frontend 157 passed, G3 3 of 3. Not pushed.
+- **Checkpoint 2026-12-04 ~02:00 IST (Day 10):** CB3 committed. Next: CC-ERR-005 stress test, then P2-28 (migration 0013) only if it can be finished and verified today; otherwise leave main green.
+- Next: CC-ERR-005 (ingest 500 under concurrent identical events), then P2-28 (migration 0013). Claude Code next: decided by the user (P2-07 vs README/submission update).
+
 **Session 12 (2026-12-02), Kiro CLI on main:**
 - [x] P2-02 done (RES-102): MCP `list_incidents` answered (5 OPEN incidents), KIRO_LOG + ROADMAP ticked (`31c9491`). No investigation was started through MCP.
 - [x] P2-01 and P2-03 done and verified on the main stack (RES-104): branch Docker test, check_isolation 16/0, G3 3 of 3. CB2 merged. **Next (DEC-067):** P2-08 flaky-failure trials, P2-28 hash-linked ledger, P2-09 mutation testing. Claude Code next: CB3 (P2-05 jury) when the user says go. Open for the user: DEC-070 (who may ask for a branch), J10 golden case.
