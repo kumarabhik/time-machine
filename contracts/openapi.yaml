@@ -392,7 +392,8 @@ paths:
           required: true
           schema:
             type: string
-            enum: [go]
+            enum: [go, pytest, jest, gtest]
+          description: "go (L01) exports any validated scenario; pytest, jest and gtest (P2-07) export only a PROVEN verdict's scenario and refuse a missing evidence digest"
       responses:
         "200":
           description: Regression test bundle
@@ -401,7 +402,7 @@ paths:
               schema: { $ref: "#/components/schemas/ExportBundle" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: No reproduced baseline, so there is nothing valid to export
+          description: "Nothing valid to export: no reproduced baseline or validated scenario, or (pytest, jest, gtest) the verdict is not PROVEN or an evidence digest is missing"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1764,7 +1765,7 @@ components:
       type: object
       required: [format, files]
       properties:
-        format: { type: string, enum: [go] }
+        format: { type: string, enum: [go, pytest, jest, gtest] }
         files:
           type: array
           items:

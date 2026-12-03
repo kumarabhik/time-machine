@@ -1246,7 +1246,7 @@ export interface components {
         };
         ExportBundle: {
             /** @enum {string} */
-            format: "go";
+            format: "go" | "pytest" | "jest" | "gtest";
             files: {
                 path: string;
                 content: string;
@@ -1883,7 +1883,8 @@ export interface operations {
     exportRegressionTest: {
         parameters: {
             query: {
-                format: "go";
+                /** @description go (L01) exports any validated scenario; pytest, jest and gtest (P2-07) export only a PROVEN verdict's scenario and refuse a missing evidence digest */
+                format: "go" | "pytest" | "jest" | "gtest";
             };
             header?: never;
             path: {
@@ -1903,7 +1904,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description No reproduced baseline, so there is nothing valid to export */
+            /** @description Nothing valid to export: no reproduced baseline or validated scenario, or (pytest, jest, gtest) the verdict is not PROVEN or an evidence digest is missing */
             409: {
                 headers: {
                     [name: string]: unknown;

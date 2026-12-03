@@ -109,14 +109,21 @@ func (s *Server) ExportRegressionTest(ctx context.Context, req gen.ExportRegress
 		env["FROZEN_TIME"] = m.Determinism.FrozenTime
 		env["RNG_SEED"] = fmt.Sprint(m.Determinism.RNGSeed)
 	}
-	bundle, err := export.Go(export.Input{
+	// format=go is L01 unchanged; pytest, jest and gtest (P2-07, Claude Code CB4) also need the
+	// attempt's verdict to be PROVEN and every evidence digest present.
+	bundle, err := export.Build(string(req.Params.Format), export.Input{
 		InvestigationID: v.ID, Service: service, Route: m.Contract.Route, Steps: m.Scenario.Steps, Rule: c.Rules[ruleAt],
 		ContractVersion: m.Contract.ContractVersion, ContractHash: m.Contract.ContractHash,
 		FixtureRef: m.Database.FixtureRef, FixtureDigest: m.Database.FixtureDigest, Env: env, Mocks: mocks,
 		Baseline: baseline,
 		Fix:      fmt.Sprintf("attempt %d, patch %s, verdict %s; the original scenario passed %d of %d repeats", fix.attempt, fix.patchHash, fix.verdict, fix.passed, fix.runs),
-	})
-	if err != nil {
+	}, export.Evidence{Verdict: fix.verdict, PatchHash: fix.patchHash})
+	switch {
+	case errors.Is(err, export.ErrNotProven):
+		return conflict("NOT_PROVEN", "%v", err), nil
+	case errors.Is(err, export.ErrMissingEvidence):
+		return conflict("MISSING_EVIDENCE", "%v", err), nil
+	case err != nil:
 		return conflict("NOT_EXPORTABLE", "%v", err), nil
 	}
 	out := gen.ExportRegressionTest200JSONResponse{Format: gen.ExportBundleFormat(bundle.Format), Assumptions: &bundle.Assumptions}
