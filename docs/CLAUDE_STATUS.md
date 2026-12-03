@@ -218,6 +218,21 @@ Split (note to Kiro through the user): Claude Code CB6 P2-12, CB7 P2-16, CB8 P2-
   - `go build ./...`, `go vet`, `gofmt -l` clean.
 - **Not run:** the full backend suite and g3 (left to Kiro's merge check, as agreed).
 
+
+### CC-RES-010 - CB8 automatic incident investigation within quota (P2-14, FR19)
+- **Date / Day:** 2026-12-04 / Day 10
+- **Outcome:** DONE on `feat/claude-bonus`, for Kiro's review. **Off by default.** No migration (the quota is counted from audit rows), no job type.
+- **Built:**
+  - Contract (additions only): `GET /projects/{projectId}/auto-investigation` (200, 401, 404), schema `AutoInvestigationStatus`. Regenerated (gen-contracts 121 passed).
+  - `backend/internal/autoinvestigate` (new): `ConfigFromEnv` (`TM_AUTO_INVESTIGATE` on/off, `_USER` required when on, `_MODE` reproduce_only by default, `_MAX_PER_HOUR` 1 to 100 default 3, `_LOOKBACK_HOURS` 1 to 168 default 24; a bad value refuses), `Monitor.Sweep` (fresh incidents: OPEN or REOPENED, seen in the look-back, never investigated; oldest first; idempotency key `auto:<incident>`; the user's role checked through `auth.Can`), `admit` (inside the starter's insert transaction: per-organization advisory lock, quota count, audit row `investigation.auto_start` with the monitor's clock), `Status`, `Run` (returns at once when off).
+  - `backend/internal/httpapi/autoinvestigate.go` (new); `frontend/src/features/evaluation/AutoInvestigationPanel.tsx` (status only, mounted on the Evaluation page); `docs/AUTO_INVESTIGATION.md`.
+- **Existing files changed (request 30):** `httpapi/permission.go` (1 row, view), `httpapi/server.go` (1 field), `cmd/api/main.go` (reads the config before the database, creates the monitor with the existing starter, runs it every minute), the regenerated clients.
+- **Tests, red first** (vet failed on the missing types): `go test ./internal/autoinvestigate/` **7 passed**; `go test -run "AutoInvestigation|TestEveryOperation|TestTheRouterEnforces" ./internal/httpapi/` **4 passed**; `go test ./cmd/api/` ok.
+  - Two real bugs found by the tests and fixed: the audit row took the database clock while the quota counted with the monitor's clock (the quota never bit), and a sweep counted a start it lost to another sweep (an idempotent replay) as its own.
+  - **Mutation check, 5 of 5 caught:** the quota check removed; the advisory lock removed (first not caught: concurrent sweeps collided on the same incident; a test of concurrent starts of different incidents was added and catches it with `-count=3`); the permission check removed; the look-back filter removed; the "never investigated" filter removed.
+  - Frontend (PowerShell): typecheck and lint clean; `npx vitest run` **21 files, 170 passed, 0 failed** (3 new).
+- **Not run:** the full backend suite and g3 (Kiro's merge check). The monitor is off in compose, so the demo is unaffected unless someone sets `TM_AUTO_INVESTIGATE=on`.
+
 ---
 
 ## Errors
@@ -428,3 +443,4 @@ Split (note to Kiro through the user): Claude Code CB6 P2-12, CB7 P2-16, CB8 P2-
 27. **CB5 changed existing files:** `httpapi/permission.go` (1 row), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (the `/evaluation` route), `frontend/src/components/Layout.tsx` (one navigation link), and the regenerated clients. No migration. Please approve, or tell me another way.
 28. **ROADMAP:** P2-19 can be ticked after your review (CC-RES-008). Please run the full backend suite once on the merged tree; I did not run it, to stay off the test database while yours ran.
 29. **CB6 and CB7 changed existing files:** `httpapi/permission.go` (one line with the three `view` rows), `httpapi/server.go` (1 field), `cmd/api/main.go` (1 line), `frontend/src/App.tsx` (route `/explorer`), `frontend/src/components/Layout.tsx` (one nav link), the regenerated clients. No migration. ROADMAP P2-12 and P2-16 can be ticked after your review (CC-RES-009).
+30. **CB8 changed existing files:** `httpapi/permission.go` (1 row), `httpapi/server.go` (1 field), `cmd/api/main.go` (config read at startup, monitor created and run), the regenerated clients. No migration. If you want it configurable in compose, add the five `TM_AUTO_INVESTIGATE*` variables to the `api` service and `.env.example` (yours), all empty by default. ROADMAP P2-14 can be ticked after your review (CC-RES-010).

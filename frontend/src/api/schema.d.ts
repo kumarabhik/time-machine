@@ -154,6 +154,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/auto-investigation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether automatic investigation of fresh incidents is on, its mode and quota, and how many it started in the organization in the last hour (FR19, P2-14). Read-only; it is switched on and configured on the server (TM_AUTO_INVESTIGATE), never through the API. */
+        get: operations["getAutoInvestigation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/incidents/{incidentId}": {
         parameters: {
             query?: never;
@@ -950,6 +967,18 @@ export interface components {
                 incident_ids: string[];
             }[];
             notes: string[];
+        };
+        AutoInvestigationStatus: {
+            project_id: string;
+            enabled: boolean;
+            /** @enum {string} */
+            mode: "reproduce_only" | "reproduce_and_repair";
+            /** @description Per organization */
+            max_per_hour: number;
+            /** @description Only incidents seen this recently start */
+            lookback_hours: number;
+            /** @description Automatic starts in the project's organization in the last hour */
+            started_last_hour: number;
         };
         DemoStatus: {
             /** @enum {string} */
@@ -1790,6 +1819,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     getTrace: {
@@ -1814,6 +1844,30 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAutoInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The automatic investigation status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoInvestigationStatus"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };

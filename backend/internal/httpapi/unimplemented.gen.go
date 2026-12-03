@@ -144,6 +144,10 @@ func (unimplemented) CreatePullRequest(context.Context, gen.CreatePullRequestReq
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetAutoInvestigation(context.Context, gen.GetAutoInvestigationRequestObject) (gen.GetAutoInvestigationResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) GetDependencyGraph(context.Context, gen.GetDependencyGraphRequestObject) (gen.GetDependencyGraphResponseObject, error) {
 	return nil, ErrNotImplemented
 }

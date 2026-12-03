@@ -230,6 +230,25 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /projects/{projectId}/auto-investigation:
+    get:
+      tags: [incidents]
+      operationId: getAutoInvestigation
+      summary: >-
+        Whether automatic investigation of fresh incidents is on, its mode and quota, and how many it
+        started in the organization in the last hour (FR19, P2-14). Read-only; it is switched on and
+        configured on the server (TM_AUTO_INVESTIGATE), never through the API.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: The automatic investigation status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutoInvestigationStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /incidents/{incidentId}:
     get:
       tags: [incidents]
@@ -1355,6 +1374,18 @@ components:
               error_type: { type: string }
               incident_ids: { type: array, items: { type: string } }
         notes: { type: array, items: { type: string } }
+
+    AutoInvestigationStatus:
+      type: object
+      additionalProperties: false
+      required: [project_id, enabled, mode, max_per_hour, lookback_hours, started_last_hour]
+      properties:
+        project_id: { type: string }
+        enabled: { type: boolean }
+        mode: { type: string, enum: [reproduce_only, reproduce_and_repair] }
+        max_per_hour: { type: integer, minimum: 1, maximum: 100, description: "Per organization" }
+        lookback_hours: { type: integer, minimum: 1, maximum: 168, description: "Only incidents seen this recently start" }
+        started_last_hour: { type: integer, minimum: 0, description: "Automatic starts in the project's organization in the last hour" }
 
     DemoStatus:
       type: object

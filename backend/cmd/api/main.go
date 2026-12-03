@@ -19,6 +19,7 @@ import (
 	"timemachine/backend/internal/access"
 	"timemachine/backend/internal/artifact"
 	"timemachine/backend/internal/auth"
+	"timemachine/backend/internal/autoinvestigate"
 	"timemachine/backend/internal/bisect"
 	"timemachine/backend/internal/branch"
 	"timemachine/backend/internal/demo"
@@ -60,6 +61,11 @@ func (systemClock) Now() time.Time { return time.Now().UTC() }
 func run(log *slog.Logger) error {
 	// Validate configuration before touching the database (fail fast, no side effects).
 	key, err := redactionKey(os.Getenv)
+	if err != nil {
+		return err
+	}
+	// Automatic investigation (P2-14): off unless TM_AUTO_INVESTIGATE=on; a bad setting refuses to start.
+	autoCfg, err := autoinvestigate.ConfigFromEnv(os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -154,6 +160,9 @@ func run(log *slog.Logger) error {
 		// Explorer (P2-12, P2-16): dependency graph and trace correlation, read-only.
 		Explorer: &explorer.Service{Pool: pool, Regs: regs},
 	}
+	// The monitor starts investigations through the same starter as the API; Run returns at once when off.
+	srv.AutoInvestigation = &autoinvestigate.Monitor{Pool: pool, Starter: srv.Investigations, Config: autoCfg, Log: log}
+	go srv.AutoInvestigation.Run(ctx, time.Minute)
 	router, err := httpapi.NewRouter(srv, &auth.Resolver{Pool: pool}, log)
 	if err != nil {
 		return err

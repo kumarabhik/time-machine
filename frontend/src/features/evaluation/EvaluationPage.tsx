@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { PROJECT_ID } from '../../api/client'
 import { useDataSource } from '../../api/dataSourceCtx'
 import type { SourceKind } from '../../api/source'
+import { AutoInvestigationPanel } from './AutoInvestigationPanel'
 import { liveEvaluationApi, metricName, type EvaluationApi, type EvaluationSummary } from './evaluationApi'
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; summary: EvaluationSummary }
@@ -50,7 +51,10 @@ export function EvaluationView({ sourceKind, projectId, api = liveEvaluationApi 
       ) : load.kind === 'error' ? (
         <p role="alert" className="text-sm">The evaluation could not be read: {load.message}</p>
       ) : (
-        <Summary summary={load.summary} />
+        <>
+          <Summary summary={load.summary} />
+          <AutoInvestigationPanel projectId={projectId} />
+        </>
       )}
     </section>
   )

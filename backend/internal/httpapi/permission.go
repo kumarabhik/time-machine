@@ -60,6 +60,9 @@ var operationPermissions = map[string]auth.Permission{
 	// Explorer (Claude Code CB6 P2-12, CB7 P2-16): read-only views of the caller's project.
 	"GetDependencyGraph": auth.PermView, "ListTraces": auth.PermView, "GetTrace": auth.PermView,
 
+	// Automatic investigation status (Claude Code CB8, P2-14): read-only; configured on the server.
+	"GetAutoInvestigation": auth.PermView,
+
 	// Reproduction trials (P2-08): repeating the baseline is requesting experiments (§18.2).
 	"StartReproductionTrial": auth.PermStartInvestigation,
 	"ListReproductionTrials": auth.PermView,
