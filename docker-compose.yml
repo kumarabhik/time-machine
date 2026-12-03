@@ -51,6 +51,8 @@ services:
       TM_DATABASE_URL: postgres://tm:tm@tm-db:5432/timemachine?sslmode=disable
       TM_REPO_ROOT: /repo
       TM_ARTIFACT_DIR: /data/artifacts
+      # Ledger anchors (P2-28): head hashes in append-only files outside the database.
+      TM_LEDGER_ANCHOR_DIR: /data/ledger-anchors
       TM_ENV: ${TM_ENV:-dev}
       TM_REDACTION_KEY: ${TM_REDACTION_KEY:-}
       TM_ADMIN_TOKEN: ${TM_ADMIN_TOKEN:-dev-admin-token}
@@ -74,6 +76,7 @@ services:
     volumes:
       - ./:/repo:ro
       - artifacts:/data/artifacts
+      - ledger-anchors:/data/ledger-anchors
     depends_on:
       tm-db: { condition: service_healthy }
     restart: unless-stopped
@@ -174,4 +177,5 @@ volumes:
   tm-db-data:
   sandbox-db-data:
   artifacts:
+  ledger-anchors:
   agents-data:

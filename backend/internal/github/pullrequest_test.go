@@ -22,6 +22,7 @@ import (
 
 	"timemachine/backend/internal/auth"
 	"timemachine/backend/internal/github"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/patch"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/testdb"
@@ -243,6 +244,10 @@ func TestPullRequest_DryRunPlan(t *testing.T) {
 	if n := count(t, w.pool, `SELECT count(*) FROM evidence_ledger WHERE investigation_id = $1 AND entry_key = $2 AND source = 'pull_request'
 		AND result = 'INFO' AND digest = $3 AND observed LIKE '%usr_admin%'`, invID, plan.Approval.LedgerEntry, "sha256:"+hex.EncodeToString(bodySum[:])); n != 1 {
 		t.Errorf("ledger rows = %d", n)
+	}
+	// The entry joins the hash chain like every other entry (P2-28).
+	if v, err := ledger.Verify(context.Background(), w.pool, nil, project.ProjectID, invID); err != nil || v.Status != ledger.StatusValid || v.Chained < 1 || v.Legacy != 0 {
+		t.Errorf("the pull-request entry does not chain: %+v, %v", v, err)
 	}
 	if n := count(t, w.pool, `SELECT count(*) FROM pull_requests WHERE id = $1 AND status = 'DRY_RUN' AND dry_run AND body_sha256 = $2`,
 		plan.ID, hex.EncodeToString(bodySum[:])); n != 1 {

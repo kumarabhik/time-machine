@@ -44,3 +44,14 @@ Given an investigation whose baseline MATCHED, find the first commit that fails:
 ## CB3 P2-05 Human jury with logged overrides (design ยง28.1; migration 0011)
 
 A reviewer with the `review_patch` permission records ACCEPTED or REJECTED on a verdict (`investigations.human_decision` exists), with a required reason; an override of the Judge (accepting a GUILTY, rejecting a PROVEN) is logged in the evidence ledger and never changes the Judge's verdict or certificate. Contract, handler, ledger entry, UI on the verdict screen, tests.
+---
+
+# CB6 P2-33 remaining [P2] J/T/S tests (design A33.19, DEC-072, 2026-12-04)
+
+Merge `main` into `feat/claude-bonus` first (it has CB3 to CB5). Read design ง33.19 and list every J, T and S test tagged [P2] that has no test yet; write that list in `docs/CLAUDE_STATUS.md` before coding. Then add the tests, **test files only**.
+
+- **Allowed:** new `*_test.go` files in `backend/internal/judge`, `experiment`, `caserun`, `replayengine`, `inspector`, `mockrec`, `sandbox`, and files under `tests/`.
+- **Not allowed:** `backend/internal/ledger/`, `jury/`, `trial/`, `patch/` (Kiro is changing ledger and trial for P2-28 and P2-09), `contracts/`, migrations, `main.go`, `server.go`, `permission.go`, any golden expectation or protected test.
+- A test that fails on real behavior: do not fix production code and do not weaken the test. Log a `CC-ERR` with the real output and tell Kiro.
+- Tests are deterministic (injected clock, seeded RNG, no real network). Docker-backed tests skip without the sandbox database, as today.
+- Run only your package's tests with `TM_TEST_DATABASE_URL` unset unless Kiro says its suite is idle; Kiro runs the full suite once on the merged tree. Report counts as "k passed, n failed". Commit with the `Co-Authored-By: Claude Code` trailer, then stop and report.

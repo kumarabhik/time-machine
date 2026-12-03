@@ -53,6 +53,8 @@ var operationPermissions = map[string]auth.Permission{
 	// developer and admin; viewers and guests cannot); reading the record is viewing.
 	"RecordJuryAction": auth.PermReviewPatch,
 	"GetJury":          auth.PermView,
+	"VerifyLedger":     auth.PermView,
+	"AnchorLedger":     auth.PermConfigure,
 
 	// Evaluation dashboard (Claude Code CB5, P2-19): read-only metrics of the caller's project.
 	"GetEvaluation": auth.PermView,

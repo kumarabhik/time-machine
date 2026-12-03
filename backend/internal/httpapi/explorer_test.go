@@ -24,7 +24,11 @@ func TestExplorer_HTTP(t *testing.T) {
 	// Two events of the demo project's payment-service sharing a trace.
 	if r := call(t, ts, http.MethodPost, "/api/v1/ingest/events", ingestToken, batch(
 		event("tr1", func(e map[string]any) { e["trace_id"] = trace }),
-		event("tr2", func(e map[string]any) { e["trace_id"] = trace; e["event_type"] = "http_request_completed"; delete(e, "error") }),
+		event("tr2", func(e map[string]any) {
+			e["trace_id"] = trace
+			e["event_type"] = "http_request_completed"
+			delete(e, "error")
+		}),
 	)); r.status != 202 {
 		t.Fatalf("ingest = %d %v", r.status, r.body)
 	}

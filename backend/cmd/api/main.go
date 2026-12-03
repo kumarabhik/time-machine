@@ -30,6 +30,7 @@ import (
 	"timemachine/backend/internal/httpapi"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/jury"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/repository"
 	"timemachine/backend/internal/reprotrial"
@@ -156,6 +157,8 @@ func run(log *slog.Logger) error {
 		// Human jury (P2-05): logged overrides; the Judge's verdict never changes.
 		Jury: &jury.Service{Pool: pool},
 		// Evaluation dashboard (P2-19): metrics from stored data, never estimated.
+		// Ledger anchors live in files outside the database (P2-28, A33.17).
+		Anchors:    &ledger.Anchors{Dir: env("TM_LEDGER_ANCHOR_DIR", filepath.Join(root, "var", "ledger-anchors"))},
 		Evaluation: &evaluation.Service{Pool: pool, Now: systemClock{}.Now},
 		// Explorer (P2-12, P2-16): dependency graph and trace correlation, read-only.
 		Explorer: &explorer.Service{Pool: pool, Regs: regs},

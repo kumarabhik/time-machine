@@ -48,10 +48,15 @@ func Append(ctx context.Context, tx pgx.Tx, investigationID string, entries ...E
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM investigations WHERE id = $1 FOR UPDATE`, investigationID); err != nil {
 		return nil, fmt.Errorf("ledger: lock investigation: %w", err)
 	}
-	var n int
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(max(substring(entry_key from 2)::int), 0) FROM evidence_ledger WHERE investigation_id = $1`,
-		investigationID).Scan(&n); err != nil {
-		return nil, fmt.Errorf("ledger: last key: %w", err)
+	n, prev, err := tail(ctx, tx, investigationID)
+	if err != nil {
+		return nil, err
+	}
+	// The transaction's own timestamp is stored with the row and covered by the hash, so the
+	// verifier recomputes exactly what was hashed.
+	var at time.Time
+	if err := tx.QueryRow(ctx, `SELECT transaction_timestamp()`).Scan(&at); err != nil {
+		return nil, fmt.Errorf("ledger: timestamp: %w", err)
 	}
 	keys := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -59,13 +64,16 @@ func Append(ctx context.Context, tx pgx.Tx, investigationID string, entries ...E
 			return nil, fmt.Errorf("ledger: invalid entry %+v", e)
 		}
 		n++
-		key := fmt.Sprintf("E%03d", n)
-		if _, err := tx.Exec(ctx, `INSERT INTO evidence_ledger (id, investigation_id, entry_key, source, expected, observed, run_id, digest, result)
-			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), $9)`,
-			storage.NewID("led"), investigationID, key, e.Source, e.Expected, e.Observed, e.RunID, e.Digest, e.Result); err != nil {
-			return nil, fmt.Errorf("ledger: append %s: %w", key, err)
+		e.Key = fmt.Sprintf("E%03d", n)
+		e.CreatedAt = at
+		hash := ChainHash(investigationID, prev, e)
+		if _, err := tx.Exec(ctx, `INSERT INTO evidence_ledger (id, investigation_id, entry_key, source, expected, observed, run_id, digest, result, created_at, prev_hash, entry_hash)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), $9, $10, $11, $12)`,
+			storage.NewID("led"), investigationID, e.Key, e.Source, e.Expected, e.Observed, e.RunID, e.Digest, e.Result, at, prev, hash); err != nil {
+			return nil, fmt.Errorf("ledger: append %s: %w", e.Key, err)
 		}
-		keys = append(keys, key)
+		prev = hash
+		keys = append(keys, e.Key)
 	}
 	return keys, nil
 }

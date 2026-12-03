@@ -686,6 +686,44 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
 
+  /investigations/{investigationId}/ledger/verification:
+    get:
+      tags: [investigations]
+      operationId: verifyLedger
+      summary: >-
+        Recompute the hash chain of the investigation's evidence ledger and compare it with the external
+        anchor (A33.17, P2-28). Fails closed: a gap, a reorder, an edited row or an anchor that does not
+        match is BROKEN. Rows written before the chain existed are reported as legacy, never rewritten.
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: The verification result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LedgerVerification" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /investigations/{investigationId}/ledger/anchor:
+    post:
+      tags: [investigations]
+      operationId: anchorLedger
+      summary: >-
+        Write the ledger's current head hash to an append-only file outside the database (A33.17, P2-28),
+        so a later rewrite of the whole chain in the database is detected. Needs configure. Refused when the
+        chain does not verify.
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "201":
+          description: The anchor that was written
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LedgerAnchor" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /me:
     get:
       tags: [access]
@@ -2012,6 +2050,62 @@ components:
         digest: { type: string, nullable: true }
         result: { type: string, enum: [PASS, FAIL, MISSING, ERROR, INFO] }
         created_at: { type: string, format: date-time }
+
+    LedgerAnchor:
+      type: object
+      additionalProperties: false
+      required: [investigation_id, head_key, head_hash, entries, anchored_at, location]
+      properties:
+        investigation_id: { type: string }
+        head_key: { type: string, example: E021, description: "The last chained entry the anchor covers" }
+        head_hash: { type: string, example: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+        entries: { type: integer, minimum: 1, description: "Entries in the ledger when the anchor was written" }
+        anchored_at: { type: string, format: date-time }
+        location: { type: string, description: "The anchor file, relative to the anchor folder; it lives outside the database" }
+
+    LedgerVerification:
+      type: object
+      additionalProperties: false
+      required: [investigation_id, status, entries, chained, legacy, anchor, assumptions]
+      properties:
+        investigation_id: { type: string }
+        status:
+          type: string
+          enum: [VALID, VALID_WITH_LEGACY_PREFIX, LEGACY_UNCHAINED, EMPTY, BROKEN]
+          description: >-
+            VALID: every entry is chained and the chain recomputes. VALID_WITH_LEGACY_PREFIX: the first
+            entries were written before the chain existed (not hashed, never rewritten); the chain starts at
+            the first hashed entry and is bound to them. LEGACY_UNCHAINED: all entries predate the chain
+            (nothing can be proven). EMPTY: no entries. BROKEN: a gap, reorder, edit or anchor mismatch.
+        entries: { type: integer, minimum: 0 }
+        chained: { type: integer, minimum: 0 }
+        legacy: { type: integer, minimum: 0, description: "Entries written before the chain existed" }
+        head_key: { type: string, description: "The last entry; absent when empty" }
+        head_hash: { type: string, description: "The last chained entry's hash; absent when nothing is chained" }
+        failure:
+          type: object
+          additionalProperties: false
+          required: [entry_key, reason]
+          description: "The first entry that does not verify; present only when BROKEN"
+          properties:
+            entry_key: { type: string }
+            reason: { type: string }
+        anchor:
+          type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [NOT_ANCHORED, ANCHORED, MISMATCH, ERROR]
+              description: "ERROR (an unreadable or malformed anchor file) is never treated as anchored"
+            head_key: { type: string }
+            head_hash: { type: string }
+            anchored_at: { type: string, format: date-time }
+            detail: { type: string }
+        assumptions:
+          type: array
+          items: { type: string }
 
     ExportBundle:
       type: object

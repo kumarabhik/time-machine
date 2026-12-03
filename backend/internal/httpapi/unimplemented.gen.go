@@ -96,6 +96,14 @@ func (unimplemented) RecordJuryAction(context.Context, gen.RecordJuryActionReque
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) AnchorLedger(context.Context, gen.AnchorLedgerRequestObject) (gen.AnchorLedgerResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) VerifyLedger(context.Context, gen.VerifyLedgerRequestObject) (gen.VerifyLedgerResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) GetManifest(context.Context, gen.GetManifestRequestObject) (gen.GetManifestResponseObject, error) {
 	return nil, ErrNotImplemented
 }

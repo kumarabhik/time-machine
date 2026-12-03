@@ -21,6 +21,7 @@ import (
 	"timemachine/backend/internal/github"
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/jury"
+	"timemachine/backend/internal/ledger"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/reprotrial"
 	"timemachine/backend/internal/telemetry"
@@ -62,6 +63,9 @@ type Server struct {
 	Bisects *bisect.Service
 	// Jury records human jury actions (P2-05). Nil: the endpoints answer 501.
 	Jury *jury.Service
+	// Anchors holds the ledger's head hashes outside the database (P2-28). Nil: anchoring answers 501
+	// and verification reports NOT_ANCHORED.
+	Anchors *ledger.Anchors
 	// Evaluation computes the §23.2 metrics from stored data (P2-19). Nil: the endpoint answers 501.
 	Evaluation *evaluation.Service
 	// Explorer serves the dependency graph and trace correlation (P2-12, P2-16). Nil: 501.

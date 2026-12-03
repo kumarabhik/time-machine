@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/api ./cmd/api \
 # The API never talks to Docker: no CLI, no socket, non-root (review F-12). git reads the
 # allowlisted repository's history (commit import, I07).
 FROM debian:bookworm-slim AS api
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates  && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home tm  && mkdir -p /data/artifacts && chown 10001:10001 /data/artifacts
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates  && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home tm  && mkdir -p /data/artifacts /data/ledger-anchors && chown 10001:10001 /data/artifacts /data/ledger-anchors
 COPY --from=build /out/api /usr/local/bin/api
 ENV GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=*
 USER 10001
@@ -26,7 +26,7 @@ ENTRYPOINT ["/usr/local/bin/api"]
 FROM docker:29-cli AS dockercli
 FROM debian:bookworm-slim AS worker
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
- && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home tm  && mkdir -p /data/artifacts && chown 10001:10001 /data/artifacts
+ && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home tm  && mkdir -p /data/artifacts /data/ledger-anchors && chown 10001:10001 /data/artifacts /data/ledger-anchors
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=build /out/worker /usr/local/bin/worker
 ENV DOCKER_BUILDKIT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=*
