@@ -108,6 +108,14 @@ func (unimplemented) GetManifest(context.Context, gen.GetManifestRequestObject) 
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) ListMutationRuns(context.Context, gen.ListMutationRunsRequestObject) (gen.ListMutationRunsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+func (unimplemented) StartMutationRun(context.Context, gen.StartMutationRunRequestObject) (gen.StartMutationRunResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) ListPatches(context.Context, gen.ListPatchesRequestObject) (gen.ListPatchesResponseObject, error) {
 	return nil, ErrNotImplemented
 }

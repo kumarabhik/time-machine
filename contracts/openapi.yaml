@@ -604,6 +604,47 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /investigations/{investigationId}/mutation-runs:
+    get:
+      tags: [investigations]
+      operationId: listMutationRuns
+      summary: Mutation-testing reports of the investigation's PROVEN patch, oldest first (A28.4, P2-09)
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      responses:
+        "200":
+          description: Every mutation run of the investigation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MutationRunList" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [investigations]
+      operationId: startMutationRun
+      summary: >-
+        Measure how strong the Prosecutor's tests are (A28.4, P2-09): derive up to 6 small faults
+        (mutants) from the PROVEN patch's source, run the visible cases (the replay case, the protected
+        suite and the Prosecutor's accepted cases; never the sealed holdouts) against each in the
+        sandbox, and report which suite failed which mutant. Only for an investigation whose latest
+        verdict is PROVEN. It is a report about the tests: it never changes the verdict, the
+        certificate or the investigation. One running run per investigation, at most 3 in total.
+      parameters:
+        - $ref: "#/components/parameters/InvestigationId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartMutationRunRequest" }
+      responses:
+        "202":
+          description: Run queued as one job
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MutationRun" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /investigations/{investigationId}/bisect:
     get:
       tags: [investigations]
@@ -1108,6 +1149,105 @@ components:
         outcome_class: { type: string }
         signature_hash: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
         duration_ms: { type: integer, minimum: 0 }
+
+    StartMutationRunRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        max_mutants: { type: integer, minimum: 1, maximum: 6, description: "How many mutants to derive; default 6" }
+
+    MutationRate:
+      type: object
+      additionalProperties: false
+      required: [killed, evaluated, lower, upper, confidence, method]
+      description: "k of n with a two-sided exact interval; n counts mutants that were killed or survived"
+      properties:
+        killed: { type: integer, minimum: 0 }
+        evaluated: { type: integer, minimum: 1 }
+        lower: { type: number, minimum: 0, maximum: 1 }
+        upper: { type: number, minimum: 0, maximum: 1 }
+        confidence: { type: number, enum: [0.95] }
+        method: { type: string, enum: [clopper-pearson] }
+
+    MutationSummary:
+      type: object
+      additionalProperties: false
+      required: [mutants, evaluated, killed, survived, build_errors, inconclusive, not_run, killed_without_prosecutor, killed_by_prosecutor, killed_only_by_prosecutor, statement, assumptions]
+      properties:
+        mutants: { type: integer, minimum: 0 }
+        evaluated: { type: integer, minimum: 0, description: "killed + survived" }
+        killed: { type: integer, minimum: 0 }
+        survived: { type: integer, minimum: 0 }
+        build_errors: { type: integer, minimum: 0 }
+        inconclusive: { type: integer, minimum: 0 }
+        not_run: { type: integer, minimum: 0 }
+        killed_without_prosecutor: { type: integer, minimum: 0, description: "Mutants the replay case or the protected suite failed" }
+        killed_by_prosecutor: { type: integer, minimum: 0, description: "Mutants at least one Prosecutor case failed" }
+        killed_only_by_prosecutor: { type: integer, minimum: 0, description: "Mutants only the Prosecutor's cases failed" }
+        rate: { $ref: "#/components/schemas/MutationRate" }
+        rate_without_prosecutor: { $ref: "#/components/schemas/MutationRate" }
+        statement: { type: string }
+        assumptions:
+          type: array
+          items: { type: string }
+
+    MutationMutant:
+      type: object
+      additionalProperties: false
+      required: [id, path, line, operator, original, replacement, outcome, killed_by, failed_cases]
+      properties:
+        id: { type: string, example: M1 }
+        path: { type: string }
+        line: { type: integer, minimum: 1 }
+        operator: { type: string, enum: [ARITHMETIC, BOUNDARY, EQUALITY, LOGICAL, NEGATE_CONDITION] }
+        original: { type: string }
+        replacement: { type: string }
+        outcome: { type: string, enum: [KILLED, SURVIVED, BUILD_ERROR, INCONCLUSIVE, NOT_RUN] }
+        killed_by:
+          type: array
+          items: { type: string, enum: [replay, protected, adversarial] }
+          description: "Suites with a failing case; adversarial is the Prosecutor's"
+        failed_cases:
+          type: array
+          maxItems: 10
+          items: { type: string }
+        detail: { type: string }
+
+    MutationRun:
+      type: object
+      additionalProperties: false
+      required: [run_id, investigation_id, patch_id, verdict_id, max_mutants, status, created_at]
+      properties:
+        run_id: { type: string }
+        investigation_id: { type: string }
+        patch_id: { type: string }
+        verdict_id: { type: string, description: "The PROVEN verdict the mutants were derived for; it never changes" }
+        max_mutants: { type: integer, minimum: 1, maximum: 6 }
+        status:
+          type: string
+          enum: [RUNNING, COMPLETED, FAILED]
+          description: "FAILED: the run's job ended without a result; its error is in error"
+        error: { type: string }
+        baseline:
+          type: string
+          enum: [PASSED, FAILED]
+          description: "Did the unmutated PROVEN patch pass every visible case; when FAILED no mutant ran and no rate is reported"
+        baseline_detail: { type: string }
+        mutants:
+          type: array
+          items: { $ref: "#/components/schemas/MutationMutant" }
+        summary: { $ref: "#/components/schemas/MutationSummary" }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+
+    MutationRunList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/MutationRun" }
 
     ReproductionRate:
       type: object

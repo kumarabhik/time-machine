@@ -68,6 +68,9 @@ var operationPermissions = map[string]auth.Permission{
 	// Reproduction trials (P2-08): repeating the baseline is requesting experiments (§18.2).
 	"StartReproductionTrial": auth.PermStartInvestigation,
 	"ListReproductionTrials": auth.PermView,
+	// Mutation runs (P2-09): running tests against mutants is requesting experiments (18.2).
+	"StartMutationRun": auth.PermStartInvestigation,
+	"ListMutationRuns": auth.PermView,
 }
 
 // OperationPermissions returns a copy of the table (tests).

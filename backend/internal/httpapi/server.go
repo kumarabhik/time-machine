@@ -22,6 +22,7 @@ import (
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/jury"
 	"timemachine/backend/internal/ledger"
+	"timemachine/backend/internal/mutation"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/reprotrial"
 	"timemachine/backend/internal/telemetry"
@@ -73,6 +74,8 @@ type Server struct {
 	// AutoInvestigation reports the automatic investigation monitor (P2-14). Nil: 501.
 	AutoInvestigation *autoinvestigate.Monitor
 
+	// MutationRuns measures the Prosecutor's tests on mutants of the PROVEN patch (P2-09). Nil: the endpoints answer 501.
+	MutationRuns *mutation.Service
 	// ReproductionTrials repeats the baseline replay (P2-08). Nil: the endpoints answer 501.
 	ReproductionTrials *reprotrial.Service
 }

@@ -164,6 +164,8 @@ func run(log *slog.Logger) error {
 	// Git bisect (Claude Code CB2, P2-03): one job per step, replayed as the J07 counterfactual is.
 	handlers[bisect.JobBisect] = (&bisect.Runner{Pool: pool, RepoRoot: root, Regs: regs, Replayer: bisect.EngineReplayer{Stages: deps}}).Handle
 	// Flaky-failure reproduction trials (P2-08): one job per run, replayed as the baseline is.
+	// Mutation testing of the Prosecutor's tests (P2-09): one job per run, the visible cases against mutants.
+	handlers[queue.JobMutation] = trialStages.MutationHandler()
 	handlers[queue.JobReproTrial] = (&reprotrial.Runner{Pool: pool, Regs: regs,
 		Replayer: reprotrial.EngineReplay{Scenario: deps.Scenario, Engine: deps.Engine}}).Handle
 
