@@ -31,6 +31,7 @@ import (
 	"timemachine/backend/internal/investigation"
 	"timemachine/backend/internal/jury"
 	"timemachine/backend/internal/ledger"
+	"timemachine/backend/internal/mutation"
 	"timemachine/backend/internal/project"
 	"timemachine/backend/internal/repository"
 	"timemachine/backend/internal/reprotrial"
@@ -146,6 +147,7 @@ func run(log *slog.Logger) error {
 		Branches: &branch.Service{Pool: pool},
 		// Flaky-failure reproduction trials (P2-08).
 		ReproductionTrials: &reprotrial.Service{Pool: pool},
+		MutationRuns:       &mutation.Service{Pool: pool},
 		CookieSecure:       cookieSecure,
 		// Human-approved pull requests (P2-04): dry runs only unless GITHUB_REPOSITORY and GITHUB_TOKEN are set.
 		PullRequests: &github.PullRequests{

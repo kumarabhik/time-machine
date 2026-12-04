@@ -101,6 +101,7 @@ type Caps struct {
 	Investigation    time.Duration // from started_at; default 720 s (TM_INVESTIGATION_TIMEOUT_SECONDS, DEC-061)
 	Sandboxes        int           // sandboxes one attempt runs on at once (S); default 2 (§33.15), used by the estimate (§35.2 rule 5)
 	ProviderRequests int           // agent provider requests per investigation; default 12 (§35.5, J09)
+	Mutation         time.Duration // wall-clock budget of one mutation run; default DefaultMutationBudget (P2-09)
 }
 
 // Config wires the trial.

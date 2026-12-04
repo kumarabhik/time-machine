@@ -451,6 +451,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/investigations/{investigationId}/mutation-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mutation-testing reports of the investigation's PROVEN patch, oldest first (A28.4, P2-09) */
+        get: operations["listMutationRuns"];
+        put?: never;
+        /** Measure how strong the Prosecutor's tests are (A28.4, P2-09): derive up to 6 small faults (mutants) from the PROVEN patch's source, run the visible cases (the replay case, the protected suite and the Prosecutor's accepted cases; never the sealed holdouts) against each in the sandbox, and report which suite failed which mutant. Only for an investigation whose latest verdict is PROVEN. It is a report about the tests: it never changes the verdict, the certificate or the investigation. One running run per investigation, at most 3 in total. */
+        post: operations["startMutationRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/investigations/{investigationId}/bisect": {
         parameters: {
             query?: never;
@@ -748,6 +766,86 @@ export interface components {
             outcome_class?: string;
             signature_hash?: string;
             duration_ms?: number;
+        };
+        StartMutationRunRequest: {
+            /** @description How many mutants to derive; default 6 */
+            max_mutants?: number;
+        };
+        /** @description k of n with a two-sided exact interval; n counts mutants that were killed or survived */
+        MutationRate: {
+            killed: number;
+            evaluated: number;
+            lower: number;
+            upper: number;
+            /** @enum {number} */
+            confidence: 0.95;
+            /** @enum {string} */
+            method: "clopper-pearson";
+        };
+        MutationSummary: {
+            mutants: number;
+            /** @description killed + survived */
+            evaluated: number;
+            killed: number;
+            survived: number;
+            build_errors: number;
+            inconclusive: number;
+            not_run: number;
+            /** @description Mutants the replay case or the protected suite failed */
+            killed_without_prosecutor: number;
+            /** @description Mutants at least one Prosecutor case failed */
+            killed_by_prosecutor: number;
+            /** @description Mutants only the Prosecutor's cases failed */
+            killed_only_by_prosecutor: number;
+            rate?: components["schemas"]["MutationRate"];
+            rate_without_prosecutor?: components["schemas"]["MutationRate"];
+            statement: string;
+            assumptions: string[];
+        };
+        MutationMutant: {
+            /** @example M1 */
+            id: string;
+            path: string;
+            line: number;
+            /** @enum {string} */
+            operator: "ARITHMETIC" | "BOUNDARY" | "EQUALITY" | "LOGICAL" | "NEGATE_CONDITION";
+            original: string;
+            replacement: string;
+            /** @enum {string} */
+            outcome: "KILLED" | "SURVIVED" | "BUILD_ERROR" | "INCONCLUSIVE" | "NOT_RUN";
+            /** @description Suites with a failing case; adversarial is the Prosecutor's */
+            killed_by: ("replay" | "protected" | "adversarial")[];
+            failed_cases: string[];
+            detail?: string;
+        };
+        MutationRun: {
+            run_id: string;
+            investigation_id: string;
+            patch_id: string;
+            /** @description The PROVEN verdict the mutants were derived for; it never changes */
+            verdict_id: string;
+            max_mutants: number;
+            /**
+             * @description FAILED: the run's job ended without a result; its error is in error
+             * @enum {string}
+             */
+            status: "RUNNING" | "COMPLETED" | "FAILED";
+            error?: string;
+            /**
+             * @description Did the unmutated PROVEN patch pass every visible case; when FAILED no mutant ran and no rate is reported
+             * @enum {string}
+             */
+            baseline?: "PASSED" | "FAILED";
+            baseline_detail?: string;
+            mutants?: components["schemas"]["MutationMutant"][];
+            summary?: components["schemas"]["MutationSummary"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+        };
+        MutationRunList: {
+            items: components["schemas"]["MutationRun"][];
         };
         /** @description k of n with a two-sided exact interval (§35.4); n counts runs with an observation only */
         ReproductionRate: {
@@ -2448,6 +2546,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReproductionTrial"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listMutationRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every mutation run of the investigation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationRunList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startMutationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigationId: components["parameters"]["InvestigationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartMutationRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Run queued as one job */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationRun"];
                 };
             };
             403: components["responses"]["Forbidden"];
