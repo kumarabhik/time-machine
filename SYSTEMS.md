@@ -1372,6 +1372,15 @@ These are the important decisions already made in design doc v3.0. They are the 
   6. Turn the 4 live-recorded candidates (RES-074) into replay recordings in `agents/recordings/` with `recording.origin=live-recorded`, and update `KEYS.md` and `required-keys.txt`.
   7. Prompts: Prosecutor at least 6 cases with at least 3 per branch and at least half varied; Detective gives each hypothesis an `experiment.request_override`.
 
+### RES-110 - P2-09 mutation testing of the Prosecutor's tests, verified on the deployed stack; merged
+- **Date / Day:** 2026-12-04 / calendar Day 10. Kiro CLI. Branch `feat/p2-09-mutation`, merged into `main` as `c8ca86c`. Design A28.4, migration **0014**, DEC-074. Details and limits: `docs/MUTATION.md`.
+- **Built, test first:** `internal/mutation` (Go AST operators ARITHMETIC, BOUNDARY, EQUALITY, LOGICAL, NEGATE_CONDITION inside function bodies; deterministic, spread, at most 6; summary with k of n and an exact 95% interval, also without the Prosecutor's cases; run service: PROVEN only, one running, 3 per investigation, a run whose job failed shows FAILED); `trial.MutationHandler` (re-applies the stored patch and refuses on a tree mismatch, runs the visible cases on the unmutated patch first, then each mutant alone; holdouts never run; only a clean FAIL kills, ERROR/MISSING/nondeterministic is INCONCLUSIVE; build errors and admission/time stops are not counted; one INFO ledger entry, no verdict or investigation change); `POST/GET /investigations/{id}/mutation-runs` (start_investigation / view, guest only on its own investigation); UI "Test strength" panel on the verdict page.
+- **Tests:** mutation package 16 (operators, summary, service incl. 8 concurrent starts give one run); trial 11 handler tests; httpapi 4; queue side-job 1; frontend 11 new. Mutation checks, each made a test fail: holdouts run too; a failing baseline ignored; an ERROR counted as a kill; max_mutants ignored; mutants stacking on each other; Start allowed with only view. Two of these survived my first tests and led to two new tests (stacking, inconclusive).
+- **Full checks on the merged tree:** backend 45 packages ok, 0 failed; gofmt, vet clean; `gen-contracts` 121 passed, no diff; frontend typecheck and lint clean, vitest 188 passed; api, worker and frontend rebuilt (migration 0014 applied); `g3_demo.sh 3`: 3 of 3 (after ERR-067, a first attempt lost run 2 to laptop sleep).
+- **On the stack (real sandboxes):** `inv_a75e3084371c2b1a` (refund demo, PROVEN attempt 2), `max_mutants` 3: baseline PASSED, 3 of 3 killed (95% interval 29% to 100%), 402 s. The replay and protected suites alone killed all 3, so the Prosecutor's cases added no kill on this sample (`killed_only_by_prosecutor` 0). n = 3: no claim about the Prosecutor's value follows from it.
+- **Not done:** no measured run with 6 mutants; only Go is mutated; no equivalent-mutant detection.
+- **Ticked:** P2-09.
+
 ### RES-109 - CB6 dependency graph (P2-12), CB7 trace correlation (P2-16) and CB8 automatic investigation within quota (P2-14) reviewed and merged; G3 3 of 3
 - **Date / Day:** 2026-12-04 / calendar Day 10. Kiro CLI. Source: Claude Code `feat/claude-bonus` `18fabdc` and `fe08ca4` (CC-RES-009, CC-RES-010, requests 29 and 30), based on `8698911`. No migration. Claude Code chose these three instead of the P2-33 that DEC-072 assigned; P2-33 stays open.
 - **Merge:** one conflict, the generated `api.gen.go`; regenerated with `gen-contracts` (121 passed). I ran `gofmt -w` on Claude Code's `httpapi/explorer_test.go` (formatting only) and added the `TM_AUTO_INVESTIGATE*` variables to `docker-compose.yml` (api service, empty = off) and `.env.example`, as Claude Code suggested.
@@ -2672,7 +2681,8 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Root cause:** the machine was asleep. The Windows System log shows Kernel-Power sleep, resume and Modern Standby events during the run; the run's wall clock kept going while nothing executed. The 720 s cap is wall-clock time (DEC-061), so it ran out. Not caused by P2-09: no mutation job ran during the demo (one `mutation_test` job exists, from the manual stack check at 03:55 UTC, completed before the demo started).
 - **Fix:** none in code. Rerun `g3_demo.sh 3` with the laptop awake and plugged in.
 - **Prevention:** before a timed demo, check the power plan; `powercfg /requests` needs an elevated prompt, so the user keeps the machine awake.
-- **Status:** OPEN until the rerun passes 3 of 3.
+- **Verification:** rerun at 19:38 IST with the laptop awake: `----- G3: 3 of 3 runs passed`.
+- **Status:** FIXED (environment; no code change).
 ### ERR-066 - A bisect panel test failed once while the full backend suite loaded the machine
 - **Date / Day:** 2026-12-03 / calendar Day 9 (session 13, CB3 merge checks)
 - **Area / Roadmap ID:** Tests / P2-03 UI, CB3 merge
@@ -4159,6 +4169,15 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Decision:** the worker reads `LLM_MODE` (default `replay`) and optional `LLM_MODE_DETECTIVE`, `LLM_MODE_DEFENSE`, `LLM_MODE_PROSECUTOR`; each must be `live` or `replay`, otherwise the worker does not start (fail closed). Each call sends its role's mode in `meta.llm_mode`; the agent service already serves each request by its own mode (`agents/src/agents/service.py`). The mode is not part of the replay key, so a live-captured answer is served by the same key in replay. No contract change.
 - **Honesty:** every agent message keeps its own provenance (REPLAY for the Detective, LIVE for the others), and `agentclient` still refuses a response whose provenance does not match the call's mode. The investigation row's `llm_mode` comes from the API's `LLM_MODE`; a mixed capture run is a test tool, never the demo, which runs fully in replay.
 - **Affects:** `backend/cmd/worker/`, `backend/internal/trial/deps.go`, `backend/internal/trial/env.go`, the next live run (D09), C22/C31 recordings, G3
+### DEC-074 - Mutation testing is an on-demand side job over the visible cases only; the Judge never sees it
+- **Date / Day:** 2026-12-04 / calendar Day 10
+- **Category:** Scope, agent/Judge rules (A28.4, P2-09)
+- **Decided by:** user ("Complete P2-09") on Kiro's proposal in the session 14 report
+- **Status:** Accepted
+- **Decision:** mutants come from the PROVEN patch's Go files the Defense may edit, by syntax-tree operators, at most 6 per run and 3 runs per investigation; each mutant runs every visible case (replay, protected, the Prosecutor's accepted cases) three times on fresh clones, like a verdict; the sealed holdouts never run (AGENTS.md Rule 5.5: their results would leak through kill patterns). The baseline runs first and must pass. Only a clean FAIL kills. The report is stored in `mutation_runs` (migration 0014) with one INFO ledger entry; no verdict, certificate or investigation field changes.
+- **Why:** a verdict must stay the Judge's alone (Rule 5.1); the sandbox time of one run (about 90 s per mutant) only fits as an opt-in side job.
+- **Consequences:** a mutant only the holdouts would catch counts as a survivor; the docs say so.
+
 ### DEC-073 - Ledger anchor is an append-only file outside the database; old rows stay unhashed and are bound by a digest
 - **Date / Day:** 2026-12-04 / calendar Day 10
 - **Category:** Data model, security (A33.17, P2-28)

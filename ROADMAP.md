@@ -192,7 +192,7 @@ Days 9–10 take items in this order, starting only after **G4**. Anything not f
 - [ ] P2-06 Runtime adapters + demo services: Python orders (rounding), Node inventory (unhandled rejection), C++ pricing (overflow) (FR34)
 - [x] P2-07 pytest / Jest / GoogleTest export (§28.7)
 - [x] P2-08 Flaky-failure repeated trials, reproduction rate (FR32) (Kiro, RES-105)
-- [~] P2-09 Mutation testing of Prosecutor tests (§28.4)
+- [x] P2-09 Mutation testing of Prosecutor tests (§28.4)
 - [ ] P2-10 C++ warden seccomp profile (§30)
 - [ ] P2-11 Review, Evidence and Git Analysis agents as separate roles (§12)
 - [x] P2-12 Trace / dependency graph explorer (FR17)
