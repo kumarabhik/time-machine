@@ -2666,6 +2666,13 @@ These are the important decisions already made in design doc v3.0. They are the 
 - **Groq's documented limits** (console.groq.com/docs/rate-limits, read 2026-11-30): `openai/gpt-oss-120b` 30 requests per minute, 1K per day, **8K tokens per minute**, 200K per day; the page says these are base limits and the account's real limits are on its limits page. Our account's limits are not known to Kiro (it cannot log in). A Defense prompt with the editable files plus a Prosecutor prompt with the contract, both within a minute, plausibly pass 8K tokens, which would explain the 429s.
 - **Proposed fixes:** (1) Codex: send non-strict directly for a role whose schema strict mode refused (or always non-strict, as C12 originally specified), and log Groq's error `code`/`type` string and the `x-ratelimit-*` numbers (no message text); (2) raise the worker's agent deadline from 60 s to 120 s so one rate-limit wait fits (the trial's own default is already 120 s; the 12-minute cap and rule 5 still bound the investigation); (3) the user checks the account's limits page, and decides whether a higher Groq tier is worth paying for.
 
+### ERR-067 - g3_demo.sh 3 on the P2-09 branch: run 2 failed because the laptop slept during the trial
+- **Date / Day:** 2026-12-04 / calendar Day 10. Kiro CLI, branch `feat/p2-09-mutation`.
+- **Observed:** `----- G3: 2 of 3 runs passed` (log kept as `XOXO\tm_s14_g3_sleep_fail.log`). Run 2's e2e_cases passed 4 of 4; its trial run ended `status {"reason": "budget: investigation_deadline", "to": "UNRESOLVED"}`. Investigation `inv_b29d7c2db3c46670`: started 04:28:11 UTC, completed 08:37:20 UTC (14,949 s against the 720 s cap). Run 3 then passed, but its trial took 3,231 s.
+- **Root cause:** the machine was asleep. The Windows System log shows Kernel-Power sleep, resume and Modern Standby events during the run; the run's wall clock kept going while nothing executed. The 720 s cap is wall-clock time (DEC-061), so it ran out. Not caused by P2-09: no mutation job ran during the demo (one `mutation_test` job exists, from the manual stack check at 03:55 UTC, completed before the demo started).
+- **Fix:** none in code. Rerun `g3_demo.sh 3` with the laptop awake and plugged in.
+- **Prevention:** before a timed demo, check the power plan; `powercfg /requests` needs an elevated prompt, so the user keeps the machine awake.
+- **Status:** OPEN until the rerun passes 3 of 3.
 ### ERR-066 - A bisect panel test failed once while the full backend suite loaded the machine
 - **Date / Day:** 2026-12-03 / calendar Day 9 (session 13, CB3 merge checks)
 - **Area / Roadmap ID:** Tests / P2-03 UI, CB3 merge
