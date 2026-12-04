@@ -31,10 +31,13 @@ const JobBisect = "bisect"
 // JobReproTrial is one run of a flaky-failure reproduction trial (P2-08). It is a side job too.
 const JobReproTrial = "repro_trial"
 
+// JobMutation runs the mutants of one mutation-testing run (P2-09). It is a side job too.
+const JobMutation = "mutation_test"
+
 // IsSideJob reports whether a job type never owns the investigation: spending its attempts fails the
 // job only.
 func IsSideJob(jobType string) bool {
-	return jobType == JobBranch || jobType == JobBisect || jobType == JobReproTrial
+	return jobType == JobBranch || jobType == JobBisect || jobType == JobReproTrial || jobType == JobMutation
 }
 
 // ErrLeaseLost means another worker owns the job now, or the lease expired.
